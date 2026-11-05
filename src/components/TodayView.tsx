@@ -1,0 +1,255 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  Calendar,
+  CheckCircle2,
+  ChevronDown,
+  Sparkles,
+  Clock,
+  Mic,
+  Plus,
+} from "lucide-react";
+import { Task, Project } from "@/types/flowstate";
+import { TaskItem } from "./TaskItem";
+import { OverdueSection } from "./OverdueSection";
+import { isDateOverdue, isDateToday } from "@/lib/storage";
+import { IOS_EASE, SPRING_BOUNCE } from "@/lib/animations";
+
+interface TodayViewProps {
+  tasks: Task[];
+  projects: Project[];
+  onTaskToggle: (id: string) => void;
+  onTaskPress: (id: string) => void;
+  onStartFocus: (id: string) => void;
+  onDeleteTask: (id: string) => void;
+  onRescheduleOverdue: (targetDate: string) => void;
+  onAddTask: () => void;
+  onOpenRamble: () => void;
+}
+
+export function TodayView({
+  tasks,
+  projects,
+  onTaskToggle,
+  onTaskPress,
+  onStartFocus,
+  onDeleteTask,
+  onRescheduleOverdue,
+  onAddTask,
+  onOpenRamble,
+}: TodayViewProps) {
+  const [isOverdueExpanded, setIsOverdueExpanded] = useState(true);
+  const [showCompleted, setShowCompleted] = useState(false);
+
+  const projectMap = new Map(projects.map((p) => [p.id, p]));
+
+  // Categorize tasks
+  const overdueTasks = tasks.filter((t) => !t.isCompleted && isDateOverdue(t.dueDate));
+  const todayActiveTasks = tasks.filter(
+    (t) => !t.isCompleted && (isDateToday(t.dueDate) || (!t.dueDate && !isDateOverdue(t.dueDate)))
+  );
+  const todayCompletedTasks = tasks.filter(
+    (t) => t.isCompleted && (isDateToday(t.dueDate) || !t.dueDate)
+  );
+
+  // Statistics
+  const totalTodayTasks = todayActiveTasks.length + todayCompletedTasks.length;
+  const completionPercentage =
+    totalTodayTasks > 0
+      ? Math.round((todayCompletedTasks.length / totalTodayTasks) * 100)
+      : 0;
+
+  const totalFocusMinutesPlanned = todayActiveTasks.reduce(
+    (sum, t) => sum + (t.durationMinutes || 25),
+    0
+  );
+
+  const [todayDateString, setTodayDateString] = useState("");
+
+  useEffect(() => {
+    setTodayDateString(
+      new Date().toLocaleDateString("en-US", {
+        weekday: "long",
+        month: "short",
+        day: "numeric",
+      })
+    );
+  }, []);
+
+  return (
+    <div className="flex-1 overflow-y-auto pb-32 px-4 pt-1 max-w-2xl mx-auto w-full">
+      {/* Today Main Header */}
+      <motion.div
+        initial={{ opacity: 0, y: 18 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.5, ease: IOS_EASE }}
+        className="mb-5"
+      >
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-extrabold tracking-tight text-white">
+              Today
+            </h1>
+            <p className="text-xs text-neutral-400 font-medium mt-0.5">
+              {todayDateString}
+            </p>
+          </div>
+
+          {/* Quick Ramble / Voice Brain Dump shortcut */}
+          <motion.button
+            type="button"
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.94 }}
+            transition={SPRING_BOUNCE}
+            onClick={onOpenRamble}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-semibold hover:bg-red-500/20 transition-all shadow-sm"
+            title="Voice Brain Dump"
+          >
+            <Mic className="w-3.5 h-3.5" />
+            <span>Ramble</span>
+          </motion.button>
+        </div>
+
+        {/* Daily Progress & Goal Card */}
+        {totalTodayTasks > 0 && (
+          <div className="mt-4 p-3.5 rounded-2xl bg-neutral-900/60 border border-neutral-800 glass">
+            <div className="flex items-center justify-between text-xs mb-2">
+              <span className="text-neutral-400 font-medium">Daily Focus Progress</span>
+              <span className="text-white font-mono font-semibold">
+                {todayCompletedTasks.length}/{totalTodayTasks} done ({completionPercentage}%)
+              </span>
+            </div>
+
+            {/* Progress bar with smooth ease */}
+            <div className="w-full h-2 rounded-full bg-neutral-800 overflow-hidden">
+              <motion.div
+                className="h-full bg-gradient-to-r from-red-500 to-amber-500 rounded-full"
+                initial={{ width: 0 }}
+                animate={{ width: `${completionPercentage}%` }}
+                transition={{ duration: 0.75, ease: IOS_EASE }}
+              />
+            </div>
+
+            <div className="flex items-center justify-between mt-2.5 pt-2 border-t border-neutral-800/60 text-[11px] text-neutral-400">
+              <span className="flex items-center gap-1">
+                <Clock className="w-3 h-3 text-neutral-400" />
+                <span>{totalFocusMinutesPlanned}m focus planned</span>
+              </span>
+              <span className="text-neutral-400">
+                {todayActiveTasks.length} task{todayActiveTasks.length !== 1 ? "s" : ""} remaining
+              </span>
+            </div>
+          </div>
+        )}
+      </motion.div>
+
+      {/* Overdue Tasks Section */}
+      <OverdueSection
+        tasks={overdueTasks}
+        projects={projects}
+        isExpanded={isOverdueExpanded}
+        onToggle={() => setIsOverdueExpanded(!isOverdueExpanded)}
+        onRescheduleAll={onRescheduleOverdue}
+        onTaskToggle={onTaskToggle}
+        onTaskPress={onTaskPress}
+        onStartFocus={onStartFocus}
+        onDeleteTask={onDeleteTask}
+      />
+
+      {/* Active Today Tasks */}
+      <div className="mb-6">
+        <div className="flex items-center justify-between py-2 px-1 mb-1">
+          <h2 className="font-semibold text-white text-[15px] tracking-tight">
+            Today's Focus
+          </h2>
+          <span className="text-xs text-neutral-500">
+            {todayActiveTasks.length} active
+          </span>
+        </div>
+
+        {todayActiveTasks.length > 0 ? (
+          <div className="bg-neutral-900/30 rounded-2xl border border-neutral-800/80 overflow-hidden divide-y divide-neutral-800/80">
+            {todayActiveTasks
+              .sort((a, b) => (a.priority || 4) - (b.priority || 4))
+              .map((task) => (
+                <TaskItem
+                  key={task.id}
+                  task={task}
+                  project={projectMap.get(task.projectId)}
+                  onToggle={() => onTaskToggle(task.id)}
+                  onPress={() => onTaskPress(task.id)}
+                  onStartFocus={() => onStartFocus(task.id)}
+                  onDelete={() => onDeleteTask(task.id)}
+                />
+              ))}
+          </div>
+        ) : (
+          <div className="p-8 rounded-2xl bg-neutral-900/20 border border-neutral-800/60 text-center">
+            <div className="w-12 h-12 rounded-full bg-neutral-800/60 border border-neutral-700/60 flex items-center justify-center mx-auto mb-3 text-neutral-400">
+              <Sparkles className="w-5 h-5 text-amber-400" />
+            </div>
+            <p className="text-sm font-semibold text-white">All clear for today</p>
+            <p className="text-xs text-neutral-400 mt-1 max-w-xs mx-auto">
+              You have completed all scheduled tasks. Take a deep breath or plan your next move.
+            </p>
+            <div className="flex items-center justify-center gap-2 mt-4">
+              <button
+                onClick={onAddTask}
+                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-medium transition-all"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Task</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Completed Tasks Accordion */}
+      {todayCompletedTasks.length > 0 && (
+        <div className="mt-6 border-t border-neutral-800/80 pt-4">
+          <button
+            type="button"
+            onClick={() => setShowCompleted(!showCompleted)}
+            className="w-full flex items-center justify-between py-2 text-xs text-neutral-400 hover:text-neutral-300 font-medium transition-colors"
+          >
+            <span className="flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-neutral-500" />
+              <span>Completed ({todayCompletedTasks.length})</span>
+            </span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                showCompleted ? "rotate-180" : ""
+              }`}
+            />
+          </button>
+
+          <AnimatePresence>
+            {showCompleted && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.2 }}
+                className="overflow-hidden bg-neutral-950/40 rounded-xl border border-neutral-900 mt-2"
+              >
+                {todayCompletedTasks.map((task) => (
+                  <TaskItem
+                    key={task.id}
+                    task={task}
+                    project={projectMap.get(task.projectId)}
+                    onToggle={() => onTaskToggle(task.id)}
+                    onPress={() => onTaskPress(task.id)}
+                    onDelete={() => onDeleteTask(task.id)}
+                  />
+                ))}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      )}
+    </div>
+  );
+}

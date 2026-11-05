@@ -1,0 +1,669 @@
+"use client";
+
+import React, { useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  FolderKanban,
+  Flame,
+  Clock,
+  CheckCircle2,
+  Filter,
+  Plus,
+  Download,
+  Upload,
+  RotateCcw,
+  Trash2,
+  ChevronRight,
+  TrendingUp,
+  X,
+  Target,
+} from "lucide-react";
+import { Task, Project, ActivityLog, SmartFilterType } from "@/types/flowstate";
+import { TaskItem } from "./TaskItem";
+import { IOS_EASE, modalVariants, SPRING_BOUNCE } from "@/lib/animations";
+
+interface BrowseViewProps {
+  projects: Project[];
+  tasks: Task[];
+  activityLogs: ActivityLog[];
+  onAddProject: (name: string, color: string, targetWeeklyHours: number) => void;
+  onDeleteProject: (id: string) => void;
+  onTaskToggle: (id: string) => void;
+  onTaskPress: (id: string) => void;
+  onStartFocus: (id: string) => void;
+  onDeleteTask: (id: string) => void;
+  onExportBackup: () => void;
+  onImportBackup: (json: string) => boolean;
+  onResetAll: () => void;
+}
+
+const PRESET_COLORS = [
+  "#E44332", // Coral Red
+  "#F59E0B", // Amber
+  "#10B981", // Emerald
+  "#3B82F6", // Blue
+  "#8B5CF6", // Purple
+  "#EC4899", // Pink
+  "#8E8E93", // Gray
+];
+
+export function BrowseView({
+  projects,
+  tasks,
+  activityLogs,
+  onAddProject,
+  onDeleteProject,
+  onTaskToggle,
+  onTaskPress,
+  onStartFocus,
+  onDeleteTask,
+  onExportBackup,
+  onImportBackup,
+  onResetAll,
+}: BrowseViewProps) {
+  const [activeFilterModal, setActiveFilterModal] = useState<{
+    title: string;
+    filterType: SmartFilterType | "project";
+    projectId?: string;
+  } | null>(null);
+
+  const [newProjectModalOpen, setNewProjectModalOpen] = useState(false);
+  const [newProjName, setNewProjName] = useState("");
+  const [newProjColor, setNewProjColor] = useState(PRESET_COLORS[0]);
+  const [newProjTargetHours, setNewProjTargetHours] = useState(10);
+
+  const [importJsonText, setImportJsonText] = useState("");
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importFeedback, setImportFeedback] = useState<string | null>(null);
+
+  // Stats calculation
+  const totalCompleted = tasks.filter((t) => t.isCompleted).length;
+  const totalTasks = tasks.length;
+  const overallRate = totalTasks > 0 ? Math.round((totalCompleted / totalTasks) * 100) : 0;
+
+  const totalMinutesSpent = tasks.reduce(
+    (sum, t) => sum + (t.actualMinutesSpent || 0),
+    0
+  );
+  const totalHoursSpent = (totalMinutesSpent / 60).toFixed(1);
+
+  // Handle project creation
+  const handleCreateProject = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newProjName.trim()) return;
+    onAddProject(newProjName, newProjColor, Number(newProjTargetHours) || 0);
+    setNewProjName("");
+    setNewProjTargetHours(10);
+    setNewProjectModalOpen(false);
+  };
+
+  // Handle backup import
+  const handleImportSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!importJsonText.trim()) return;
+    const ok = onImportBackup(importJsonText);
+    if (ok) {
+      setImportFeedback("Backup restored successfully!");
+      setTimeout(() => {
+        setImportModalOpen(false);
+        setImportFeedback(null);
+        setImportJsonText("");
+      }, 1000);
+    } else {
+      setImportFeedback("Invalid JSON format. Please verify and retry.");
+    }
+  };
+
+  // Get filtered tasks for active filter modal
+  const getFilteredTasks = (): Task[] => {
+    if (!activeFilterModal) return [];
+    if (activeFilterModal.filterType === "project" && activeFilterModal.projectId) {
+      return tasks.filter((t) => t.projectId === activeFilterModal.projectId);
+    }
+    if (activeFilterModal.filterType === "p1") {
+      return tasks.filter((t) => !t.isCompleted && t.priority === 1);
+    }
+    if (activeFilterModal.filterType === "quick-wins") {
+      return tasks.filter(
+        (t) => !t.isCompleted && (t.durationMinutes || 25) <= 15
+      );
+    }
+    if (activeFilterModal.filterType === "deep-work") {
+      return tasks.filter(
+        (t) => !t.isCompleted && (t.durationMinutes || 25) >= 45
+      );
+    }
+    if (activeFilterModal.filterType === "completed") {
+      return tasks.filter((t) => t.isCompleted);
+    }
+    return tasks;
+  };
+
+  const projectMap = new Map(projects.map((p) => [p.id, p]));
+
+  return (
+    <div className="flex-1 overflow-y-auto pb-32 px-4 pt-1 max-w-2xl mx-auto w-full">
+      {/* Header */}
+      <motion.div
+        initial={{ opacity: 0, y: 15 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3 }}
+        className="mb-6"
+      >
+        <h1 className="text-3xl font-extrabold tracking-tight text-white">
+          Browse
+        </h1>
+        <p className="text-xs text-neutral-400 font-medium mt-0.5">
+          Projects, productivity insights, and deep work tracking
+        </p>
+      </motion.div>
+
+      {/* 1. Productivity Insights Cards */}
+      <div className="mb-6">
+        <h2 className="text-xs font-semibold text-neutral-400 uppercase tracking-wider mb-2.5 px-1">
+          Performance & Streaks
+        </h2>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          {/* Card 1: Focus Streak */}
+          <div className="p-3.5 rounded-2xl bg-neutral-900/60 border border-neutral-800 glass">
+            <div className="flex items-center gap-1.5 text-red-400 text-xs font-semibold mb-1">
+              <Flame className="w-4 h-4 fill-current" />
+              <span>Streak</span>
+            </div>
+            <p className="text-xl font-bold text-white font-mono">5 Days</p>
+            <p className="text-[10px] text-neutral-500 mt-0.5">Consistency streak</p>
+          </div>
+
+          {/* Card 2: Logged Hours */}
+          <div className="p-3.5 rounded-2xl bg-neutral-900/60 border border-neutral-800 glass">
+            <div className="flex items-center gap-1.5 text-blue-400 text-xs font-semibold mb-1">
+              <Clock className="w-4 h-4" />
+              <span>Focus</span>
+            </div>
+            <p className="text-xl font-bold text-white font-mono">{totalHoursSpent} hrs</p>
+            <p className="text-[10px] text-neutral-500 mt-0.5">Time tracked</p>
+          </div>
+
+          {/* Card 3: Completion Rate */}
+          <div className="p-3.5 rounded-2xl bg-neutral-900/60 border border-neutral-800 glass">
+            <div className="flex items-center gap-1.5 text-emerald-400 text-xs font-semibold mb-1">
+              <TrendingUp className="w-4 h-4" />
+              <span>Velocity</span>
+            </div>
+            <p className="text-xl font-bold text-white font-mono">{overallRate}%</p>
+            <p className="text-[10px] text-neutral-500 mt-0.5">Task completion</p>
+          </div>
+
+          {/* Card 4: Total Done */}
+          <div className="p-3.5 rounded-2xl bg-neutral-900/60 border border-neutral-800 glass">
+            <div className="flex items-center gap-1.5 text-amber-400 text-xs font-semibold mb-1">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Done</span>
+            </div>
+            <p className="text-xl font-bold text-white font-mono">{totalCompleted}</p>
+            <p className="text-[10px] text-neutral-500 mt-0.5">Finished tasks</p>
+          </div>
+        </div>
+      </div>
+
+      {/* 2. Projects Section */}
+      <div className="mb-6">
+        <div className="flex items-center justify-between mb-2.5 px-1">
+          <h2 className="text-xs font-semibold text-neutral-400 uppercase tracking-wider">
+            Projects & Goal Areas
+          </h2>
+          <button
+            type="button"
+            onClick={() => setNewProjectModalOpen(true)}
+            className="flex items-center gap-1 text-xs text-red-400 hover:text-red-300 font-medium"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>New Project</span>
+          </button>
+        </div>
+
+        <div className="space-y-2">
+          {projects.map((proj) => {
+            const projTasks = tasks.filter((t) => t.projectId === proj.id);
+            const activeCount = projTasks.filter((t) => !t.isCompleted).length;
+            const spentMins = projTasks.reduce(
+              (sum, t) => sum + (t.actualMinutesSpent || 0),
+              0
+            );
+            const spentHours = (spentMins / 60).toFixed(1);
+
+            return (
+              <div
+                key={proj.id}
+                onClick={() =>
+                  setActiveFilterModal({
+                    title: proj.name,
+                    filterType: "project",
+                    projectId: proj.id,
+                  })
+                }
+                className="group p-3.5 rounded-2xl bg-neutral-900/40 border border-neutral-800/80 hover:border-neutral-700 transition-all cursor-pointer flex items-center justify-between glass"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className="w-3.5 h-3.5 rounded-full flex-shrink-0 shadow-sm"
+                    style={{ backgroundColor: proj.color }}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-white truncate">
+                      {proj.name}
+                    </p>
+                    <p className="text-xs text-neutral-400 mt-0.5 flex items-center gap-2">
+                      <span>{activeCount} active tasks</span>
+                      {proj.targetWeeklyHours > 0 && (
+                        <span>• Goal: {spentHours}/{proj.targetWeeklyHours}h weekly</span>
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  {!proj.isInbox && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (confirm(`Delete project "${proj.name}"? Tasks will move to Inbox.`)) {
+                          onDeleteProject(proj.id);
+                        }
+                      }}
+                      className="opacity-0 group-hover:opacity-100 p-1.5 rounded-full text-neutral-500 hover:text-red-400 hover:bg-neutral-800 transition-all"
+                      title="Delete project"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  <ChevronRight className="w-4 h-4 text-neutral-600 group-hover:text-neutral-400 transition-colors" />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 3. Smart Filters */}
+      <div className="mb-6">
+        <h2 className="text-xs font-semibold text-neutral-400 uppercase tracking-wider mb-2.5 px-1">
+          Smart Filters
+        </h2>
+
+        <div className="grid grid-cols-2 gap-2">
+          {/* P1 Urgent */}
+          <button
+            onClick={() =>
+              setActiveFilterModal({
+                title: "Priority 1 (Urgent & Important)",
+                filterType: "p1",
+              })
+            }
+            className="p-3 rounded-2xl bg-neutral-900/40 border border-neutral-800/80 hover:border-red-500/30 text-left transition-all glass"
+          >
+            <span className="text-xs font-semibold text-red-400 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-red-500" />
+              Priority 1
+            </span>
+            <p className="text-[11px] text-neutral-400 mt-1">
+              {tasks.filter((t) => !t.isCompleted && t.priority === 1).length} urgent tasks
+            </p>
+          </button>
+
+          {/* Quick Wins */}
+          <button
+            onClick={() =>
+              setActiveFilterModal({
+                title: "Quick Wins (<= 15 mins)",
+                filterType: "quick-wins",
+              })
+            }
+            className="p-3 rounded-2xl bg-neutral-900/40 border border-neutral-800/80 hover:border-amber-500/30 text-left transition-all glass"
+          >
+            <span className="text-xs font-semibold text-amber-400 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-amber-400" />
+              Quick Wins
+            </span>
+            <p className="text-[11px] text-neutral-400 mt-1">
+              {tasks.filter((t) => !t.isCompleted && (t.durationMinutes || 25) <= 15).length} under 15m
+            </p>
+          </button>
+
+          {/* Deep Work */}
+          <button
+            onClick={() =>
+              setActiveFilterModal({
+                title: "Deep Work (>= 45 mins)",
+                filterType: "deep-work",
+              })
+            }
+            className="p-3 rounded-2xl bg-neutral-900/40 border border-neutral-800/80 hover:border-blue-500/30 text-left transition-all glass"
+          >
+            <span className="text-xs font-semibold text-blue-400 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-blue-400" />
+              Deep Work
+            </span>
+            <p className="text-[11px] text-neutral-400 mt-1">
+              {tasks.filter((t) => !t.isCompleted && (t.durationMinutes || 25) >= 45).length} major sprints
+            </p>
+          </button>
+
+          {/* Completed History */}
+          <button
+            onClick={() =>
+              setActiveFilterModal({
+                title: "Completed Archive",
+                filterType: "completed",
+              })
+            }
+            className="p-3 rounded-2xl bg-neutral-900/40 border border-neutral-800/80 hover:border-emerald-500/30 text-left transition-all glass"
+          >
+            <span className="text-xs font-semibold text-emerald-400 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-400" />
+              Completed
+            </span>
+            <p className="text-[11px] text-neutral-400 mt-1">
+              {tasks.filter((t) => t.isCompleted).length} tasks completed
+            </p>
+          </button>
+        </div>
+      </div>
+
+      {/* 4. Recent Activity Log */}
+      <div className="mb-6">
+        <h2 className="text-xs font-semibold text-neutral-400 uppercase tracking-wider mb-2.5 px-1">
+          Recent Activity Log
+        </h2>
+
+        <div className="bg-neutral-900/30 rounded-2xl border border-neutral-800 divide-y divide-neutral-800 overflow-hidden">
+          {activityLogs.slice(0, 5).map((log) => (
+            <div key={log.id} className="p-3 flex items-center justify-between text-xs">
+              <div className="min-w-0 flex-1">
+                <p className="text-white font-medium truncate">{log.taskTitle}</p>
+                <p className="text-[11px] text-neutral-500 mt-0.5">
+                  Action:{" "}
+                  <span className="text-neutral-300 font-mono">
+                    {log.actionType}
+                  </span>
+                  {log.metadata?.minutesSpent && (
+                    <span className="text-emerald-400 ml-1">
+                      ({log.metadata.minutesSpent}m logged)
+                    </span>
+                  )}
+                </p>
+              </div>
+              <span className="text-[10px] text-neutral-500 flex-shrink-0 font-mono ml-2">
+                {new Date(log.createdAt).toLocaleTimeString([], {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* 5. Data & Backup Management */}
+      <div className="border-t border-neutral-800/80 pt-4">
+        <h2 className="text-xs font-semibold text-neutral-400 uppercase tracking-wider mb-2.5 px-1">
+          Data & Local Storage
+        </h2>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          {/* Export JSON */}
+          <button
+            onClick={onExportBackup}
+            className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-neutral-900 border border-neutral-800 hover:border-neutral-700 text-xs font-medium text-white transition-all"
+          >
+            <Download className="w-3.5 h-3.5 text-red-500" />
+            <span>Export Backup</span>
+          </button>
+
+          {/* Import JSON */}
+          <button
+            onClick={() => setImportModalOpen(true)}
+            className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-neutral-900 border border-neutral-800 hover:border-neutral-700 text-xs font-medium text-white transition-all"
+          >
+            <Upload className="w-3.5 h-3.5 text-blue-400" />
+            <span>Import Backup</span>
+          </button>
+
+          {/* Reset Demo Data */}
+          <button
+            onClick={() => {
+              if (confirm("Reset all tasks and projects to starter demo state?")) {
+                onResetAll();
+              }
+            }}
+            className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-neutral-900 border border-neutral-800 hover:border-red-500/40 text-xs font-medium text-neutral-400 hover:text-red-400 transition-all"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset Demo</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Modals */}
+      {/* 1. New Project Modal */}
+      <AnimatePresence>
+        {newProjectModalOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.35, ease: IOS_EASE }}
+            className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm"
+            onClick={() => setNewProjectModalOpen(false)}
+          >
+            <motion.div
+              variants={modalVariants}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-3xl bg-neutral-900 border border-neutral-800 p-6 glass shadow-2xl gpu-accelerated"
+            >
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-bold text-white">Create Project</h3>
+                <button
+                  onClick={() => setNewProjectModalOpen(false)}
+                  className="p-1 text-neutral-400 hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleCreateProject} className="space-y-4">
+                <div>
+                  <label className="text-xs text-neutral-400 font-medium block mb-1">
+                    Project Name
+                  </label>
+                  <input
+                    type="text"
+                    value={newProjName}
+                    onChange={(e) => setNewProjName(e.target.value)}
+                    placeholder="e.g. Mobile App Redesign"
+                    className="w-full bg-neutral-800 border border-neutral-700 rounded-xl px-3.5 py-2.5 text-white placeholder-neutral-500 text-sm outline-none focus:border-red-500"
+                    autoFocus
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs text-neutral-400 font-medium block mb-1.5">
+                    Accent Color
+                  </label>
+                  <div className="flex items-center gap-2">
+                    {PRESET_COLORS.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setNewProjColor(c)}
+                        className={`w-7 h-7 rounded-full transition-transform ${
+                          newProjColor === c ? "scale-110 ring-2 ring-white" : ""
+                        }`}
+                        style={{ backgroundColor: c }}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs text-neutral-400 font-medium block mb-1">
+                    Target Weekly Hours (for Goals)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="80"
+                    value={newProjTargetHours}
+                    onChange={(e) => setNewProjTargetHours(Number(e.target.value))}
+                    className="w-full bg-neutral-800 border border-neutral-700 rounded-xl px-3.5 py-2.5 text-white text-sm outline-none focus:border-red-500 font-mono"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setNewProjectModalOpen(false)}
+                    className="flex-1 py-2.5 rounded-xl border border-neutral-700 text-neutral-300 text-xs font-semibold hover:bg-neutral-800"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="flex-1 py-2.5 rounded-xl bg-red-500 hover:bg-red-400 text-white text-xs font-semibold transition-colors"
+                  >
+                    Save Project
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 2. Filter / Project Tasks Modal */}
+      <AnimatePresence>
+        {activeFilterModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.35, ease: IOS_EASE }}
+            className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm"
+            onClick={() => setActiveFilterModal(null)}
+          >
+            <motion.div
+              variants={modalVariants}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg rounded-3xl bg-neutral-900 border border-neutral-800 p-5 glass shadow-2xl max-h-[80vh] flex flex-col gpu-accelerated"
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
+                <h3 className="text-base font-bold text-white">
+                  {activeFilterModal.title}
+                </h3>
+                <button
+                  onClick={() => setActiveFilterModal(null)}
+                  className="p-1 text-neutral-400 hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto py-3 space-y-1">
+                {getFilteredTasks().length > 0 ? (
+                  getFilteredTasks().map((task) => (
+                    <TaskItem
+                      key={task.id}
+                      task={task}
+                      project={projectMap.get(task.projectId)}
+                      onToggle={() => onTaskToggle(task.id)}
+                      onPress={() => onTaskPress(task.id)}
+                      onStartFocus={() => onStartFocus(task.id)}
+                      onDelete={() => onDeleteTask(task.id)}
+                    />
+                  ))
+                ) : (
+                  <p className="text-center text-xs text-neutral-500 py-8">
+                    No matching tasks in this view
+                  </p>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 3. Import JSON Modal */}
+      <AnimatePresence>
+        {importModalOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.35, ease: IOS_EASE }}
+            className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm"
+            onClick={() => setImportModalOpen(false)}
+          >
+            <motion.div
+              variants={modalVariants}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-3xl bg-neutral-900 border border-neutral-800 p-6 glass shadow-2xl gpu-accelerated"
+            >
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-base font-bold text-white">Import JSON Backup</h3>
+                <button
+                  onClick={() => setImportModalOpen(false)}
+                  className="p-1 text-neutral-400 hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleImportSubmit} className="space-y-4">
+                <textarea
+                  rows={6}
+                  value={importJsonText}
+                  onChange={(e) => setImportJsonText(e.target.value)}
+                  placeholder="Paste your exported JSON data here..."
+                  className="w-full bg-neutral-800 border border-neutral-700 rounded-xl p-3 text-xs text-white placeholder-neutral-500 font-mono outline-none focus:border-red-500"
+                />
+
+                {importFeedback && (
+                  <p className="text-xs text-center font-medium text-amber-400">
+                    {importFeedback}
+                  </p>
+                )}
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setImportModalOpen(false)}
+                    className="flex-1 py-2 rounded-xl border border-neutral-700 text-xs text-neutral-300 font-semibold"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="flex-1 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs text-white font-semibold transition-colors"
+                  >
+                    Restore
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

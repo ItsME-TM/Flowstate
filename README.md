@@ -1,0 +1,298 @@
+# ⚡ FlowState
+
+> **OLED Dark Task Manager, Hourly Time-Blocker & Deep Work Focus App**  
+> Designed with fluid Apple iOS physics, local-first privacy, and minimal cognitive friction.
+
+[![Next.js](https://img.shields.io/badge/Next.js-16.4.4-black?style=flat&logo=next.js)](https://nextjs.org/)
+[![React](https://img.shields.io/badge/React-19.3.0-blue?style=flat&logo=react)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.0+-3178C6?style=flat&logo=typescript)](https://www.typescriptlang.org/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-38B2AC?style=flat&logo=tailwind-css)](https://tailwindcss.com/)
+[![Framer Motion](https://img.shields.io/badge/Framer_Motion-11-FF0055?style=flat&logo=framer)](https://www.framer.com/motion/)
+[![PWA Ready](https://img.shields.io/badge/PWA-Installable-purple?style=flat)](#-install-on-mobile-pwa)
+[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
+---
+
+## 📱 Highlights & Features
+
+- **Pure OLED Dark Mode**: Engineered for AMOLED/OLED displays (`#121212` background, `#1E1E1E` elevated cards, `#2E2E2E` subtle borders, `#E44332` coral red accents).
+- **Butter-Smooth iOS Motion Physics**: 60fps spring transitions (`SPRING_SHEET`), authentic Apple cubic bezier deceleration curves (`[0.32, 0.72, 0, 1]`), tactile micro-taps, and animated SVG checkmark draws.
+- **Three Dynamic Views**:
+  - **Today View**: Daily focus progress tracker, collapsible Overdue section with 1-tap batch reschedule, priority badges (P1–P4), and estimated duration chips.
+  - **Hourly Timeline Calendar**: Visual 07:00 – 22:00 schedule block with real-time current hour marker and time-slotted focus sprints.
+  - **Upcoming Strip**: 14-day interactive mini-calendar with smart date filters (**Tomorrow**, **This Week**, and **Later**).
+  - **Browse & Insights**: Projects directory, weekly hour targets, focus velocity & completion streaks, smart filters (Deep Work, Quick Hits, Habits), and 1-click JSON backup/restore.
+- **Deep Focus Mode**: Fullscreen Pomodoro/count-up timer drawer with ambient neon breathing rings, completion chimes, and automatic focus log tracking.
+- **Voice "Ramble" Brain Dump & AI Goal Breaker**: Dictate unstructured thoughts using the Web Speech API; powered by OpenRouter LLMs (or offline NLP fallback) to automatically extract actionable tasks, durations, and priorities, as well as breaking down large goals into atomic subtasks.
+- **Universal Search**: Instant live search with filter chips (`All`, `Pending`, `Completed`).
+- **Local-First & Offline Ready**: Instant load times with zero server latency. Your data stays in your browser with full offline support.
+
+---
+
+## 🛠️ Tech Stack
+
+- **Framework**: [Next.js 16 (App Router)](https://nextjs.org/)
+- **UI Library**: [React 19](https://react.dev/)
+- **Language**: [TypeScript](https://www.typescriptlang.org/)
+- **Styling**: [Tailwind CSS v4](https://tailwindcss.com/) with PostCSS
+- **Animations**: [Framer Motion 11](https://www.framer.com/motion/)
+- **Icons**: [Lucide React](https://lucide.dev/)
+- **Storage**: Local-First `localStorage` / IndexedDB abstraction with JSON export/import
+
+---
+
+## 🚀 Getting Started (Local Development)
+
+### Prerequisites
+
+- [Node.js](https://nodejs.org/) v20.x or higher
+- `npm` or `pnpm`
+
+### Installation
+
+1. **Clone the repository**:
+   ```bash
+   git clone https://github.com/your-username/flowstate.git
+   cd flowstate
+   ```
+
+2. **Install dependencies**:
+   ```bash
+   npm install
+   ```
+
+3. **Start the development server**:
+   ```bash
+   npm run dev
+   ```
+   > *Note:* FlowState uses Webpack for cross-platform stability on Windows, macOS, and Linux.
+
+4. Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+---
+
+## 🌐 Deploying to GitHub & Vercel
+
+### Step 1: Initialize Git & Push to GitHub
+
+If you haven't initialized a Git repository yet:
+
+```bash
+# 1. Initialize git
+git init
+
+# 2. Stage all project files (safe: .env and agent/ are automatically ignored)
+git add .
+
+# 3. Create initial commit
+git commit -m "feat: complete FlowState modern task manager & motion system"
+
+# 4. Link your remote GitHub repository and push
+git branch -M main
+git remote add origin https://github.com/<your-username>/<your-repo-name>.git
+git push -u origin main
+```
+
+### Step 2: Deploy to Vercel (1-Click Setup)
+
+1. Go to [Vercel](https://vercel.com/) and log in with your GitHub account.
+2. Click **"Add New..."** > **"Project"**.
+3. Select your `flowstate` repository from GitHub.
+4. In the configuration screen:
+   - **Framework Preset**: `Next.js` (automatically detected).
+   - **Root Directory**: `./` (leave default).
+   - **Build Command**: `npm run build` (or `next build --webpack`).
+   - **Install Command**: `npm install`.
+5. Click **"Deploy"**.
+6. Within ~60 seconds, Vercel will assign you a live HTTPS domain (e.g., `https://flowstate-yourname.vercel.app`).
+
+---
+
+## 📲 How to Install & Use on Your Smartphone (PWA)
+
+FlowState is pre-configured with a Web App Manifest (`manifest.json`) and iOS viewport meta tags (`apple-mobile-web-app-capable`). When installed, it launches **fullscreen** without any browser address bar, exactly like an App Store or Play Store native app.
+
+### On iPhone (iOS Safari)
+1. Open your deployed Vercel URL (e.g. `https://flowstate.vercel.app`) in **Safari**.
+2. Tap the **Share** button (the square with an arrow pointing upward at the bottom of the screen).
+3. Scroll down and tap **"Add to Home Screen"**.
+4. Confirm the name as **FlowState** and tap **"Add"**.
+5. Launch FlowState from your home screen icon.
+
+### On Android (Chrome / Brave)
+1. Open your deployed Vercel URL in **Google Chrome**.
+2. Tap the **three-dot menu (⋮)** in the top right corner (or tap the **"Add FlowState to Home screen"** prompt at the bottom).
+3. Select **"Install App"** or **"Add to Home screen"**.
+4. Tap **"Install"**. FlowState is now available in your app drawer and home screen.
+
+---
+
+## 🗄️ Database & Multi-Device Cloud Sync Guide
+
+### 1. Current Architecture: Local-First (Zero Cost & Private)
+Currently, FlowState operates in **Local-First Mode** (`src/lib/storage.ts`):
+- All tasks, projects, and focus logs are stored instantly in the client's local storage.
+- **100% Private**: No data leaves your device.
+- **Zero Latency**: Instantaneous UI updates.
+- **Offline Capable**: Works completely offline.
+- **Backup & Restore**: Use the **Export JSON** and **Import Backup** buttons in the **Browse** view to transfer data across devices.
+
+### 2. Upgrading to Cloud Sync (Recommended: Supabase PostgreSQL)
+
+If you want automatic real-time sync between your phone and laptop, **[Supabase](https://supabase.com/)** is the recommended database service:
+- **Free Tier**: Generous free PostgreSQL database, authentication, and edge functions.
+- **Built-in Auth**: Sign in with Google, Apple, or Magic Link.
+- **Row-Level Security (RLS)**: Enforces strict user data privacy at the database level.
+- **Real-time Engine**: Changes made on your mobile device instantly reflect on your desktop.
+
+#### Suggested Database Schema
+FlowState's data structure is already mapped to relational database tables:
+
+```sql
+-- 1. Projects Table
+create table projects (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users(id) on delete cascade,
+  name text not null,
+  color text not null,
+  icon text default 'Folder',
+  target_hours integer default 10,
+  created_at timestamp with time zone default now()
+);
+
+-- 2. Tasks Table
+create table tasks (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users(id) on delete cascade,
+  project_id uuid references projects(id) on delete set null,
+  title text not null,
+  completed boolean default false,
+  priority text check (priority in ('p1', 'p2', 'p3', 'p4')) default 'p3',
+  due_date date,
+  estimated_duration integer default 30,
+  start_time text,
+  notes text,
+  tags text[] default '{}',
+  created_at timestamp with time zone default now(),
+  completed_at timestamp with time zone
+);
+
+-- 3. Subtasks Table
+create table subtasks (
+  id uuid primary key default gen_random_uuid(),
+  task_id uuid references tasks(id) on delete cascade,
+  title text not null,
+  completed boolean default false,
+  sort_order integer default 0
+);
+
+-- 4. Focus Sessions Table
+create table focus_sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users(id) on delete cascade,
+  task_id uuid references tasks(id) on delete set null,
+  duration integer not null,
+  created_at timestamp with time zone default now()
+);
+```
+
+#### Alternative Database Options:
+- **[Neon](https://neon.tech/)**: Serverless PostgreSQL with database branching (pair with Prisma or Drizzle ORM).
+- **[Cloudflare D1 / Turso](https://turso.tech/)**: Ultra-fast SQLite at the edge.
+
+---
+
+## 🔐 Environment Variables (`.env`) Configuration
+
+### Local Development
+To test cloud or AI services locally, copy `.env.example` to `.env.local`:
+
+```bash
+cp .env.example .env.local
+```
+
+Edit `.env.local` with your credentials:
+
+```ini
+# Application URL
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+
+# Optional: Supabase (Cloud Sync)
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-public-key
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-secret-key
+
+# Optional: Serverless Postgres (Neon / Drizzle)
+DATABASE_URL=postgresql://user:pass@ep-xyz.region.neon.tech/flowstate?sslmode=require
+
+# Optional: AI Brain Dump & Goal Breakdown via OpenRouter
+# (Supports Gemini 2.0 Flash, Claude 3.5 Sonnet, GPT-4o-mini, DeepSeek, Llama 3)
+OPENROUTER_API_KEY=sk-or-v1-your-key-here
+OPENROUTER_MODEL=google/gemini-2.0-flash-001
+```
+
+> 💡 **OpenRouter Integration**: With an OpenRouter key configured, FlowState's **Voice Ramble** and **AI Goal Breakdown** use your preferred LLM to intelligently parse tasks, durations, and priorities. If no key is set, FlowState seamlessly falls back to fast offline heuristics.
+
+> ⚠️ **Security Warning**: FlowState's `.gitignore` automatically blocks `.env`, `.env.*`, and `.env.local`. Never commit real API keys or connection strings to GitHub.
+
+### Configuring Environment Variables on Vercel
+When deploying to Vercel:
+1. Navigate to your project in the **Vercel Dashboard**.
+2. Go to **Settings** > **Environment Variables**.
+3. Add the key-value pairs (e.g., `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `NEXT_PUBLIC_SUPABASE_URL`).
+4. Select all environments (**Production**, **Preview**, **Development**).
+5. Click **Save** and trigger a **Redeploy**.
+
+---
+
+## 📂 Project Structure
+
+```text
+flowstate/
+├── agent/                         # Agent plans, schemas & codebase mapper
+│   ├── codebase_mapper.md
+│   ├── global_plan/
+│   └── global_tables/
+├── public/
+│   ├── manifest.json              # PWA manifest metadata
+│   ├── icon-192.png               # Mobile app icon
+│   └── icon-512.png               # High-res splash icon
+├── src/
+│   ├── app/
+│   │   ├── globals.css            # OLED dark styling & safe-area insets
+│   │   ├── layout.tsx             # Root layout with PWA meta & viewport
+│   │   └── page.tsx               # Main application shell & tab switcher
+│   ├── components/
+│   │   ├── AddTaskSheet.tsx       # Bottom slide-up task creation sheet
+│   │   ├── BottomNav.tsx          # Floating 3-tab pill & active glider
+│   │   ├── BrowseView.tsx         # Projects, stats & backup manager
+│   │   ├── CalendarTimelineView.tsx # Hourly 07:00-22:00 schedule timeline
+│   │   ├── FocusTimerDrawer.tsx   # Pomodoro countdown with breathing ring
+│   │   ├── OverdueSection.tsx     # Accordion with batch reschedule
+│   │   ├── RambleModal.tsx        # Voice brain-dump with NLP task extraction
+│   │   ├── SearchModal.tsx        # Universal keyboard-accessible search
+│   │   ├── TaskDetailModal.tsx    # Subtask editor & AI assist breakdown
+│   │   ├── TaskItem.tsx           # Reusable task row with stroke checkmark
+│   │   ├── TodayView.tsx          # Focus progress bar & daily task list
+│   │   ├── TopBar.tsx             # Logo & List/Timeline capsule switch
+│   │   └── UpcomingView.tsx       # 14-day calendar strip & scheduled tasks
+│   ├── context/
+│   │   └── FlowStateContext.tsx   # Global state provider & operations
+│   ├── lib/
+│   │   ├── animations.ts          # Apple iOS ease curves & spring presets
+│   │   ├── storage.ts             # Local-first persistence & seed data
+│   │   └── utils.ts               # Classnames helper (clsx + twMerge)
+│   └── types/
+│       └── flowstate.ts           # TypeScript interfaces & types
+├── .env.example                   # Environment variable template
+├── .gitignore                     # Git ignore rules (.env, agent/, .next)
+├── next.config.ts                 # Next.js 16 configuration
+├── package.json                   # Scripts and project dependencies
+└── README.md                      # Project documentation
+```
+
+---
+
+## 📄 License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
