@@ -20,6 +20,7 @@ import { getTaskStatus } from "@/lib/storage";
 import { BlockEditor } from "@/components/BlockEditor";
 import { PropertyEditor, PropertyModal } from "@/components/DatabaseView";
 import { useFlowState } from "@/context/FlowStateContext";
+import { useVisualViewportStyle, scrollFocusedIntoView } from "@/lib/useVisualViewport";
 import { IOS_EASE, modalVariants, SPRING_BOUNCE } from "@/lib/animations";
 
 interface TaskDetailModalProps {
@@ -47,6 +48,7 @@ export function TaskDetailModal({
   onDeleteSubtask,
   onStartFocus,
 }: TaskDetailModalProps) {
+  const vvStyle = useVisualViewportStyle(isOpen);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
   const [isGeneratingAssist, setIsGeneratingAssist] = useState(false);
   const [newTag, setNewTag] = useState("");
@@ -162,6 +164,7 @@ export function TaskDetailModal({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.35, ease: IOS_EASE }}
           className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-md"
+          style={vvStyle}
           onClick={onClose}
         >
           <motion.div
@@ -170,7 +173,7 @@ export function TaskDetailModal({
             animate="visible"
             exit="exit"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-6 glass shadow-2xl flex flex-col max-h-[92dvh] sm:max-h-[85dvh] min-w-0 gpu-accelerated"
+            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-6 glass shadow-2xl flex flex-col max-h-full sm:max-h-[85%] min-w-0 gpu-accelerated"
           >
             {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
@@ -220,7 +223,10 @@ export function TaskDetailModal({
             </div>
 
             {/* Body */}
-            <div className="py-4 flex-1 overflow-y-auto space-y-4 pr-1">
+            <div
+              onFocusCapture={scrollFocusedIntoView}
+              className="py-4 flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 pr-1"
+            >
               {/* Task Title */}
               <div>
                 <input

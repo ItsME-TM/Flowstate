@@ -14,6 +14,7 @@ import { Project, Priority, Task } from "@/types/flowstate";
 import { getFormattedDate, formatFriendlyDate } from "@/lib/storage";
 import { IOS_EASE, SPRING_SHEET, SPRING_BOUNCE } from "@/lib/animations";
 import { cn } from "@/lib/utils";
+import { useVisualViewportStyle, scrollFocusedIntoView } from "@/lib/useVisualViewport";
 
 interface AddTaskSheetProps {
   isOpen: boolean;
@@ -38,13 +39,12 @@ const PRIORITY_ACTIVE: Record<Priority, string> = {
   4: "bg-neutral-600 text-white border-neutral-600",
 };
 
-export function AddTaskSheet({
-  isOpen,
+function AddTaskSheetContent({
   projects,
   onClose,
   onAddTask,
   onOpenRamble,
-}: AddTaskSheetProps) {
+}: Omit<AddTaskSheetProps, "isOpen">) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [projectId, setProjectId] = useState("proj-inbox");
@@ -56,13 +56,15 @@ export function AddTaskSheet({
 
   // Lock the page behind the sheet so only the sheet itself can scroll
   useEffect(() => {
-    if (!isOpen) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = prev;
     };
-  }, [isOpen]);
+  }, []);
+
+  // Keep the sheet inside the visible area when the keyboard opens (iOS & Android)
+  const vvStyle = useVisualViewportStyle(true);
 
   const today = getFormattedDate(0);
   const tomorrow = getFormattedDate(1);
@@ -98,14 +100,13 @@ export function AddTaskSheet({
     );
 
   return (
-    <AnimatePresence>
-      {isOpen && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.3, ease: IOS_EASE }}
           className="fixed inset-0 z-50 bg-black/65 flex items-end sm:items-center justify-center backdrop-blur-md"
+          style={vvStyle}
           onClick={onClose}
         >
           <motion.form
@@ -115,7 +116,7 @@ export function AddTaskSheet({
             exit={{ y: "100%", opacity: 0 }}
             transition={SPRING_SHEET}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg flex flex-col rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 shadow-2xl max-h-[92dvh] min-w-0 overflow-hidden gpu-accelerated"
+            className="w-full max-w-lg flex flex-col rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 shadow-2xl max-h-full min-w-0 overflow-hidden gpu-accelerated"
           >
             {/* Grab handle (mobile) */}
             <div className="sm:hidden flex justify-center pt-2">
@@ -153,7 +154,10 @@ export function AddTaskSheet({
             </div>
 
             {/* Body (scrolls only if content really doesn't fit) */}
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 pb-3 space-y-3.5">
+            <div
+              onFocusCapture={scrollFocusedIntoView}
+              className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 pb-3 space-y-3.5"
+            >
               <input
                 type="text"
                 value={title}
@@ -311,7 +315,17 @@ export function AddTaskSheet({
             </div>
           </motion.form>
         </motion.div>
-      )}
+  );
+}
+
+/**
+ * The sheet content is mounted only while open, so every open starts fresh:
+ * "More options" collapsed, empty fields and today's date.
+ */
+export function AddTaskSheet({ isOpen, ...rest }: AddTaskSheetProps) {
+  return (
+    <AnimatePresence>
+      {isOpen && <AddTaskSheetContent key="add-task-sheet" {...rest} />}
     </AnimatePresence>
   );
 }

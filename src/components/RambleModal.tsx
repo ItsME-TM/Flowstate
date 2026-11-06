@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Priority, Project } from "@/types/flowstate";
 import { getFormattedDate } from "@/lib/storage";
+import { useVisualViewportStyle, scrollFocusedIntoView } from "@/lib/useVisualViewport";
 import { IOS_EASE, modalVariants, SPRING_BOUNCE } from "@/lib/animations";
 
 interface ExtractedTaskItem {
@@ -46,6 +47,7 @@ export function RambleModal({
   projects,
   onBatchAdd,
 }: RambleModalProps) {
+  const vvStyle = useVisualViewportStyle(isOpen);
   const [isRecording, setIsRecording] = useState(false);
   const [transcript, setTranscript] = useState("");
   const [isParsing, setIsParsing] = useState(false);
@@ -242,6 +244,7 @@ export function RambleModal({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.35, ease: IOS_EASE }}
           className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-md"
+          style={vvStyle}
           onClick={onClose}
         >
           <motion.div
@@ -250,7 +253,7 @@ export function RambleModal({
             animate="visible"
             exit="exit"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-6 pb-[max(1rem,env(safe-area-inset-bottom))] glass shadow-2xl flex flex-col max-h-[90dvh] gpu-accelerated"
+            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-6 pb-[max(1rem,env(safe-area-inset-bottom))] glass shadow-2xl flex flex-col max-h-full gpu-accelerated"
           >
             {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
@@ -277,7 +280,10 @@ export function RambleModal({
             </div>
 
             {/* Transcript / Input Area */}
-            <div className="py-4 flex-1 overflow-y-auto space-y-4">
+            <div
+              onFocusCapture={scrollFocusedIntoView}
+              className="py-4 flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4"
+            >
               <div className="relative">
                 <textarea
                   rows={4}
