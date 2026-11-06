@@ -105,7 +105,7 @@ function AddTaskSheetContent({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.3, ease: IOS_EASE }}
-          className="fixed inset-0 z-50 bg-black/65 flex items-end sm:items-center justify-center backdrop-blur-md"
+          className="fixed inset-0 z-50 bg-black/65 flex items-end sm:items-center justify-center pt-[max(env(safe-area-inset-top),0.75rem)] sm:pt-0 backdrop-blur-md"
           style={vvStyle}
           onClick={onClose}
         >
@@ -291,7 +291,7 @@ function AddTaskSheetContent({
                           type="time"
                           value={dueTime}
                           onChange={(e) => setDueTime(e.target.value)}
-                          className="w-full bg-neutral-800 border border-neutral-700 rounded-xl px-3 py-2 text-xs text-white outline-none font-mono focus:border-red-500"
+                          className="block w-full min-w-0 max-w-full appearance-none bg-neutral-800 border border-neutral-700 rounded-xl px-3 py-2 text-xs text-white outline-none font-mono focus:border-red-500"
                         />
                       </div>
                     </div>

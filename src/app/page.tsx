@@ -87,12 +87,12 @@ function FlowStateApp() {
   };
 
   return (
-    <div className="h-dvh w-full flex relative bg-neutral-950 text-white selection:bg-red-500/30 selection:text-white overflow-hidden">
+    <div className="fixed inset-0 w-full flex bg-neutral-950 text-white selection:bg-red-500/30 selection:text-white overflow-hidden">
       {/* Desktop persistent sidebar + mobile drawer */}
       <DesktopSidebar />
       <MobileSidebarDrawer />
 
-      <div className="flex-1 min-w-0 flex flex-col h-dvh">
+      <div className="flex-1 min-w-0 flex flex-col h-full">
       {/* Top Bar with View Mode Switcher */}
       <TopBar
         viewMode={viewMode}

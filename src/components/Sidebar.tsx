@@ -230,7 +230,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 /** Persistent sidebar for large screens. */
 export function DesktopSidebar() {
   return (
-    <aside className="hidden lg:flex w-64 xl:w-72 flex-shrink-0 flex-col h-dvh sticky top-0 bg-neutral-950 border-r border-neutral-900">
+    <aside className="hidden lg:flex w-64 xl:w-72 flex-shrink-0 flex-col h-full bg-neutral-950 border-r border-neutral-900">
       <SidebarContent />
     </aside>
   );

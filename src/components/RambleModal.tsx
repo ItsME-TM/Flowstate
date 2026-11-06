@@ -243,7 +243,7 @@ export function RambleModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.35, ease: IOS_EASE }}
-          className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-md"
+          className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-0 pt-[max(env(safe-area-inset-top),0.75rem)] sm:p-4 backdrop-blur-md"
           style={vvStyle}
           onClick={onClose}
         >

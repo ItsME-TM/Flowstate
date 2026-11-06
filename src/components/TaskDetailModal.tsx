@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   X,
@@ -51,9 +51,19 @@ export function TaskDetailModal({
   const vvStyle = useVisualViewportStyle(isOpen);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
   const [isGeneratingAssist, setIsGeneratingAssist] = useState(false);
+  const titleRef = useRef<HTMLTextAreaElement>(null);
   const [newTag, setNewTag] = useState("");
   const [propModal, setPropModal] = useState(false);
   const { propertyDefs, setTaskProperty, setTaskStatus, addPropertyDef } = useFlowState();
+
+  // Let long titles wrap instead of being cut off
+  useEffect(() => {
+    const el = titleRef.current;
+    if (el) {
+      el.style.height = "auto";
+      el.style.height = el.scrollHeight + "px";
+    }
+  }, [task?.title, isOpen]);
 
   // Rich notes: fall back to legacy plain description when no blocks exist yet.
   // Block ids are deterministic so the editor keeps focus while typing.
@@ -163,7 +173,7 @@ export function TaskDetailModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.35, ease: IOS_EASE }}
-          className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-md"
+          className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-0 pt-[max(env(safe-area-inset-top),0.75rem)] sm:p-4 backdrop-blur-md"
           style={vvStyle}
           onClick={onClose}
         >
@@ -229,11 +239,18 @@ export function TaskDetailModal({
             >
               {/* Task Title */}
               <div>
-                <input
-                  type="text"
+                <textarea
+                  ref={titleRef}
+                  rows={1}
                   value={task.title}
-                  onChange={(e) => onUpdate(task.id, { title: e.target.value })}
-                  className="w-full bg-transparent text-xl font-bold text-white outline-none border-b border-transparent focus:border-red-500 pb-1 transition-colors"
+                  onChange={(e) => onUpdate(task.id, { title: e.target.value.replace(/\n/g, " ") })}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  className="w-full resize-none overflow-hidden bg-transparent text-xl font-bold leading-snug text-white outline-none border-b border-transparent focus:border-red-500 pb-1 transition-colors select-text break-words"
                   placeholder="Task title"
                 />
               </div>
@@ -302,7 +319,7 @@ export function TaskDetailModal({
               </div>
 
               {/* Quick Settings Row */}
-              <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3 p-3 rounded-2xl bg-neutral-950/40 border border-neutral-800/80">
+              <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3 p-3 rounded-2xl bg-neutral-950/40 border border-neutral-800/80 [&>*]:min-w-0">
                 {/* Due Date */}
                 <div>
                   <label className="text-[11px] font-medium text-neutral-400 block mb-1">
@@ -312,7 +329,7 @@ export function TaskDetailModal({
                     type="date"
                     value={task.dueDate || ""}
                     onChange={(e) => onUpdate(task.id, { dueDate: e.target.value })}
-                    className="w-full bg-neutral-900 border border-neutral-700/80 rounded-xl px-2.5 py-1.5 text-xs text-white outline-none font-mono focus:border-red-500"
+                    className="block w-full min-w-0 max-w-full appearance-none bg-neutral-900 border border-neutral-700/80 rounded-xl px-2.5 py-1.5 text-xs text-white outline-none font-mono focus:border-red-500"
                   />
                 </div>
 
