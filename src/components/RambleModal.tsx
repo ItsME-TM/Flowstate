@@ -241,7 +241,7 @@ export function RambleModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.35, ease: IOS_EASE }}
-          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4 backdrop-blur-md"
+          className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-md"
           onClick={onClose}
         >
           <motion.div
@@ -250,7 +250,7 @@ export function RambleModal({
             animate="visible"
             exit="exit"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-3xl bg-neutral-900 border border-neutral-800 p-6 glass shadow-2xl flex flex-col max-h-[85vh] gpu-accelerated"
+            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-6 pb-[max(1rem,env(safe-area-inset-bottom))] glass shadow-2xl flex flex-col max-h-[90dvh] gpu-accelerated"
           >
             {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-neutral-800">

@@ -13,6 +13,9 @@ import { AddTaskSheet } from "@/components/AddTaskSheet";
 import { RambleModal } from "@/components/RambleModal";
 import { TaskDetailModal } from "@/components/TaskDetailModal";
 import { SearchModal } from "@/components/SearchModal";
+import { DesktopSidebar, MobileSidebarDrawer } from "@/components/Sidebar";
+import { DatabaseView } from "@/components/DatabaseView";
+import { PageView } from "@/components/PageView";
 import { FlowStateProvider, useFlowState } from "@/context/FlowStateContext";
 import { isDateOverdue } from "@/lib/storage";
 import { IOS_EASE } from "@/lib/animations";
@@ -28,6 +31,7 @@ function FlowStateApp() {
     setViewMode,
     searchOpen,
     setSearchOpen,
+    setSidebarOpen,
     addTaskOpen,
     setAddTaskOpen,
     rambleOpen,
@@ -83,16 +87,22 @@ function FlowStateApp() {
   };
 
   return (
-    <div className="h-full min-h-screen flex flex-col relative bg-neutral-950 text-white selection:bg-red-500/30 selection:text-white overflow-x-hidden">
+    <div className="h-dvh w-full flex relative bg-neutral-950 text-white selection:bg-red-500/30 selection:text-white overflow-hidden">
+      {/* Desktop persistent sidebar + mobile drawer */}
+      <DesktopSidebar />
+      <MobileSidebarDrawer />
+
+      <div className="flex-1 min-w-0 flex flex-col h-dvh">
       {/* Top Bar with View Mode Switcher */}
       <TopBar
         viewMode={viewMode}
         onViewModeChange={setViewMode}
         onOpenSettings={() => setActiveTab("browse")}
+        showViewSwitch={activeTab === "today"}
       />
 
       {/* Main View Area with Smooth Transitions */}
-      <main className="flex-1 flex flex-col min-h-0 relative">
+      <main className="flex-1 flex flex-col min-h-0 min-w-0 relative">
         <AnimatePresence mode="wait">
           {activeTab === "today" && (
             <motion.div
@@ -148,6 +158,19 @@ function FlowStateApp() {
             </motion.div>
           )}
 
+          {(activeTab === "database" || activeTab === "page") && (
+            <motion.div
+              key={activeTab === "page" ? "page-screen" : "database-screen"}
+              initial={{ opacity: 0, y: 10, scale: 0.99 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.99 }}
+              transition={{ duration: 0.42, ease: IOS_EASE }}
+              className="flex-1 flex flex-col min-h-0 min-w-0"
+            >
+              {activeTab === "database" ? <DatabaseView /> : <PageView />}
+            </motion.div>
+          )}
+
           {activeTab === "browse" && (
             <motion.div
               key="browse-screen"
@@ -182,6 +205,7 @@ function FlowStateApp() {
         onTabChange={setActiveTab}
         onSearch={() => setSearchOpen(true)}
         onAddTask={() => setAddTaskOpen(true)}
+        onOpenMenu={() => setSidebarOpen(true)}
         currentDate={currentDate}
         hasOverdue={hasOverdue}
       />
@@ -235,6 +259,7 @@ function FlowStateApp() {
         onResume={resumeFocusSession}
         onStop={stopFocusSession}
       />
+      </div>
     </div>
   );
 }

@@ -6,6 +6,8 @@ import {
   FolderKanban,
   Search,
   Plus,
+  Menu,
+  Table2,
   Calendar as CalendarIcon,
 } from "lucide-react";
 import { motion } from "framer-motion";
@@ -18,6 +20,7 @@ interface BottomNavProps {
   onTabChange: (tab: NavTab) => void;
   onSearch: () => void;
   onAddTask: () => void;
+  onOpenMenu: () => void;
   currentDate: number;
   hasOverdue?: boolean;
 }
@@ -27,127 +30,102 @@ export function BottomNav({
   onTabChange,
   onSearch,
   onAddTask,
+  onOpenMenu,
   currentDate,
   hasOverdue = false,
 }: BottomNavProps) {
+  const tabs: Array<{ tab: NavTab; label: string; icon: React.ReactNode }> = [
+    {
+      tab: "today",
+      label: "Today",
+      icon: (
+        <div className="relative flex items-center justify-center">
+          <CalendarIcon className="w-[18px] h-[18px]" />
+          <span className="absolute text-[7px] font-extrabold mt-1">{currentDate}</span>
+          {hasOverdue && <span className="absolute -top-0.5 -right-1 w-1.5 h-1.5 rounded-full bg-red-500" />}
+        </div>
+      ),
+    },
+    { tab: "upcoming", label: "Upcoming", icon: <CalendarDays className="w-[18px] h-[18px]" /> },
+    { tab: "database", label: "Tasks", icon: <Table2 className="w-[18px] h-[18px]" /> },
+    { tab: "browse", label: "Browse", icon: <FolderKanban className="w-[18px] h-[18px]" /> },
+  ];
+
   return (
     <>
-      {/* Floating Action Button (+) with gentle fluid spring */}
+      {/* Floating Action Button: sits above the nav bar on phones */}
       <motion.button
         type="button"
         onClick={onAddTask}
-        className="fixed bottom-24 right-4 sm:right-8 z-40 w-14 h-14 rounded-full bg-red-500 shadow-2xl flex items-center justify-center text-white focus:outline-none gpu-accelerated"
+        className="fixed right-4 sm:right-6 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] lg:bottom-8 lg:right-8 z-40 w-14 h-14 rounded-full bg-red-500 shadow-2xl flex items-center justify-center text-white focus:outline-none gpu-accelerated"
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.92 }}
         transition={SPRING_BOUNCE}
         aria-label="Add task"
-        style={{
-          boxShadow: "0 8px 28px rgba(228, 67, 50, 0.45)",
-        }}
+        style={{ boxShadow: "0 8px 28px rgba(228, 67, 50, 0.45)" }}
       >
         <Plus className="w-7 h-7 stroke-[2.5]" />
       </motion.button>
 
-      {/* Floating Bottom Nav Container */}
-      <div className="fixed bottom-5 left-0 right-0 z-30 px-4 max-w-lg mx-auto safe-bottom pointer-events-none">
-        <div className="flex items-center justify-between gap-3 pointer-events-auto">
-          {/* Main 3-Tab Pill */}
+      {/* Bottom nav: phones & tablets only (desktop uses the sidebar) */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pointer-events-none">
+        <div className="max-w-lg mx-auto flex items-center gap-2 pointer-events-auto">
           <motion.nav
             initial={{ opacity: 0, y: 35 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, ease: IOS_EASE }}
-            className="flex-1 flex items-center justify-around bg-neutral-900/90 border border-neutral-800/90 rounded-full p-1.5 glass shadow-2xl backdrop-blur-2xl relative"
+            className="flex-1 min-w-0 flex items-center bg-neutral-900/90 border border-neutral-800/90 rounded-full p-1 glass shadow-2xl"
             role="tablist"
           >
-            {/* Tab 1: Today */}
             <button
               type="button"
-              onClick={() => onTabChange("today")}
-              className={cn(
-                "relative z-10 flex items-center gap-2 px-4 py-2 rounded-full transition-colors text-xs font-semibold select-none",
-                activeTab === "today" ? "text-white" : "text-neutral-400 hover:text-neutral-200"
-              )}
-              role="tab"
-              aria-selected={activeTab === "today"}
+              onClick={onOpenMenu}
+              className="flex-1 min-w-0 flex flex-col items-center gap-0.5 py-1.5 rounded-full text-neutral-400 hover:text-white transition-colors"
+              aria-label="Open workspace menu"
             >
-              {activeTab === "today" && (
-                <motion.div
-                  layoutId="activeTabGlider"
-                  className="absolute inset-0 bg-neutral-800 rounded-full shadow-md -z-10"
-                  transition={{ type: "spring", damping: 28, stiffness: 220 }}
-                />
-              )}
-              <div className="relative flex items-center justify-center">
-                <CalendarIcon className="w-4 h-4 text-red-500" />
-                <span className="absolute text-[8px] font-extrabold text-white mt-0.5">
-                  {currentDate}
-                </span>
-              </div>
-              <span>Today</span>
-              {hasOverdue && (
-                <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-              )}
+              <Menu className="w-[18px] h-[18px]" />
+              <span className="text-[9px] font-semibold leading-none truncate max-w-full">Menu</span>
             </button>
 
-            {/* Tab 2: Upcoming */}
-            <button
-              type="button"
-              onClick={() => onTabChange("upcoming")}
-              className={cn(
-                "relative z-10 flex items-center gap-2 px-4 py-2 rounded-full transition-colors text-xs font-semibold select-none",
-                activeTab === "upcoming" ? "text-white" : "text-neutral-400 hover:text-neutral-200"
-              )}
-              role="tab"
-              aria-selected={activeTab === "upcoming"}
-            >
-              {activeTab === "upcoming" && (
-                <motion.div
-                  layoutId="activeTabGlider"
-                  className="absolute inset-0 bg-neutral-800 rounded-full shadow-md -z-10"
-                  transition={{ type: "spring", damping: 28, stiffness: 220 }}
-                />
-              )}
-              <CalendarDays className="w-4 h-4" />
-              <span>Upcoming</span>
-            </button>
-
-            {/* Tab 3: Browse */}
-            <button
-              type="button"
-              onClick={() => onTabChange("browse")}
-              className={cn(
-                "relative z-10 flex items-center gap-2 px-4 py-2 rounded-full transition-colors text-xs font-semibold select-none",
-                activeTab === "browse" ? "text-white" : "text-neutral-400 hover:text-neutral-200"
-              )}
-              role="tab"
-              aria-selected={activeTab === "browse"}
-            >
-              {activeTab === "browse" && (
-                <motion.div
-                  layoutId="activeTabGlider"
-                  className="absolute inset-0 bg-neutral-800 rounded-full shadow-md -z-10"
-                  transition={{ type: "spring", damping: 28, stiffness: 220 }}
-                />
-              )}
-              <div className="relative">
-                <FolderKanban className="w-4 h-4" />
-                <span className="absolute -top-1 -right-1 w-1.5 h-1.5 bg-red-500 rounded-full" />
-              </div>
-              <span>Browse</span>
-            </button>
+            {tabs.map((t) => {
+              const active = activeTab === t.tab;
+              return (
+                <button
+                  key={t.tab}
+                  type="button"
+                  onClick={() => onTabChange(t.tab)}
+                  role="tab"
+                  aria-selected={active}
+                  className={cn(
+                    "relative flex-1 min-w-0 flex flex-col items-center gap-0.5 py-1.5 rounded-full transition-colors select-none",
+                    active ? "text-white" : "text-neutral-400 hover:text-neutral-200"
+                  )}
+                >
+                  {active && (
+                    <motion.div
+                      layoutId="activeTabGlider"
+                      className="absolute inset-0 bg-neutral-800 rounded-full shadow-md -z-0"
+                      transition={{ type: "spring", damping: 28, stiffness: 220 }}
+                    />
+                  )}
+                  <span className={cn("relative z-10", active && "text-red-500")}>{t.icon}</span>
+                  <span className="relative z-10 text-[9px] font-semibold leading-none truncate max-w-full">
+                    {t.label}
+                  </span>
+                </button>
+              );
+            })}
           </motion.nav>
 
-          {/* Circular Search Glassmorphic Button */}
           <motion.button
             type="button"
             onClick={onSearch}
             initial={{ opacity: 0, scale: 0.8 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.45, ease: IOS_EASE }}
-            whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.92 }}
-            className="w-13 h-13 sm:w-14 sm:h-14 rounded-full bg-neutral-900/90 border border-neutral-800/90 glass flex items-center justify-center flex-shrink-0 shadow-2xl hover:border-neutral-700 transition-colors gpu-accelerated"
-            aria-label="Search tasks"
+            className="w-12 h-12 rounded-full bg-neutral-900/90 border border-neutral-800/90 glass flex items-center justify-center flex-shrink-0 shadow-2xl hover:border-neutral-700 transition-colors gpu-accelerated"
+            aria-label="Search"
           >
             <Search className="w-5 h-5 text-neutral-300" />
           </motion.button>

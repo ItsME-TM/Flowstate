@@ -87,8 +87,8 @@ export function TodayView({
         transition={{ duration: 0.5, ease: IOS_EASE }}
         className="mb-5"
       >
-        <div className="flex items-center justify-between">
-          <div>
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
             <h1 className="text-3xl font-extrabold tracking-tight text-white">
               Today
             </h1>

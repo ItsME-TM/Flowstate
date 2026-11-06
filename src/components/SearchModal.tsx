@@ -6,6 +6,7 @@ import { Search, X, Calendar, Clock, Flag, Check } from "lucide-react";
 import { Task, Project } from "@/types/flowstate";
 import { formatFriendlyDate, isDateOverdue } from "@/lib/storage";
 import { IOS_EASE, modalVariants, SPRING_BOUNCE } from "@/lib/animations";
+import { useFlowState } from "@/context/FlowStateContext";
 
 interface SearchModalProps {
   isOpen: boolean;
@@ -28,6 +29,19 @@ export function SearchModal({
   const [filterMode, setFilterMode] = useState<"all" | "active" | "completed">("all");
 
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+  const { pages, openPage } = useFlowState();
+
+  const pageResults = useMemo(() => {
+    const q = query.toLowerCase().trim();
+    if (!q) return [];
+    return pages
+      .filter(
+        (pg) =>
+          pg.title.toLowerCase().includes(q) ||
+          pg.blocks.some((b) => b.text.toLowerCase().includes(q))
+      )
+      .slice(0, 6);
+  }, [pages, query]);
 
   const filteredResults = useMemo(() => {
     if (!query.trim() && filterMode === "all") return tasks.slice(0, 10);
@@ -42,7 +56,10 @@ export function SearchModal({
 
       const proj = projectMap.get(task.projectId);
       const titleMatch = task.title.toLowerCase().includes(q);
-      const descMatch = task.description?.toLowerCase().includes(q);
+      const descMatch =
+        task.description?.toLowerCase().includes(q) ||
+        (task.tags || []).some((g) => g.toLowerCase().includes(q)) ||
+        (task.blocks || []).some((b) => b.text.toLowerCase().includes(q));
       const projMatch = proj?.name.toLowerCase().includes(q);
       const priorityMatch = q === `p${task.priority}` || (q === "urgent" && task.priority === 1);
 
@@ -67,7 +84,7 @@ export function SearchModal({
             animate="visible"
             exit="exit"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-3xl bg-neutral-900 border border-neutral-800 p-5 glass shadow-2xl flex flex-col max-h-[75vh] gpu-accelerated"
+            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] glass shadow-2xl flex flex-col max-h-[80dvh] gpu-accelerated"
           >
             {/* Search Input Bar */}
             <div className="relative flex items-center mb-3">
@@ -125,6 +142,25 @@ export function SearchModal({
 
             {/* Results List */}
             <div className="flex-1 overflow-y-auto py-2 space-y-1">
+              {pageResults.length > 0 && (
+                <div className="pb-2 mb-1 border-b border-neutral-800 space-y-1">
+                  <p className="px-1 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">Pages</p>
+                  {pageResults.map((pg) => (
+                    <button
+                      key={pg.id}
+                      type="button"
+                      onClick={() => {
+                        openPage(pg.id);
+                        onClose();
+                      }}
+                      className="w-full flex items-center gap-3 p-3 rounded-2xl hover:bg-neutral-800/60 text-left min-w-0"
+                    >
+                      <span className="text-base flex-shrink-0">{pg.icon}</span>
+                      <span className="text-xs font-medium text-white truncate">{pg.title || "Untitled"}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               {filteredResults.length > 0 ? (
                 filteredResults.map((task) => {
                   const proj = projectMap.get(task.projectId);

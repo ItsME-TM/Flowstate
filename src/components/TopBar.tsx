@@ -11,30 +11,32 @@ interface TopBarProps {
   viewMode: ViewMode;
   onViewModeChange: (mode: ViewMode) => void;
   onOpenSettings?: () => void;
+  showViewSwitch?: boolean;
 }
 
-export function TopBar({ viewMode, onViewModeChange }: TopBarProps) {
+export function TopBar({ viewMode, onViewModeChange, showViewSwitch = true }: TopBarProps) {
   return (
-    <header className="flex items-center justify-between px-4 py-3 safe-top max-w-2xl mx-auto w-full z-20">
+    <header className="flex items-center justify-between gap-2 px-4 py-3 safe-top max-w-3xl mx-auto w-full min-w-0 z-20">
       {/* Brand logo / title */}
       <motion.div
         initial={{ opacity: 0, x: -10 }}
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.45, ease: IOS_EASE }}
-        className="flex items-center gap-2"
+        className="flex items-center gap-2 min-w-0 lg:invisible"
       >
         <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-red-600 to-red-400 flex items-center justify-center shadow-lg shadow-red-500/20">
           <span className="text-white font-extrabold text-sm tracking-tighter">F</span>
         </div>
-        <span className="font-bold text-white text-base tracking-tight">FlowState</span>
+        <span className="font-bold text-white text-base tracking-tight truncate">FlowState</span>
       </motion.div>
 
       {/* Pill Actions Toggle with gliding background */}
+      {showViewSwitch && (
       <motion.div
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.45, ease: IOS_EASE }}
-        className="flex items-center gap-1 bg-neutral-900/90 border border-neutral-800/90 rounded-full p-1 glass relative"
+        className="flex items-center gap-1 bg-neutral-900/90 border border-neutral-800/90 rounded-full p-1 glass relative flex-shrink-0"
       >
         <button
           type="button"
@@ -76,6 +78,7 @@ export function TopBar({ viewMode, onViewModeChange }: TopBarProps) {
           <span className="hidden sm:inline">Timeline</span>
         </button>
       </motion.div>
+      )}
     </header>
   );
 }

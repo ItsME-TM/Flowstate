@@ -1,10 +1,47 @@
-import { Task, Project, ActivityLog, Priority } from "@/types/flowstate";
+import { Task, Project, ActivityLog, Priority, Page, PropertyDef, Block, TaskStatus } from "@/types/flowstate";
 
 const STORAGE_KEYS = {
   TASKS: "flowstate_tasks_v1",
   PROJECTS: "flowstate_projects_v1",
   ACTIVITY_LOGS: "flowstate_activity_logs_v1",
+  PAGES: "flowstate_pages_v1",
+  PROPERTIES: "flowstate_properties_v1",
 };
+
+export function newId(prefix: string): string {
+  return prefix + "-" + Date.now() + "-" + Math.random().toString(36).substring(2, 7);
+}
+
+export function newBlock(type: Block["type"] = "paragraph", text = ""): Block {
+  return { id: newId("blk"), type, text };
+}
+
+export function getTaskStatus(task: Task): TaskStatus {
+  if (task.isCompleted) return "done";
+  return task.status === "in-progress" ? "in-progress" : "todo";
+}
+
+export const DEFAULT_PAGES: Page[] = [
+  {
+    id: "page-welcome",
+    title: "Welcome to your workspace",
+    icon: "👋",
+    isFavorite: true,
+    blocks: [
+      { id: "blk-w1", type: "h2", text: "Notes, tasks and databases in one place" },
+      { id: "blk-w2", type: "paragraph", text: "Type / on a new line to insert headings, lists, checklists, quotes, code and more." },
+      { id: "blk-w3", type: "todo", text: "Try the slash menu", checked: false },
+      { id: "blk-w4", type: "todo", text: "Open the Database tab and switch to Board view", checked: false },
+      { id: "blk-w5", type: "callout", text: "Pages can be nested: use + in the sidebar next to a page." },
+    ],
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
+];
+
+export const DEFAULT_PROPERTIES: PropertyDef[] = [
+  { id: "prop-area", name: "Area", type: "select", options: ["Work", "Personal", "Learning"] },
+];
 
 export const DEFAULT_PROJECTS: Project[] = [
   {
@@ -242,6 +279,44 @@ export class StorageService {
     }
   }
 
+  static getPages(): Page[] {
+    if (typeof window === "undefined") return DEFAULT_PAGES;
+    try {
+      const data = localStorage.getItem(STORAGE_KEYS.PAGES);
+      if (!data) {
+        localStorage.setItem(STORAGE_KEYS.PAGES, JSON.stringify(DEFAULT_PAGES));
+        return DEFAULT_PAGES;
+      }
+      return JSON.parse(data);
+    } catch {
+      return DEFAULT_PAGES;
+    }
+  }
+
+  static savePages(pages: Page[]): void {
+    if (typeof window === "undefined") return;
+    localStorage.setItem(STORAGE_KEYS.PAGES, JSON.stringify(pages));
+  }
+
+  static getProperties(): PropertyDef[] {
+    if (typeof window === "undefined") return DEFAULT_PROPERTIES;
+    try {
+      const data = localStorage.getItem(STORAGE_KEYS.PROPERTIES);
+      if (!data) {
+        localStorage.setItem(STORAGE_KEYS.PROPERTIES, JSON.stringify(DEFAULT_PROPERTIES));
+        return DEFAULT_PROPERTIES;
+      }
+      return JSON.parse(data);
+    } catch {
+      return DEFAULT_PROPERTIES;
+    }
+  }
+
+  static saveProperties(props: PropertyDef[]): void {
+    if (typeof window === "undefined") return;
+    localStorage.setItem(STORAGE_KEYS.PROPERTIES, JSON.stringify(props));
+  }
+
   static saveTasks(tasks: Task[]): void {
     if (typeof window === "undefined") return;
     localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(tasks));
@@ -266,13 +341,23 @@ export class StorageService {
     localStorage.setItem(STORAGE_KEYS.ACTIVITY_LOGS, JSON.stringify(logs));
   }
 
-  static resetAll(): { tasks: Task[]; projects: Project[]; logs: ActivityLog[] } {
+  static resetAll(): {
+    tasks: Task[];
+    projects: Project[];
+    logs: ActivityLog[];
+    pages: Page[];
+    properties: PropertyDef[];
+  } {
     if (typeof window !== "undefined") {
       localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(DEFAULT_TASKS));
       localStorage.setItem(STORAGE_KEYS.PROJECTS, JSON.stringify(DEFAULT_PROJECTS));
       localStorage.setItem(STORAGE_KEYS.ACTIVITY_LOGS, JSON.stringify(DEFAULT_LOGS));
+      localStorage.setItem(STORAGE_KEYS.PAGES, JSON.stringify(DEFAULT_PAGES));
+      localStorage.setItem(STORAGE_KEYS.PROPERTIES, JSON.stringify(DEFAULT_PROPERTIES));
     }
     return {
+      pages: DEFAULT_PAGES,
+      properties: DEFAULT_PROPERTIES,
       tasks: DEFAULT_TASKS,
       projects: DEFAULT_PROJECTS,
       logs: DEFAULT_LOGS,
@@ -286,6 +371,8 @@ export class StorageService {
       projects: this.getProjects(),
       tasks: this.getTasks(),
       activityLogs: this.getActivityLogs(),
+      pages: this.getPages(),
+      properties: this.getProperties(),
     };
     return JSON.stringify(backup, null, 2);
   }
@@ -298,6 +385,12 @@ export class StorageService {
         this.saveProjects(parsed.projects);
         if (Array.isArray(parsed.activityLogs)) {
           this.saveActivityLogs(parsed.activityLogs);
+        }
+        if (Array.isArray(parsed.pages)) {
+          this.savePages(parsed.pages);
+        }
+        if (Array.isArray(parsed.properties)) {
+          this.saveProperties(parsed.properties);
         }
         return true;
       }

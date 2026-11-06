@@ -85,7 +85,7 @@ export function AddTaskSheet({
             exit={{ y: "100%", opacity: 0 }}
             transition={SPRING_SHEET}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-6 glass shadow-2xl max-h-[85vh] overflow-y-auto gpu-accelerated"
+            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-6 pb-[max(1rem,env(safe-area-inset-bottom))] glass shadow-2xl max-h-[90dvh] overflow-y-auto gpu-accelerated"
           >
             {/* Header */}
             <div className="flex items-center justify-between mb-4">
@@ -206,13 +206,13 @@ export function AddTaskSheet({
               </div>
 
               {/* Duration & Time Slots */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">
                 {/* Duration */}
                 <div>
                   <label className="text-[11px] font-semibold text-neutral-400 block mb-1.5 uppercase tracking-wider">
                     Sprint Duration
                   </label>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {[15, 25, 45, 60].map((mins) => (
                       <motion.button
                         key={mins}
@@ -247,13 +247,13 @@ export function AddTaskSheet({
               </div>
 
               {/* Priority & Project */}
-              <div className="grid grid-cols-2 gap-3 pt-1">
+              <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3 pt-1">
                 {/* Priority */}
                 <div>
                   <label className="text-[11px] font-semibold text-neutral-400 block mb-1.5 uppercase tracking-wider">
                     Priority
                   </label>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {([1, 2, 3, 4] as Priority[]).map((p) => (
                       <motion.button
                         key={p}

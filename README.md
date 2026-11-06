@@ -22,6 +22,12 @@
   - **Hourly Timeline Calendar**: Visual 07:00 – 22:00 schedule block with real-time current hour marker and time-slotted focus sprints.
   - **Upcoming Strip**: 14-day interactive mini-calendar with smart date filters (**Tomorrow**, **This Week**, and **Later**).
   - **Browse & Insights**: Projects directory, weekly hour targets, focus velocity & completion streaks, smart filters (Deep Work, Quick Hits, Habits), and 1-click JSON backup/restore.
+- **Notion-Style Workspace**:
+  - **Sidebar & Favorites**: Persistent sidebar on desktop, slide-in menu on phones. Favorite pages and projects, nested pages tree, emoji page icons.
+  - **Rich Pages & Notes**: Block editor with a `/` slash menu (headings, bullet/numbered lists, to-dos, quotes, callouts, code, dividers) plus markdown shortcuts (`# `, `- `, `1. `, `[] `, `> `). Task notes use the same editor.
+  - **Tasks Database**: Switch between **List, Board (kanban), Table, and Calendar** views with search, filters, sorting, and group-by.
+  - **Properties & Tags**: Status (To do / In progress / Done), `#tags`, and custom properties (text, number, select, date, checkbox) editable inline in the table or in the task sheet.
+- **Fully Responsive**: Designed from 320px phones to wide desktops, with safe-area support, bottom-sheet modals on mobile and a sidebar layout on large screens.
 - **Deep Focus Mode**: Fullscreen Pomodoro/count-up timer drawer with ambient neon breathing rings, completion chimes, and automatic focus log tracking.
 - **Voice "Ramble" Brain Dump & AI Goal Breaker**: Dictate unstructured thoughts using the Web Speech API; powered by OpenRouter LLMs (or offline NLP fallback) to automatically extract actionable tasks, durations, and priorities, as well as breaking down large goals into atomic subtasks.
 - **Universal Search**: Instant live search with filter chips (`All`, `Pending`, `Completed`).

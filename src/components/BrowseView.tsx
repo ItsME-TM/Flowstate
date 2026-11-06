@@ -19,7 +19,9 @@ import {
   Target,
 } from "lucide-react";
 import { Task, Project, ActivityLog, SmartFilterType } from "@/types/flowstate";
+import { Star } from "lucide-react";
 import { TaskItem } from "./TaskItem";
+import { useFlowState } from "@/context/FlowStateContext";
 import { IOS_EASE, modalVariants, SPRING_BOUNCE } from "@/lib/animations";
 
 interface BrowseViewProps {
@@ -61,6 +63,7 @@ export function BrowseView({
   onImportBackup,
   onResetAll,
 }: BrowseViewProps) {
+  const { toggleProjectFavorite } = useFlowState();
   const [activeFilterModal, setActiveFilterModal] = useState<{
     title: string;
     filterType: SmartFilterType | "project";
@@ -254,7 +257,7 @@ export function BrowseView({
                     <p className="text-sm font-semibold text-white truncate">
                       {proj.name}
                     </p>
-                    <p className="text-xs text-neutral-400 mt-0.5 flex items-center gap-2">
+                    <p className="text-xs text-neutral-400 mt-0.5 flex flex-wrap items-center gap-x-2">
                       <span>{activeCount} active tasks</span>
                       {proj.targetWeeklyHours > 0 && (
                         <span>• Goal: {spentHours}/{proj.targetWeeklyHours}h weekly</span>
@@ -263,7 +266,21 @@ export function BrowseView({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 flex-shrink-0">
+                <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleProjectFavorite(proj.id);
+                    }}
+                    className={`p-1.5 rounded-full hover:bg-neutral-800 transition-colors ${
+                      proj.isFavorite ? "text-amber-400" : "text-neutral-600 hover:text-neutral-300"
+                    }`}
+                    title="Toggle favorite"
+                    aria-label="Toggle favorite project"
+                  >
+                    <Star className={`w-3.5 h-3.5 ${proj.isFavorite ? "fill-current" : ""}`} />
+                  </button>
                   {!proj.isInbox && (
                     <button
                       type="button"
@@ -273,7 +290,7 @@ export function BrowseView({
                           onDeleteProject(proj.id);
                         }
                       }}
-                      className="opacity-0 group-hover:opacity-100 p-1.5 rounded-full text-neutral-500 hover:text-red-400 hover:bg-neutral-800 transition-all"
+                      className="opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 p-1.5 rounded-full text-neutral-500 hover:text-red-400 hover:bg-neutral-800 transition-all"
                       title="Delete project"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -455,7 +472,7 @@ export function BrowseView({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.35, ease: IOS_EASE }}
-            className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm"
             onClick={() => setNewProjectModalOpen(false)}
           >
             <motion.div
@@ -464,7 +481,7 @@ export function BrowseView({
               animate="visible"
               exit="exit"
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm rounded-3xl bg-neutral-900 border border-neutral-800 p-6 glass shadow-2xl gpu-accelerated"
+              className="w-full max-w-sm rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-6 pb-[max(1rem,env(safe-area-inset-bottom))] glass shadow-2xl gpu-accelerated"
             >
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-lg font-bold text-white">Create Project</h3>
@@ -553,7 +570,7 @@ export function BrowseView({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.35, ease: IOS_EASE }}
-            className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm"
             onClick={() => setActiveFilterModal(null)}
           >
             <motion.div
@@ -562,7 +579,7 @@ export function BrowseView({
               animate="visible"
               exit="exit"
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg rounded-3xl bg-neutral-900 border border-neutral-800 p-5 glass shadow-2xl max-h-[80vh] flex flex-col gpu-accelerated"
+              className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] glass shadow-2xl max-h-[85dvh] flex flex-col gpu-accelerated"
             >
               <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
                 <h3 className="text-base font-bold text-white">
@@ -608,7 +625,7 @@ export function BrowseView({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.35, ease: IOS_EASE }}
-            className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm"
             onClick={() => setImportModalOpen(false)}
           >
             <motion.div
@@ -617,7 +634,7 @@ export function BrowseView({
               animate="visible"
               exit="exit"
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md rounded-3xl bg-neutral-900 border border-neutral-800 p-6 glass shadow-2xl gpu-accelerated"
+              className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-6 pb-[max(1rem,env(safe-area-inset-bottom))] glass shadow-2xl gpu-accelerated"
             >
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-base font-bold text-white">Import JSON Backup</h3>

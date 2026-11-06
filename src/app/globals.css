@@ -174,3 +174,18 @@ button, input, select, textarea, a {
   color: var(--foreground);
   background: rgba(255, 255, 255, 0.05);
 }
+
+/* Responsive helpers */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+html,
+body {
+  max-width: 100vw;
+  overflow-x: hidden;
+}

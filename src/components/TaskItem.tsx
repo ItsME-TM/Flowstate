@@ -54,7 +54,7 @@ export function TaskItem({
       transition={{ duration: 0.42, ease: IOS_EASE }}
       onClick={onPress}
       className={cn(
-        "group relative flex items-start gap-3.5 px-4 py-3.5 border-b border-neutral-800/80 transition-colors duration-300 cursor-pointer select-none gpu-accelerated",
+        "group relative flex items-start gap-3 sm:gap-3.5 px-3 sm:px-4 py-3.5 border-b border-neutral-800/80 transition-colors duration-300 cursor-pointer select-none gpu-accelerated",
         "hover:bg-neutral-900/50 active:bg-neutral-900/80",
         task.isCompleted && "opacity-60 bg-neutral-950/40"
       )}
@@ -97,7 +97,7 @@ export function TaskItem({
 
       {/* Main Content */}
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <p
             className={cn(
               "text-[15px] font-normal leading-snug tracking-tight truncate text-white transition-all duration-300",
@@ -163,7 +163,7 @@ export function TaskItem({
       </div>
 
       {/* Project Pill & Quick Actions */}
-      <div className="flex items-center gap-2 flex-shrink-0 ml-1">
+      <div className="flex items-center gap-0.5 sm:gap-2 flex-shrink-0 ml-0 sm:ml-1">
         {project && (
           <div className="hidden sm:flex items-center gap-1.5 px-2 py-1 rounded-full bg-neutral-900/60 border border-neutral-800 text-[11px] text-neutral-400">
             <span
@@ -203,7 +203,7 @@ export function TaskItem({
               e.stopPropagation();
               onDelete();
             }}
-            className="opacity-0 group-hover:opacity-100 p-1.5 rounded-full text-neutral-500 hover:text-red-400 hover:bg-neutral-800 transition-all duration-200"
+            className="opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 p-1.5 rounded-full text-neutral-500 hover:text-red-400 hover:bg-neutral-800 transition-all duration-200"
             title="Delete task"
             aria-label="Delete task"
           >

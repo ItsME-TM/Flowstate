@@ -6,6 +6,50 @@ export interface Subtask {
   isCompleted: boolean;
 }
 
+export type TaskStatus = "todo" | "in-progress" | "done";
+
+export type PropertyType = "text" | "number" | "select" | "date" | "checkbox";
+
+export interface PropertyDef {
+  id: string;
+  name: string;
+  type: PropertyType;
+  options?: string[]; // for "select"
+}
+
+export type PropertyValue = string | number | boolean | null;
+
+export type BlockType =
+  | "paragraph"
+  | "h1"
+  | "h2"
+  | "h3"
+  | "bullet"
+  | "numbered"
+  | "todo"
+  | "quote"
+  | "code"
+  | "callout"
+  | "divider";
+
+export interface Block {
+  id: string;
+  type: BlockType;
+  text: string;
+  checked?: boolean; // for "todo"
+}
+
+export interface Page {
+  id: string;
+  title: string;
+  icon: string; // emoji
+  parentId?: string; // nested pages
+  isFavorite: boolean;
+  blocks: Block[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Task {
   id: string;
   userId: string;
@@ -20,6 +64,10 @@ export interface Task {
   actualMinutesSpent: number; // accumulated time
   subtasks: Subtask[];
   reminderAt?: string; // ISO string
+  status?: TaskStatus; // Notion-style status (derived from isCompleted when missing)
+  tags?: string[];
+  properties?: Record<string, PropertyValue>; // keyed by PropertyDef.id
+  blocks?: Block[]; // rich notes
   createdAt: string; // ISO string
   completedAt?: string; // ISO string
 }
@@ -31,6 +79,8 @@ export interface Project {
   color: string; // Hex code, e.g. #E44332, #3B82F6, etc.
   isInbox: boolean;
   targetWeeklyHours: number;
+  icon?: string; // emoji
+  isFavorite?: boolean;
   createdAt: string;
 }
 
@@ -82,7 +132,7 @@ export interface FocusSessionState {
 }
 
 export type ViewMode = "list" | "calendar";
-export type NavTab = "today" | "upcoming" | "browse";
+export type NavTab = "today" | "upcoming" | "browse" | "database" | "page";
 
 export type SmartFilterType =
   | "all"
@@ -90,3 +140,6 @@ export type SmartFilterType =
   | "quick-wins"
   | "deep-work"
   | "completed";
+
+
+export type DatabaseViewType = "list" | "board" | "table" | "calendar";

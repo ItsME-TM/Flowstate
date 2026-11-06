@@ -11,12 +11,20 @@ import {
   SmartFilterType,
   Subtask,
   Priority,
+  Page,
+  PropertyDef,
+  PropertyValue,
+  TaskStatus,
 } from "@/types/flowstate";
 import {
   StorageService,
   DEFAULT_PROJECTS,
   DEFAULT_TASKS,
   DEFAULT_LOGS,
+  DEFAULT_PAGES,
+  DEFAULT_PROPERTIES,
+  newId,
+  newBlock,
   getFormattedDate,
   isDateOverdue,
   isDateToday,
@@ -48,6 +56,22 @@ interface FlowStateContextType {
   pauseFocusSession: () => void;
   resumeFocusSession: () => void;
   stopFocusSession: (markTaskComplete?: boolean) => void;
+  // Notion-style workspace
+  pages: Page[];
+  propertyDefs: PropertyDef[];
+  activePageId: string | null;
+  openPage: (id: string) => void;
+  sidebarOpen: boolean;
+  setSidebarOpen: (open: boolean) => void;
+  addPage: (parentId?: string) => Page;
+  updatePage: (id: string, updates: Partial<Page>) => void;
+  deletePage: (id: string) => void;
+  togglePageFavorite: (id: string) => void;
+  toggleProjectFavorite: (id: string) => void;
+  addPropertyDef: (name: string, type: PropertyDef["type"], options?: string[]) => PropertyDef;
+  deletePropertyDef: (id: string) => void;
+  setTaskProperty: (taskId: string, propId: string, value: PropertyValue) => void;
+  setTaskStatus: (taskId: string, status: TaskStatus) => void;
   // CRUD
   addTask: (data: {
     title: string;
@@ -88,6 +112,10 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
   const [projects, setProjects] = useState<Project[]>(DEFAULT_PROJECTS);
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>(DEFAULT_LOGS);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [pages, setPages] = useState<Page[]>(DEFAULT_PAGES);
+  const [propertyDefs, setPropertyDefs] = useState<PropertyDef[]>(DEFAULT_PROPERTIES);
+  const [activePageId, setActivePageId] = useState<string | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const [activeTab, setActiveTab] = useState<NavTab>("today");
   const [viewMode, setViewMode] = useState<ViewMode>("list");
@@ -110,6 +138,8 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
     setProjects(loadedProjects);
     setTasks(loadedTasks);
     setActivityLogs(loadedLogs);
+    setPages(StorageService.getPages());
+    setPropertyDefs(StorageService.getProperties());
     setIsLoaded(true);
   }, []);
 
@@ -133,6 +163,14 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       StorageService.saveActivityLogs(activityLogs);
     }
   }, [activityLogs, isLoaded]);
+
+  useEffect(() => {
+    if (isLoaded) StorageService.savePages(pages);
+  }, [pages, isLoaded]);
+
+  useEffect(() => {
+    if (isLoaded) StorageService.saveProperties(propertyDefs);
+  }, [propertyDefs, isLoaded]);
 
   // Focus countdown timer interval
   useEffect(() => {
@@ -281,6 +319,7 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
             return {
               ...task,
               isCompleted: willBeCompleted,
+              status: willBeCompleted ? "done" : "todo",
               completedAt: willBeCompleted ? new Date().toISOString() : undefined,
             };
           }
@@ -354,6 +393,118 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
           };
         }
         return t;
+      })
+    );
+  }, []);
+
+  const setTaskStatus = useCallback(
+    (taskId: string, status: TaskStatus) => {
+      setTasks((prev) =>
+        prev.map((task) => {
+          if (task.id !== taskId) return task;
+          const done = status === "done";
+          if (done !== task.isCompleted) {
+            logActivity(done ? "COMPLETED" : "UNCOMPLETED", task.title, task.id);
+          }
+          return {
+            ...task,
+            status,
+            isCompleted: done,
+            completedAt: done ? task.completedAt || new Date().toISOString() : undefined,
+          };
+        })
+      );
+    },
+    [logActivity]
+  );
+
+  const setTaskProperty = useCallback((taskId: string, propId: string, value: PropertyValue) => {
+    setTasks((prev) =>
+      prev.map((task) =>
+        task.id === taskId
+          ? { ...task, properties: { ...(task.properties || {}), [propId]: value } }
+          : task
+      )
+    );
+  }, []);
+
+  const addPage = useCallback((parentId?: string): Page => {
+    const now = new Date().toISOString();
+    const page: Page = {
+      id: newId("page"),
+      title: "",
+      icon: "\u{1F4C4}",
+      parentId,
+      isFavorite: false,
+      blocks: [newBlock("paragraph")],
+      createdAt: now,
+      updatedAt: now,
+    };
+    setPages((prev) => [...prev, page]);
+    setActivePageId(page.id);
+    setActiveTab("page");
+    setSidebarOpen(false);
+    return page;
+  }, []);
+
+  const updatePage = useCallback((id: string, updates: Partial<Page>) => {
+    setPages((prev) =>
+      prev.map((p) =>
+        p.id === id ? { ...p, ...updates, updatedAt: new Date().toISOString() } : p
+      )
+    );
+  }, []);
+
+  const deletePage = useCallback((id: string) => {
+    setPages((prev) => {
+      const doomed = new Set<string>([id]);
+      let grew = true;
+      while (grew) {
+        grew = false;
+        prev.forEach((p) => {
+          if (p.parentId && doomed.has(p.parentId) && !doomed.has(p.id)) {
+            doomed.add(p.id);
+            grew = true;
+          }
+        });
+      }
+      return prev.filter((p) => !doomed.has(p.id));
+    });
+    setActivePageId((cur) => (cur === id ? null : cur));
+    setActiveTab((cur) => (cur === "page" ? "today" : cur));
+  }, []);
+
+  const openPage = useCallback((id: string) => {
+    setActivePageId(id);
+    setActiveTab("page");
+    setSidebarOpen(false);
+  }, []);
+
+  const togglePageFavorite = useCallback((id: string) => {
+    setPages((prev) => prev.map((p) => (p.id === id ? { ...p, isFavorite: !p.isFavorite } : p)));
+  }, []);
+
+  const toggleProjectFavorite = useCallback((id: string) => {
+    setProjects((prev) => prev.map((p) => (p.id === id ? { ...p, isFavorite: !p.isFavorite } : p)));
+  }, []);
+
+  const addPropertyDef = useCallback(
+    (name: string, type: PropertyDef["type"], options?: string[]): PropertyDef => {
+      const def: PropertyDef = { id: newId("prop"), name: name.trim(), type, options };
+      setPropertyDefs((prev) => [...prev, def]);
+      return def;
+    },
+    []
+  );
+
+  const deletePropertyDef = useCallback((id: string) => {
+    setPropertyDefs((prev) => prev.filter((d) => d.id !== id));
+    setTasks((prev) =>
+      prev.map((t) => {
+        if (!t.properties || !(id in t.properties)) return t;
+        const rest = { ...t.properties };
+        delete rest[id];
+        return { ...t, properties: rest };
       })
     );
   }, []);
@@ -456,6 +607,9 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
     setTasks(res.tasks);
     setProjects(res.projects);
     setActivityLogs(res.logs);
+    setPages(res.pages);
+    setPropertyDefs(res.properties);
+    setActivePageId(null);
   }, []);
 
   const exportBackup = useCallback(() => {
@@ -468,6 +622,8 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       setTasks(StorageService.getTasks());
       setProjects(StorageService.getProjects());
       setActivityLogs(StorageService.getActivityLogs());
+      setPages(StorageService.getPages());
+      setPropertyDefs(StorageService.getProperties());
       return true;
     }
     return false;
@@ -486,6 +642,21 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       tasks,
       projects,
       activityLogs,
+      pages,
+      propertyDefs,
+      activePageId,
+      openPage,
+      sidebarOpen,
+      setSidebarOpen,
+      addPage,
+      updatePage,
+      deletePage,
+      togglePageFavorite,
+      toggleProjectFavorite,
+      addPropertyDef,
+      deletePropertyDef,
+      setTaskProperty,
+      setTaskStatus,
       activeTab,
       setActiveTab,
       viewMode,
@@ -528,6 +699,20 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       tasks,
       projects,
       activityLogs,
+      pages,
+      propertyDefs,
+      activePageId,
+      openPage,
+      sidebarOpen,
+      addPage,
+      updatePage,
+      deletePage,
+      togglePageFavorite,
+      toggleProjectFavorite,
+      addPropertyDef,
+      deletePropertyDef,
+      setTaskProperty,
+      setTaskStatus,
       activeTab,
       viewMode,
       activeFilter,
