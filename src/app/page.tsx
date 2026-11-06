@@ -18,6 +18,7 @@ import { DatabaseView } from "@/components/DatabaseView";
 import { PageView } from "@/components/PageView";
 import { FlowStateProvider, useFlowState } from "@/context/FlowStateContext";
 import { isDateOverdue } from "@/lib/storage";
+import { useStandaloneViewportFix } from "@/lib/useStandaloneViewportFix";
 import { IOS_EASE } from "@/lib/animations";
 
 function FlowStateApp() {
@@ -60,6 +61,9 @@ function FlowStateApp() {
     importBackup,
   } = useFlowState();
 
+  // Fix iOS home-screen apps reporting a too-short viewport (black bar at the bottom)
+  useStandaloneViewportFix();
+
   const [currentDate, setCurrentDate] = useState<number>(3);
 
   useEffect(() => {
@@ -87,7 +91,9 @@ function FlowStateApp() {
   };
 
   return (
-    <div className="fixed inset-0 w-full flex bg-neutral-950 text-white selection:bg-red-500/30 selection:text-white overflow-hidden">
+    <div
+      style={{ height: "var(--app-h, 100%)" }}
+      className="fixed top-0 left-0 w-full [transform:translateZ(0)] flex bg-neutral-950 text-white selection:bg-red-500/30 selection:text-white overflow-hidden">
       {/* Desktop persistent sidebar + mobile drawer */}
       <DesktopSidebar />
       <MobileSidebarDrawer />
