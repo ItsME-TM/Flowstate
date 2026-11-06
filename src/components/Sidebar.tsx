@@ -13,6 +13,10 @@ import {
   ChevronRight,
   X,
   FileText,
+  Cloud,
+  CloudOff,
+  LogOut,
+  RefreshCw,
 } from "lucide-react";
 import { useFlowState } from "@/context/FlowStateContext";
 import { cn } from "@/lib/utils";
@@ -86,6 +90,13 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
     openPage,
     addPage,
     activePageId,
+    cloudConfigured,
+    user,
+    syncStatus,
+    syncError,
+    setAuthOpen,
+    signOut,
+    syncNow,
   } = useFlowState();
 
   const go = (tab: NavTab) => {
@@ -222,6 +233,59 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             <span className="truncate">{p.name}</span>
           </button>
         ))}
+      </div>
+
+      {/* Account & cloud sync status */}
+      <div className="flex-shrink-0 border-t border-neutral-900 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        {!cloudConfigured ? (
+          <div className="flex items-center gap-2 text-[11px] text-neutral-500">
+            <CloudOff className="w-4 h-4 flex-shrink-0" />
+            <span>Local only: cloud sync not configured</span>
+          </div>
+        ) : !user ? (
+          <button
+            type="button"
+            onClick={() => {
+              setAuthOpen(true);
+              onNavigate?.();
+            }}
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs font-semibold"
+          >
+            <Cloud className="w-4 h-4 flex-shrink-0" />
+            <span className="truncate">Sign in to sync your data</span>
+          </button>
+        ) : (
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-white truncate">{user.email}</p>
+            <p
+              className={cn(
+                "text-[11px] mt-0.5 truncate",
+                syncStatus === "error" ? "text-red-400" : syncStatus === "synced" ? "text-emerald-400" : "text-neutral-400"
+              )}
+              title={syncError || undefined}
+            >
+              {syncStatus === "synced" && "Synced to cloud"}
+              {syncStatus === "syncing" && "Syncing..."}
+              {syncStatus === "error" && (syncError ? "Sync error: " + syncError : "Sync error")}
+            </p>
+            <div className="flex items-center gap-2 mt-2">
+              <button
+                type="button"
+                onClick={() => void syncNow()}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-neutral-900 border border-neutral-800 text-[11px] text-neutral-300 hover:text-white"
+              >
+                <RefreshCw className="w-3 h-3" /> Sync now
+              </button>
+              <button
+                type="button"
+                onClick={() => void signOut()}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-neutral-900 border border-neutral-800 text-[11px] text-neutral-300 hover:text-red-400"
+              >
+                <LogOut className="w-3 h-3" /> Sign out
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -36,6 +36,22 @@ export function scrollFocusedIntoView(e: FocusEvent<HTMLElement>) {
   const el = e.target as HTMLElement;
   if (!["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)) return;
   window.setTimeout(() => {
-    el.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    // Scroll only the sheet's own scroll container. Element.scrollIntoView() would also pan the
+    // page viewport on iOS, which leaves a gap at the bottom of the home-screen app.
+    let parent: HTMLElement | null = el.parentElement;
+    while (parent) {
+      const oy = getComputedStyle(parent).overflowY;
+      if ((oy === "auto" || oy === "scroll") && parent.scrollHeight > parent.clientHeight) break;
+      parent = parent.parentElement;
+    }
+    if (!parent) return;
+    const box = parent.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (r.top < box.top + 8 || r.bottom > box.bottom - 8) {
+      parent.scrollTo({
+        top: parent.scrollTop + (r.top - box.top) - box.height / 3,
+        behavior: "smooth",
+      });
+    }
   }, 300);
 }

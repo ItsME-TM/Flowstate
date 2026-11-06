@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   Task,
   Project,
@@ -29,6 +29,22 @@ import {
   isDateOverdue,
   isDateToday,
 } from "@/lib/storage";
+import type { User } from "@supabase/supabase-js";
+import { supabase, isCloudConfigured } from "@/lib/supabase";
+import {
+  pullTable,
+  pushTable,
+  markPulled,
+  resetCloudSnapshots,
+  serializeAll,
+} from "@/lib/cloudSync";
+
+export interface AuthResult {
+  ok: boolean;
+  message?: string;
+}
+
+export type SyncStatus = "off" | "syncing" | "synced" | "error";
 
 interface FlowStateContextType {
   tasks: Task[];
@@ -56,6 +72,18 @@ interface FlowStateContextType {
   pauseFocusSession: () => void;
   resumeFocusSession: () => void;
   stopFocusSession: (markTaskComplete?: boolean) => void;
+  // Cloud sync (Supabase)
+  cloudConfigured: boolean;
+  user: User | null;
+  authReady: boolean;
+  syncStatus: SyncStatus;
+  syncError: string | null;
+  authOpen: boolean;
+  setAuthOpen: (open: boolean) => void;
+  signIn: (email: string, password: string) => Promise<AuthResult>;
+  signUp: (email: string, password: string) => Promise<AuthResult>;
+  signOut: () => Promise<void>;
+  syncNow: () => Promise<void>;
   // Notion-style workspace
   pages: Page[];
   propertyDefs: PropertyDef[];
@@ -117,6 +145,24 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
   const [activePageId, setActivePageId] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  // Cloud sync state
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(!isCloudConfigured);
+  const [cloudUserId, setCloudUserId] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("off");
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const pushTimer = useRef<number | null>(null);
+  const dirtyRef = useRef(false);
+  const userRef = useRef<User | null>(null);
+  const latest = useRef({
+    tasks: [] as Task[],
+    projects: DEFAULT_PROJECTS as Project[],
+    pages: DEFAULT_PAGES as Page[],
+    propertyDefs: DEFAULT_PROPERTIES as PropertyDef[],
+    activityLogs: DEFAULT_LOGS as ActivityLog[],
+  });
+
   const [activeTab, setActiveTab] = useState<NavTab>("today");
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [activeFilter, setActiveFilter] = useState<SmartFilterType>("all");
@@ -171,6 +217,154 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (isLoaded) StorageService.saveProperties(propertyDefs);
   }, [propertyDefs, isLoaded]);
+
+  // ---------------------------------------------------------------------------
+  // Cloud sync (Supabase). Local storage stays the instant cache; the cloud is the source of truth.
+  // ---------------------------------------------------------------------------
+  const cloudReady = !!user && cloudUserId === user.id;
+
+  // Keep refs in sync (used by async callbacks / timers)
+  useEffect(() => {
+    userRef.current = user;
+    latest.current = { tasks, projects, pages, propertyDefs, activityLogs };
+  });
+
+  // Track the Supabase auth session
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => {
+      setUser(data.session?.user ?? null);
+      setAuthReady(true);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  // Download from the cloud. If the account already has data it wins; otherwise local data gets uploaded.
+  const loadFromCloud = useCallback(async () => {
+    const [t, p, pg, pr, lg] = await Promise.all([
+      pullTable<Task>("tasks"),
+      pullTable<Project>("projects"),
+      pullTable<Page>("pages"),
+      pullTable<PropertyDef>("property_defs"),
+      pullTable<ActivityLog>("activity_logs"),
+    ]);
+    markPulled("tasks", t);
+    markPulled("projects", p);
+    markPulled("pages", pg);
+    markPulled("property_defs", pr);
+    markPulled("activity_logs", lg);
+
+    const hasRemote = t.length + p.length + pg.length + pr.length + lg.length > 0;
+    if (!hasRemote) return;
+
+    const cur = latest.current;
+    const byNewest = <T extends { createdAt: string }>(a: T[]) =>
+      [...a].sort((x, y) => y.createdAt.localeCompare(x.createdAt));
+    const projectsSorted = (p.length ? p : DEFAULT_PROJECTS)
+      .slice()
+      .sort((a, b) => Number(b.isInbox) - Number(a.isInbox) || a.createdAt.localeCompare(b.createdAt));
+    const pagesSorted = [...pg].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const props = pr.length ? pr : DEFAULT_PROPERTIES;
+
+    if (serializeAll(t) !== serializeAll(cur.tasks)) setTasks(byNewest(t));
+    if (serializeAll(projectsSorted) !== serializeAll(cur.projects)) setProjects(projectsSorted);
+    if (serializeAll(pg) !== serializeAll(cur.pages)) setPages(pagesSorted);
+    if (serializeAll(props) !== serializeAll(cur.propertyDefs)) setPropertyDefs(props);
+    if (serializeAll(lg) !== serializeAll(cur.activityLogs)) setActivityLogs(byNewest(lg));
+  }, []);
+
+  // Initial sync right after sign-in
+  useEffect(() => {
+    if (!isLoaded || !user) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        await loadFromCloud();
+        if (!cancelled) {
+          setSyncError(null);
+          setSyncStatus("synced");
+          setCloudUserId(user.id);
+        }
+      } catch (e) {
+        console.error("Cloud load failed:", e);
+        if (!cancelled) {
+          setSyncStatus("error");
+          setSyncError(
+            e instanceof Error ? e.message : (e as { message?: string })?.message || "Cloud sync failed"
+          );
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoaded, user, loadFromCloud]);
+
+  const flushToCloud = useCallback(async () => {
+    const uid = userRef.current?.id;
+    if (!uid || !supabase) return;
+    const s = latest.current;
+    dirtyRef.current = false;
+    setSyncStatus("syncing");
+    try {
+      await Promise.all([
+        pushTable("tasks", s.tasks, uid),
+        pushTable("projects", s.projects, uid),
+        pushTable("pages", s.pages, uid),
+        pushTable("property_defs", s.propertyDefs, uid),
+        pushTable("activity_logs", s.activityLogs, uid),
+      ]);
+      setSyncError(null);
+      setSyncStatus("synced");
+    } catch (e) {
+      console.error("Cloud push failed:", e);
+      dirtyRef.current = true;
+      setSyncStatus("error");
+      setSyncError(
+        e instanceof Error ? e.message : (e as { message?: string })?.message || "Cloud sync failed"
+      );
+    }
+  }, []);
+
+  // Debounced push whenever local data changes
+  useEffect(() => {
+    if (!cloudReady) return;
+    dirtyRef.current = true;
+    pushTimer.current = window.setTimeout(() => {
+      void flushToCloud();
+    }, 1200);
+    return () => {
+      if (pushTimer.current) window.clearTimeout(pushTimer.current);
+    };
+  }, [tasks, projects, pages, propertyDefs, activityLogs, cloudReady, flushToCloud]);
+
+  // Flush when the app goes to the background, refresh when it comes back
+  useEffect(() => {
+    if (!cloudReady) return;
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        if (dirtyRef.current) void flushToCloud();
+        return;
+      }
+      if (dirtyRef.current) return; // local edits waiting to upload win
+      loadFromCloud().catch((e) => console.error("Cloud refresh failed:", e));
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [cloudReady, flushToCloud, loadFromCloud]);
+
+  const syncNow = useCallback(async () => {
+    if (!userRef.current) return;
+    await flushToCloud();
+    try {
+      await loadFromCloud();
+    } catch (e) {
+      console.error("Cloud refresh failed:", e);
+    }
+  }, [flushToCloud, loadFromCloud]);
 
   // Focus countdown timer interval
   useEffect(() => {
@@ -629,6 +823,34 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
     return false;
   }, []);
 
+  const signIn = useCallback(async (email: string, password: string): Promise<AuthResult> => {
+    if (!supabase) return { ok: false, message: "Cloud sync is not configured." };
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    return error ? { ok: false, message: error.message } : { ok: true };
+  }, []);
+
+  const signUp = useCallback(async (email: string, password: string): Promise<AuthResult> => {
+    if (!supabase) return { ok: false, message: "Cloud sync is not configured." };
+    const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
+    if (error) return { ok: false, message: error.message };
+    if (!data.session) {
+      return { ok: true, message: "Account created. Check your email to confirm it, then sign in." };
+    }
+    return { ok: true };
+  }, []);
+
+  const signOut = useCallback(async () => {
+    if (pushTimer.current) window.clearTimeout(pushTimer.current);
+    if (dirtyRef.current) await flushToCloud();
+    setCloudUserId(null);
+    resetCloudSnapshots();
+    dirtyRef.current = false;
+    if (supabase) await supabase.auth.signOut();
+    // Don't leave this account's data on the device for the next person
+    resetAllData();
+    setSyncStatus("off");
+  }, [flushToCloud, resetAllData]);
+
   const openTaskDetail = useCallback((id: string) => {
     setSelectedTaskIdForDetail(id);
   }, []);
@@ -648,6 +870,17 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       openPage,
       sidebarOpen,
       setSidebarOpen,
+      cloudConfigured: isCloudConfigured,
+      user,
+      authReady,
+      syncStatus: !user ? "off" : !cloudReady && syncStatus !== "error" ? "syncing" : syncStatus,
+      syncError,
+      authOpen,
+      setAuthOpen,
+      signIn,
+      signUp,
+      signOut,
+      syncNow,
       addPage,
       updatePage,
       deletePage,
@@ -704,6 +937,16 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       activePageId,
       openPage,
       sidebarOpen,
+      user,
+      authReady,
+      cloudReady,
+      syncStatus,
+      syncError,
+      authOpen,
+      signIn,
+      signUp,
+      signOut,
+      syncNow,
       addPage,
       updatePage,
       deletePage,

@@ -16,6 +16,7 @@ import { SearchModal } from "@/components/SearchModal";
 import { DesktopSidebar, MobileSidebarDrawer } from "@/components/Sidebar";
 import { DatabaseView } from "@/components/DatabaseView";
 import { PageView } from "@/components/PageView";
+import { AuthModal } from "@/components/AuthModal";
 import { FlowStateProvider, useFlowState } from "@/context/FlowStateContext";
 import { isDateOverdue } from "@/lib/storage";
 import { useStandaloneViewportFix } from "@/lib/useStandaloneViewportFix";
@@ -215,6 +216,8 @@ function FlowStateApp() {
         currentDate={currentDate}
         hasOverdue={hasOverdue}
       />
+
+      <AuthModal />
 
       {/* Modals & Drawers */}
       {/* 1. Quick Add Task Sheet */}
