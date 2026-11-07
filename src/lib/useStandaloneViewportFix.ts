@@ -50,7 +50,7 @@ export function useStandaloneViewportFix() {
       }
       const vv = window.visualViewport;
       if (window.scrollY !== 0 || window.scrollX !== 0 || (vv && Math.abs(vv.offsetTop) > 0.5)) {
-        window.scrollTo(0, 0);
+        window.scrollTo({ top: 0, left: 0, behavior: "instant" });
       }
       apply();
     };
