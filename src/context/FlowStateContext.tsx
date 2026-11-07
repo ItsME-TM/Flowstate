@@ -831,7 +831,12 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
 
   const signUp = useCallback(async (email: string, password: string): Promise<AuthResult> => {
     if (!supabase) return { ok: false, message: "Cloud sync is not configured." };
-    const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim(),
+      password,
+      // Send the confirmation link back to the site the user signed up on (must be allowed in Supabase)
+      options: { emailRedirectTo: window.location.origin },
+    });
     if (error) return { ok: false, message: error.message };
     if (!data.session) {
       return { ok: true, message: "Account created. Check your email to confirm it, then sign in." };
