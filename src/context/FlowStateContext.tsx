@@ -15,6 +15,7 @@ import {
   PropertyDef,
   PropertyValue,
   TaskStatus,
+  Recurrence,
 } from "@/types/flowstate";
 import {
   StorageService,
@@ -29,6 +30,7 @@ import {
   isDateOverdue,
   isDateToday,
 } from "@/lib/storage";
+import { nextOccurrence, normalizeRecurrence, firstMatchingDate } from "@/lib/recurrence";
 import type { User } from "@supabase/supabase-js";
 import { supabase, isCloudConfigured } from "@/lib/supabase";
 import {
@@ -110,6 +112,7 @@ interface FlowStateContextType {
     dueTime?: string;
     durationMinutes?: number;
     subtasks?: Subtask[];
+    recurrence?: Recurrence;
   }) => Task;
   batchAddTasks: (newTasks: Array<{
     title: string;
@@ -121,6 +124,7 @@ interface FlowStateContextType {
   updateTask: (id: string, updates: Partial<Task>) => void;
   deleteTask: (id: string) => void;
   toggleTaskComplete: (id: string) => void;
+  skipOccurrence: (id: string) => void;
   rescheduleOverdueTasks: (targetDate: string) => void;
   addSubtask: (taskId: string, title: string) => void;
   toggleSubtask: (taskId: string, subtaskId: string) => void;
@@ -427,7 +431,10 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       dueTime?: string;
       durationMinutes?: number;
       subtasks?: Subtask[];
+      recurrence?: Recurrence;
     }): Task => {
+      const requestedDate = data.dueDate || getFormattedDate(0);
+      const recurrence = normalizeRecurrence(data.recurrence, requestedDate);
       const newTask: Task = {
         id: "task-" + Date.now() + "-" + Math.random().toString(36).substring(2, 7),
         userId: "user-default",
@@ -436,11 +443,12 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
         description: data.description || "",
         isCompleted: false,
         priority: data.priority ?? 4,
-        dueDate: data.dueDate || getFormattedDate(0),
+        dueDate: firstMatchingDate(recurrence, requestedDate),
         dueTime: data.dueTime,
         durationMinutes: data.durationMinutes || 25,
         actualMinutesSpent: 0,
         subtasks: data.subtasks || [],
+        recurrence,
         createdAt: new Date().toISOString(),
       };
 
@@ -499,27 +507,92 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
     [tasks, logActivity]
   );
 
+  /**
+   * Shared completion logic. Completing a recurring task spawns its next occurrence;
+   * un-completing it removes that occurrence again (if it is still untouched).
+   */
+  const applyCompletion = useCallback(
+    (id: string, done: boolean, status: TaskStatus) => {
+      const task = latest.current.tasks.find((t) => t.id === id);
+      if (!task) return;
+      const changed = done !== task.isCompleted;
+
+      let spawned: Task | undefined;
+      let removeId: string | undefined;
+
+      if (changed && done && task.recurrence) {
+        const today = getFormattedDate(0);
+        let next = nextOccurrence(task.recurrence, task.dueDate || today);
+        // Completed late? Skip occurrences that are already in the past.
+        for (let i = 0; next && next < today && i < 1000; i++) {
+          next = nextOccurrence(task.recurrence, next);
+        }
+        if (next) {
+          spawned = {
+            ...task,
+            id: newId("task"),
+            isCompleted: false,
+            status: "todo",
+            completedAt: undefined,
+            actualMinutesSpent: 0,
+            dueDate: next,
+            reminderAt: undefined,
+            recurrenceNextId: undefined,
+            subtasks: task.subtasks.map((s) => ({ ...s, id: newId("sub"), isCompleted: false })),
+            createdAt: new Date().toISOString(),
+          };
+        }
+      }
+
+      if (changed && !done && task.recurrenceNextId) {
+        const nextTask = latest.current.tasks.find((t) => t.id === task.recurrenceNextId);
+        if (nextTask && !nextTask.isCompleted && nextTask.actualMinutesSpent === 0) removeId = nextTask.id;
+      }
+
+      setTasks((prev) => {
+        let list = prev.map((t) =>
+          t.id === id
+            ? {
+                ...t,
+                status,
+                isCompleted: done,
+                completedAt: done ? t.completedAt || new Date().toISOString() : undefined,
+                recurrenceNextId: spawned ? spawned.id : removeId ? undefined : t.recurrenceNextId,
+              }
+            : t
+        );
+        if (removeId) list = list.filter((t) => t.id !== removeId);
+        if (spawned) list = [spawned, ...list];
+        return list;
+      });
+
+      if (changed) logActivity(done ? "COMPLETED" : "UNCOMPLETED", task.title, task.id);
+    },
+    [logActivity]
+  );
+
   const toggleTaskComplete = useCallback(
     (id: string) => {
-      setTasks((prev) =>
-        prev.map((task) => {
-          if (task.id === id) {
-            const willBeCompleted = !task.isCompleted;
-            logActivity(
-              willBeCompleted ? "COMPLETED" : "UNCOMPLETED",
-              task.title,
-              task.id
-            );
-            return {
-              ...task,
-              isCompleted: willBeCompleted,
-              status: willBeCompleted ? "done" : "todo",
-              completedAt: willBeCompleted ? new Date().toISOString() : undefined,
-            };
-          }
-          return task;
-        })
-      );
+      const task = latest.current.tasks.find((t) => t.id === id);
+      if (!task) return;
+      const done = !task.isCompleted;
+      applyCompletion(id, done, done ? "done" : "todo");
+    },
+    [applyCompletion]
+  );
+
+  /** Skip this occurrence of a recurring task: move it to its next date without completing it. */
+  const skipOccurrence = useCallback(
+    (id: string) => {
+      const task = latest.current.tasks.find((t) => t.id === id);
+      if (!task || !task.recurrence) return;
+      const next = nextOccurrence(task.recurrence, task.dueDate || getFormattedDate(0));
+      if (!next) {
+        // Series has ended: nothing left to skip to
+        return;
+      }
+      setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, dueDate: next } : t)));
+      logActivity("RESCHEDULED", task.title, id, { prevDueDate: task.dueDate, newDueDate: next, note: "Skipped occurrence" });
     },
     [logActivity]
   );
@@ -593,23 +666,9 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
 
   const setTaskStatus = useCallback(
     (taskId: string, status: TaskStatus) => {
-      setTasks((prev) =>
-        prev.map((task) => {
-          if (task.id !== taskId) return task;
-          const done = status === "done";
-          if (done !== task.isCompleted) {
-            logActivity(done ? "COMPLETED" : "UNCOMPLETED", task.title, task.id);
-          }
-          return {
-            ...task,
-            status,
-            isCompleted: done,
-            completedAt: done ? task.completedAt || new Date().toISOString() : undefined,
-          };
-        })
-      );
+      applyCompletion(taskId, status === "done", status);
     },
-    [logActivity]
+    [applyCompletion]
   );
 
   const setTaskProperty = useCallback((taskId: string, propId: string, value: PropertyValue) => {
@@ -922,6 +981,7 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       updateTask,
       deleteTask,
       toggleTaskComplete,
+      skipOccurrence,
       rescheduleOverdueTasks,
       addSubtask,
       toggleSubtask,
@@ -981,6 +1041,7 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       updateTask,
       deleteTask,
       toggleTaskComplete,
+      skipOccurrence,
       rescheduleOverdueTasks,
       addSubtask,
       toggleSubtask,

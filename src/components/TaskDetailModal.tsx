@@ -14,9 +14,14 @@ import {
   Flag,
   FolderKanban,
   CheckSquare,
+  Repeat,
+  SkipForward,
 } from "lucide-react";
 import { Task, Project, Priority, Block, TaskStatus } from "@/types/flowstate";
 import { getTaskStatus } from "@/lib/storage";
+import { RecurrencePicker } from "@/components/RecurrencePicker";
+import { describeRecurrence, normalizeRecurrence, nextOccurrence } from "@/lib/recurrence";
+import { formatFriendlyDate } from "@/lib/storage";
 import { BlockEditor } from "@/components/BlockEditor";
 import { PropertyEditor, PropertyModal } from "@/components/DatabaseView";
 import { useFlowState } from "@/context/FlowStateContext";
@@ -54,7 +59,7 @@ export function TaskDetailModal({
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const [newTag, setNewTag] = useState("");
   const [propModal, setPropModal] = useState(false);
-  const { propertyDefs, setTaskProperty, setTaskStatus, addPropertyDef } = useFlowState();
+  const { propertyDefs, setTaskProperty, setTaskStatus, addPropertyDef, skipOccurrence } = useFlowState();
 
   // Let long titles wrap instead of being cut off
   useEffect(() => {
@@ -406,6 +411,38 @@ export function TaskDetailModal({
                     ))}
                   </select>
                 </div>
+              </div>
+
+              {/* Repeat */}
+              <div className="p-3 rounded-2xl bg-neutral-950/40 border border-neutral-800/80 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 text-[11px] font-semibold text-neutral-400">
+                    <Repeat className="w-3.5 h-3.5" /> Repeat
+                  </span>
+                  {task.recurrence && !task.isCompleted && nextOccurrence(task.recurrence, task.dueDate || "") && (
+                    <button
+                      type="button"
+                      onClick={() => skipOccurrence(task.id)}
+                      className="flex items-center gap-1 text-[11px] text-neutral-400 hover:text-white"
+                      title="Skip this occurrence"
+                    >
+                      <SkipForward className="w-3 h-3" /> Skip to{" "}
+                      {formatFriendlyDate(nextOccurrence(task.recurrence, task.dueDate || "") || undefined)}
+                    </button>
+                  )}
+                </div>
+                <RecurrencePicker
+                  value={task.recurrence}
+                  dueDate={task.dueDate || ""}
+                  onChange={(rule) =>
+                    onUpdate(task.id, { recurrence: normalizeRecurrence(rule, task.dueDate || ""), ...(rule ? {} : { recurrenceNextId: undefined }) })
+                  }
+                />
+                {task.recurrence && (
+                  <p className="text-[10px] text-neutral-600">
+                    {describeRecurrence(task.recurrence)}. Completing this task creates the next one automatically.
+                  </p>
+                )}
               </div>
 
               {/* Custom properties */}

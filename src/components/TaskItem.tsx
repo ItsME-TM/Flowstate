@@ -9,11 +9,13 @@ import {
   Check,
   CheckSquare,
   Flag,
+  Repeat,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { Task, Project } from "@/types/flowstate";
 import { formatFriendlyDate, isDateOverdue } from "@/lib/storage";
+import { describeRecurrence } from "@/lib/recurrence";
 import { IOS_EASE, SPRING_BOUNCE } from "@/lib/animations";
 
 interface TaskItemProps {
@@ -134,6 +136,17 @@ export function TaskItem({
                   {task.dueTime}
                 </span>
               )}
+            </span>
+          )}
+
+          {/* Repeat badge */}
+          {task.recurrence && (
+            <span
+              className="flex items-center gap-1 text-red-300 bg-red-500/10 border border-red-500/20 px-2 py-0.5 rounded-full text-[11px]"
+              title={describeRecurrence(task.recurrence)}
+            >
+              <Repeat className="w-3 h-3" />
+              <span className="hidden min-[400px]:inline">{describeRecurrence(task.recurrence)}</span>
             </span>
           )}
 

@@ -9,9 +9,12 @@ import {
   CalendarDays,
   ChevronDown,
   Flag,
+  Repeat,
 } from "lucide-react";
-import { Project, Priority, Task } from "@/types/flowstate";
+import { Project, Priority, Task, Recurrence } from "@/types/flowstate";
 import { getFormattedDate, formatFriendlyDate } from "@/lib/storage";
+import { describeRecurrence, firstMatchingDate, normalizeRecurrence } from "@/lib/recurrence";
+import { RecurrencePicker } from "@/components/RecurrencePicker";
 import { IOS_EASE, SPRING_SHEET, SPRING_BOUNCE } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 import { useVisualViewportStyle, scrollFocusedIntoView } from "@/lib/useVisualViewport";
@@ -28,6 +31,7 @@ interface AddTaskSheetProps {
     dueDate?: string;
     dueTime?: string;
     durationMinutes?: number;
+    recurrence?: Recurrence;
   }) => Task;
   onOpenRamble?: () => void;
 }
@@ -53,6 +57,8 @@ function AddTaskSheetContent({
   const [dueDate, setDueDate] = useState(getFormattedDate(0));
   const [dueTime, setDueTime] = useState("");
   const [showMore, setShowMore] = useState(false);
+  const [recurrence, setRecurrence] = useState<Recurrence | undefined>(undefined);
+  const [showRepeat, setShowRepeat] = useState(false);
 
   // Lock the page behind the sheet so only the sheet itself can scroll
   useEffect(() => {
@@ -83,6 +89,7 @@ function AddTaskSheetContent({
       dueDate,
       dueTime: dueTime || undefined,
       durationMinutes,
+      recurrence,
     });
 
     // Reset fields & close
@@ -90,6 +97,7 @@ function AddTaskSheetContent({
     setDescription("");
     setDueTime("");
     setShowMore(false);
+    setRecurrence(undefined);
     onClose();
   };
 
@@ -229,6 +237,35 @@ function AddTaskSheetContent({
                     </option>
                   ))}
                 </select>
+              </div>
+
+              {/* Repeat */}
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setShowRepeat((v) => !v)}
+                  className={cn(
+                    "flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-semibold border transition-colors",
+                    recurrence
+                      ? "bg-red-500/10 border-red-500/40 text-red-300"
+                      : "bg-neutral-800 border-neutral-800 text-neutral-400 hover:text-white"
+                  )}
+                  aria-expanded={showRepeat}
+                >
+                  <Repeat className="w-3.5 h-3.5" />
+                  {recurrence ? describeRecurrence(recurrence) : "Repeat"}
+                  <ChevronDown className={cn("w-3.5 h-3.5 transition-transform", showRepeat && "rotate-180")} />
+                </button>
+                {showRepeat && (
+                  <div className="mt-2.5">
+                    <RecurrencePicker value={recurrence} onChange={setRecurrence} dueDate={dueDate} />
+                    {recurrence && firstMatchingDate(normalizeRecurrence(recurrence, dueDate), dueDate) !== dueDate && (
+                      <p className="mt-1.5 text-[11px] text-amber-400">
+                        First task will be on {formatFriendlyDate(firstMatchingDate(normalizeRecurrence(recurrence, dueDate), dueDate))}.
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* More options (collapsed by default) */}

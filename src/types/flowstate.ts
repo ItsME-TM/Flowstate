@@ -50,6 +50,15 @@ export interface Page {
   updatedAt: string;
 }
 
+export type RecurrenceFreq = "daily" | "weekly" | "monthly" | "yearly";
+
+export interface Recurrence {
+  freq: RecurrenceFreq;
+  interval: number; // every N days/weeks/months/years (>= 1)
+  weekdays?: number[]; // weekly only: 0 = Sunday ... 6 = Saturday
+  endDate?: string; // YYYY-MM-DD, last date an occurrence may fall on
+}
+
 export interface Task {
   id: string;
   userId: string;
@@ -68,6 +77,8 @@ export interface Task {
   tags?: string[];
   properties?: Record<string, PropertyValue>; // keyed by PropertyDef.id
   blocks?: Block[]; // rich notes
+  recurrence?: Recurrence; // repeat rule; completing the task spawns the next occurrence
+  recurrenceNextId?: string; // id of the occurrence spawned when this one was completed
   createdAt: string; // ISO string
   completedAt?: string; // ISO string
 }
