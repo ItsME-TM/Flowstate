@@ -50,6 +50,8 @@ function FlowStateApp() {
     startFocusSession,
     pauseFocusSession,
     resumeFocusSession,
+    extendFocusSession,
+    startBreakSession,
     stopFocusSession,
     undoToast,
     dismissUndoToast,
@@ -328,6 +330,10 @@ function FlowStateApp() {
         projects={projects}
         onTaskPress={openTaskDetail}
         onTaskToggle={toggleTaskComplete}
+        onAddTask={() => setAddTaskOpen(true)}
+        onOpenRamble={() => setRambleOpen(true)}
+        onNavigateTab={setActiveTab}
+        onSwitchViewMode={setViewMode}
       />
 
       {/* 5. Deep Focus / Pomodoro Timer Drawer */}
@@ -337,6 +343,8 @@ function FlowStateApp() {
         onMinimize={setFocusMinimized}
         onPause={pauseFocusSession}
         onResume={resumeFocusSession}
+        onExtend={extendFocusSession}
+        onStartBreak={startBreakSession}
         onStop={stopFocusSession}
       />
 

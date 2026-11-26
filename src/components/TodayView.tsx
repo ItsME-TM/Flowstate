@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   CheckCircle2,
@@ -37,7 +37,7 @@ interface TodayViewProps {
   onOpenRamble: () => void;
 }
 
-export function TodayView({
+export const TodayView = React.memo(function TodayView({
   tasks,
   projects,
   onTaskToggle,
@@ -53,15 +53,27 @@ export function TodayView({
   const [showCompleted, setShowCompleted] = useState(false);
   const [quickTitle, setQuickTitle] = useState("");
 
-  const projectMap = new Map(projects.map((p) => [p.id, p]));
+  const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
 
   // Categorize tasks
-  const overdueTasks = tasks.filter((t) => !t.isCompleted && isDateOverdue(t.dueDate));
-  const todayActiveTasks = tasks.filter(
-    (t) => !t.isCompleted && (isDateToday(t.dueDate) || (!t.dueDate && !isDateOverdue(t.dueDate)))
+  const overdueTasks = useMemo(
+    () => tasks.filter((t) => !t.isCompleted && isDateOverdue(t.dueDate)),
+    [tasks]
   );
-  const todayCompletedTasks = tasks.filter(
-    (t) => t.isCompleted && (isDateToday(t.dueDate) || !t.dueDate)
+  const todayActiveTasks = useMemo(
+    () =>
+      tasks
+        .filter(
+          (t) =>
+            !t.isCompleted &&
+            (isDateToday(t.dueDate) || (!t.dueDate && !isDateOverdue(t.dueDate)))
+        )
+        .sort((a, b) => (a.priority || 4) - (b.priority || 4)),
+    [tasks]
+  );
+  const todayCompletedTasks = useMemo(
+    () => tasks.filter((t) => t.isCompleted && (isDateToday(t.dueDate) || !t.dueDate)),
+    [tasks]
   );
 
   // Statistics
@@ -127,9 +139,22 @@ export function TodayView({
 
         {/* Daily Progress & Goal Card */}
         {totalTodayTasks > 0 && (
-          <div className="mt-4 p-3.5 rounded-2xl bg-neutral-900/60 border border-neutral-800 glass">
+          <div
+            className={`mt-4 p-3.5 rounded-2xl border glass transition-colors duration-500 ${
+              completionPercentage === 100
+                ? "bg-emerald-950/30 border-emerald-500/40 shadow-lg shadow-emerald-500/10"
+                : "bg-neutral-900/60 border-neutral-800"
+            }`}
+          >
             <div className="flex items-center justify-between text-xs mb-2">
-              <span className="text-neutral-400 font-medium">Daily Focus Progress</span>
+              <span className="text-neutral-400 font-medium flex items-center gap-1.5">
+                <span>Daily Focus Progress</span>
+                {completionPercentage === 100 && (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
+                    All caught up!
+                  </span>
+                )}
+              </span>
               <span className="text-white font-mono font-semibold">
                 {todayCompletedTasks.length}/{totalTodayTasks} done ({completionPercentage}%)
               </span>
@@ -138,7 +163,11 @@ export function TodayView({
             {/* Progress bar with smooth ease */}
             <div className="w-full h-2 rounded-full bg-neutral-800 overflow-hidden">
               <motion.div
-                className="h-full bg-gradient-to-r from-red-500 to-amber-500 rounded-full"
+                className={`h-full rounded-full ${
+                  completionPercentage === 100
+                    ? "bg-gradient-to-r from-emerald-500 to-teal-400"
+                    : "bg-gradient-to-r from-red-500 to-amber-500"
+                }`}
                 initial={{ width: 0 }}
                 animate={{ width: `${completionPercentage}%` }}
                 transition={{ duration: 0.75, ease: IOS_EASE }}
@@ -259,19 +288,17 @@ export function TodayView({
         {todayActiveTasks.length > 0 ? (
           <div className="bg-neutral-900/30 rounded-2xl border border-neutral-800/80 overflow-hidden">
             <AnimatePresence mode="popLayout" initial={false}>
-              {todayActiveTasks
-                .sort((a, b) => (a.priority || 4) - (b.priority || 4))
-                .map((task) => (
-                  <TaskItem
-                    key={task.id}
-                    task={task}
-                    project={projectMap.get(task.projectId)}
-                    onToggle={() => onTaskToggle(task.id)}
-                    onPress={() => onTaskPress(task.id)}
-                    onStartFocus={() => onStartFocus(task.id)}
-                    onDelete={() => onDeleteTask(task.id)}
-                  />
-                ))}
+              {todayActiveTasks.map((task) => (
+                <TaskItem
+                  key={task.id}
+                  task={task}
+                  project={projectMap.get(task.projectId)}
+                  onToggle={() => onTaskToggle(task.id)}
+                  onPress={() => onTaskPress(task.id)}
+                  onStartFocus={() => onStartFocus(task.id)}
+                  onDelete={() => onDeleteTask(task.id)}
+                />
+              ))}
             </AnimatePresence>
           </div>
         ) : (
@@ -341,4 +368,4 @@ export function TodayView({
       )}
     </div>
   );
-}
+});

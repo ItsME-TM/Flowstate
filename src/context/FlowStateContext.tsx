@@ -78,6 +78,8 @@ interface FlowStateContextType {
   startFocusSession: (taskId: string) => void;
   pauseFocusSession: () => void;
   resumeFocusSession: () => void;
+  extendFocusSession: (minutes: number) => void;
+  startBreakSession: (minutes?: number) => void;
   stopFocusSession: (markTaskComplete?: boolean) => void;
   undoToast: UndoToastItem | null;
   dismissUndoToast: () => void;
@@ -236,33 +238,37 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
     setIsLoaded(true);
   }, []);
 
-  // Sync tasks changes to storage
+  // Sync tasks changes to storage (debounced to keep typing/drag silky smooth)
   useEffect(() => {
-    if (isLoaded) {
-      StorageService.saveTasks(tasks);
-    }
+    if (!isLoaded) return;
+    const t = window.setTimeout(() => StorageService.saveTasks(tasks), 150);
+    return () => window.clearTimeout(t);
   }, [tasks, isLoaded]);
 
   // Sync projects changes to storage
   useEffect(() => {
-    if (isLoaded) {
-      StorageService.saveProjects(projects);
-    }
+    if (!isLoaded) return;
+    const t = window.setTimeout(() => StorageService.saveProjects(projects), 150);
+    return () => window.clearTimeout(t);
   }, [projects, isLoaded]);
 
   // Sync logs changes to storage
   useEffect(() => {
-    if (isLoaded) {
-      StorageService.saveActivityLogs(activityLogs);
-    }
+    if (!isLoaded) return;
+    const t = window.setTimeout(() => StorageService.saveActivityLogs(activityLogs), 150);
+    return () => window.clearTimeout(t);
   }, [activityLogs, isLoaded]);
 
   useEffect(() => {
-    if (isLoaded) StorageService.savePages(pages);
+    if (!isLoaded) return;
+    const t = window.setTimeout(() => StorageService.savePages(pages), 150);
+    return () => window.clearTimeout(t);
   }, [pages, isLoaded]);
 
   useEffect(() => {
-    if (isLoaded) StorageService.saveProperties(propertyDefs);
+    if (!isLoaded) return;
+    const t = window.setTimeout(() => StorageService.saveProperties(propertyDefs), 150);
+    return () => window.clearTimeout(t);
   }, [propertyDefs, isLoaded]);
 
   // ---------------------------------------------------------------------------
@@ -873,6 +879,33 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
     setFocusSession((prev) => (prev ? { ...prev, isPaused: false } : null));
   }, []);
 
+  const extendFocusSession = useCallback((minutes: number) => {
+    setFocusSession((prev) =>
+      prev
+        ? {
+            ...prev,
+            targetDurationMinutes: prev.targetDurationMinutes + minutes,
+            remainingSeconds: prev.remainingSeconds + minutes * 60,
+            isRunning: true,
+            isPaused: false,
+          }
+        : null
+    );
+  }, []);
+
+  const startBreakSession = useCallback((minutes = 5) => {
+    setFocusSession({
+      taskId: "break-session",
+      taskTitle: "Recharge Break",
+      projectId: "proj-inbox",
+      targetDurationMinutes: minutes,
+      remainingSeconds: minutes * 60,
+      isRunning: true,
+      isPaused: false,
+      elapsedSeconds: 0,
+    });
+  }, []);
+
   const stopFocusSession = useCallback(
     (markTaskComplete = false) => {
       if (!focusSession) return;
@@ -1032,6 +1065,8 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       startFocusSession,
       pauseFocusSession,
       resumeFocusSession,
+      extendFocusSession,
+      startBreakSession,
       stopFocusSession,
       undoToast,
       dismissUndoToast,
@@ -1098,6 +1133,8 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       startFocusSession,
       pauseFocusSession,
       resumeFocusSession,
+      extendFocusSession,
+      startBreakSession,
       stopFocusSession,
       undoToast,
       dismissUndoToast,

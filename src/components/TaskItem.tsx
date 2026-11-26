@@ -27,7 +27,7 @@ interface TaskItemProps {
   onDelete?: () => void;
 }
 
-export function TaskItem({
+export const TaskItem = React.memo(function TaskItem({
   task,
   project,
   onToggle,
@@ -270,4 +270,4 @@ export function TaskItem({
       </motion.div>
     </div>
   );
-}
+});

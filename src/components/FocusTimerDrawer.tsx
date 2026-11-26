@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Play,
@@ -13,9 +13,13 @@ import {
   Maximize2,
   Minimize2,
   ChevronDown,
+  Coffee,
+  Waves,
 } from "lucide-react";
 import { FocusSessionState } from "@/types/flowstate";
 import { IOS_EASE, SPRING_SHEET, SPRING_BOUNCE } from "@/lib/animations";
+
+type AmbientMode = "off" | "brown" | "rain";
 
 interface FocusTimerDrawerProps {
   session: FocusSessionState | null;
@@ -23,6 +27,8 @@ interface FocusTimerDrawerProps {
   onMinimize: (minimized: boolean) => void;
   onPause: () => void;
   onResume: () => void;
+  onExtend?: (minutes: number) => void;
+  onStartBreak?: (minutes?: number) => void;
   onStop: (completed?: boolean) => void;
 }
 
@@ -32,10 +38,14 @@ export function FocusTimerDrawer({
   onMinimize,
   onPause,
   onResume,
+  onExtend,
+  onStartBreak,
   onStop,
 }: FocusTimerDrawerProps) {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [isFullScreen, setIsFullScreen] = useState(false);
+  const [ambientMode, setAmbientMode] = useState<AmbientMode>("off");
+  const ambientCtxRef = useRef<{ ctx: AudioContext; stop: () => void } | null>(null);
 
   // Play chime sound using Web Audio API
   const playChime = () => {
@@ -64,6 +74,72 @@ export function FocusTimerDrawer({
       playChime();
     }
   }, [session?.remainingSeconds]);
+
+  // Synthesize offline ambient soundscapes via Web Audio API
+  useEffect(() => {
+    const cleanup = () => {
+      if (ambientCtxRef.current) {
+        try {
+          ambientCtxRef.current.stop();
+          void ambientCtxRef.current.ctx.close();
+        } catch {
+          // ignore audio context cleanup errors
+        }
+        ambientCtxRef.current = null;
+      }
+    };
+
+    const shouldPlay = !!session && !session.isPaused && ambientMode !== "off";
+    if (!shouldPlay || typeof window === "undefined") {
+      cleanup();
+      return cleanup;
+    }
+
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      const bufferSize = ctx.sampleRate * 2;
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+
+      let lastOut = 0;
+      for (let i = 0; i < bufferSize; i++) {
+        const white = Math.random() * 2 - 1;
+        if (ambientMode === "brown") {
+          lastOut = (lastOut + 0.02 * white) / 1.02;
+          data[i] = lastOut * 2.5;
+        } else {
+          data[i] = white * 0.35;
+        }
+      }
+
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = ambientMode === "brown" ? "lowpass" : "bandpass";
+      filter.frequency.value = ambientMode === "brown" ? 280 : 950;
+      if (ambientMode === "rain") filter.Q.value = 0.7;
+
+      const gain = ctx.createGain();
+      gain.gain.value = ambientMode === "brown" ? 0.14 : 0.09;
+
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      source.start();
+
+      ambientCtxRef.current = {
+        ctx,
+        stop: () => source.stop(),
+      };
+    } catch {
+      // ignore unsupported Web Audio
+    }
+
+    return cleanup;
+  }, [ambientMode, session?.taskId, session?.isPaused]);
 
   const totalSeconds = session ? session.targetDurationMinutes * 60 : 1500;
   const progressRatio = session && totalSeconds > 0 ? (totalSeconds - session.remainingSeconds) / totalSeconds : 0;
@@ -376,6 +452,58 @@ export function FocusTimerDrawer({
                 title="Mark Task Complete & Finish"
               >
                 <CheckCircle className="w-5 h-5" />
+              </motion.button>
+            </div>
+
+            {/* Quick Extend, Break & Ambient Audio Row */}
+            <div className="flex flex-wrap items-center justify-center gap-2 mt-5">
+              {onExtend && (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.92 }}
+                  transition={SPRING_BOUNCE}
+                  onClick={() => onExtend(5)}
+                  className="px-3 py-1.5 rounded-full bg-neutral-800/90 border border-neutral-700/80 text-xs font-mono font-semibold text-neutral-300 hover:text-white hover:border-neutral-600 transition-colors"
+                >
+                  +5m
+                </motion.button>
+              )}
+
+              {onStartBreak && session.remainingSeconds === 0 && session.taskId !== "break-session" && (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.92 }}
+                  transition={SPRING_BOUNCE}
+                  onClick={() => onStartBreak(5)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-500/20 border border-blue-500/30 text-blue-300 hover:bg-blue-500/30 text-xs font-semibold transition-colors"
+                >
+                  <Coffee className="w-3.5 h-3.5" />
+                  <span>5m Break</span>
+                </motion.button>
+              )}
+
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.92 }}
+                transition={SPRING_BOUNCE}
+                onClick={() =>
+                  setAmbientMode((m) => (m === "off" ? "brown" : m === "brown" ? "rain" : "off"))
+                }
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors ${
+                  ambientMode !== "off"
+                    ? "bg-red-500/15 border-red-500/30 text-red-300"
+                    : "bg-neutral-800/90 border-neutral-700/80 text-neutral-400 hover:text-white"
+                }`}
+                title="Cycle offline ambient focus sound"
+              >
+                <Waves className="w-3.5 h-3.5" />
+                <span>
+                  {ambientMode === "off"
+                    ? "Ambient: Off"
+                    : ambientMode === "brown"
+                    ? "Deep Hum"
+                    : "Soft Rain"}
+                </span>
               </motion.button>
             </div>
 

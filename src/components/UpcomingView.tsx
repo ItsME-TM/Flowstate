@@ -1,24 +1,18 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  CalendarDays,
-  Clock,
   Plus,
-  ChevronRight,
   Calendar,
-  Sparkles,
 } from "lucide-react";
 import { Task, Project } from "@/types/flowstate";
 import { TaskItem } from "./TaskItem";
 import {
   getFormattedDate,
   formatFriendlyDate,
-  isDateTomorrow,
-  isDateToday,
 } from "@/lib/storage";
-import { IOS_EASE, SPRING_BOUNCE } from "@/lib/animations";
+import { SPRING_BOUNCE } from "@/lib/animations";
 
 interface UpcomingViewProps {
   tasks: Task[];
@@ -30,7 +24,7 @@ interface UpcomingViewProps {
   onAddTask: () => void;
 }
 
-export function UpcomingView({
+export const UpcomingView = React.memo(function UpcomingView({
   tasks,
   projects,
   onTaskToggle,
@@ -40,30 +34,15 @@ export function UpcomingView({
   onAddTask,
 }: UpcomingViewProps) {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [dateStrip, setDateStrip] = useState<Array<{
-    dateKey: string;
-    dayName: string;
-    dayNumber: number;
-    taskCount: number;
-    isToday: boolean;
-    isTomorrow: boolean;
-  }>>([]);
-  const [todayKey, setTodayKey] = useState("");
-  const [tomorrowKey, setTomorrowKey] = useState("");
-  const [oneWeekLaterKey, setOneWeekLaterKey] = useState("");
 
-  const projectMap = new Map(projects.map((p) => [p.id, p]));
+  const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
 
-  useEffect(() => {
-    const today = getFormattedDate(0);
-    const tomorrow = getFormattedDate(1);
-    const oneWeek = getFormattedDate(7);
+  const todayKey = useMemo(() => getFormattedDate(0), []);
+  const tomorrowKey = useMemo(() => getFormattedDate(1), []);
+  const oneWeekLaterKey = useMemo(() => getFormattedDate(7), []);
 
-    setTodayKey(today);
-    setTomorrowKey(tomorrow);
-    setOneWeekLaterKey(oneWeek);
-
-    const strip = Array.from({ length: 14 }, (_, i) => {
+  const dateStrip = useMemo(() => {
+    return Array.from({ length: 14 }, (_, i) => {
       const d = new Date();
       d.setDate(d.getDate() + i);
       const dateKey = getFormattedDate(i);
@@ -82,24 +61,36 @@ export function UpcomingView({
         isTomorrow: i === 1,
       };
     });
-    setDateStrip(strip);
   }, [tasks]);
 
-  const futureTasks = tasks.filter(
-    (t) => !t.isCompleted && t.dueDate && t.dueDate > todayKey
+  const futureTasks = useMemo(
+    () => tasks.filter((t) => !t.isCompleted && t.dueDate && t.dueDate > todayKey),
+    [tasks, todayKey]
   );
 
-  const displayedTasks = selectedDate
-    ? tasks.filter((t) => !t.isCompleted && t.dueDate === selectedDate)
-    : futureTasks;
+  const displayedTasks = useMemo(
+    () =>
+      selectedDate
+        ? tasks.filter((t) => !t.isCompleted && t.dueDate === selectedDate)
+        : futureTasks,
+    [selectedDate, tasks, futureTasks]
+  );
 
   // Grouping for "All Upcoming" view
-  const tomorrowTasks = futureTasks.filter((t) => t.dueDate === tomorrowKey);
-  const thisWeekTasks = futureTasks.filter(
-    (t) => t.dueDate && t.dueDate > tomorrowKey && t.dueDate <= oneWeekLaterKey
+  const tomorrowTasks = useMemo(
+    () => futureTasks.filter((t) => t.dueDate === tomorrowKey),
+    [futureTasks, tomorrowKey]
   );
-  const laterTasks = futureTasks.filter(
-    (t) => t.dueDate && t.dueDate > oneWeekLaterKey
+  const thisWeekTasks = useMemo(
+    () =>
+      futureTasks.filter(
+        (t) => t.dueDate && t.dueDate > tomorrowKey && t.dueDate <= oneWeekLaterKey
+      ),
+    [futureTasks, tomorrowKey, oneWeekLaterKey]
+  );
+  const laterTasks = useMemo(
+    () => futureTasks.filter((t) => t.dueDate && t.dueDate > oneWeekLaterKey),
+    [futureTasks, oneWeekLaterKey]
   );
 
   return (
@@ -203,18 +194,20 @@ export function UpcomingView({
           </div>
 
           {displayedTasks.length > 0 ? (
-            <div className="bg-neutral-900/40 rounded-2xl border border-neutral-800 divide-y divide-neutral-800 overflow-hidden">
-              {displayedTasks.map((task) => (
-                <TaskItem
-                  key={task.id}
-                  task={task}
-                  project={projectMap.get(task.projectId)}
-                  onToggle={() => onTaskToggle(task.id)}
-                  onPress={() => onTaskPress(task.id)}
-                  onStartFocus={() => onStartFocus(task.id)}
-                  onDelete={() => onDeleteTask(task.id)}
-                />
-              ))}
+            <div className="bg-neutral-900/40 rounded-2xl border border-neutral-800 overflow-hidden">
+              <AnimatePresence mode="popLayout" initial={false}>
+                {displayedTasks.map((task) => (
+                  <TaskItem
+                    key={task.id}
+                    task={task}
+                    project={projectMap.get(task.projectId)}
+                    onToggle={() => onTaskToggle(task.id)}
+                    onPress={() => onTaskPress(task.id)}
+                    onStartFocus={() => onStartFocus(task.id)}
+                    onDelete={() => onDeleteTask(task.id)}
+                  />
+                ))}
+              </AnimatePresence>
             </div>
           ) : (
             <div className="p-8 rounded-2xl bg-neutral-900/30 border border-neutral-800 text-center">
@@ -244,18 +237,20 @@ export function UpcomingView({
             </div>
 
             {tomorrowTasks.length > 0 ? (
-              <div className="bg-neutral-900/30 rounded-2xl border border-neutral-800/80 divide-y divide-neutral-800/80 overflow-hidden">
-                {tomorrowTasks.map((task) => (
-                  <TaskItem
-                    key={task.id}
-                    task={task}
-                    project={projectMap.get(task.projectId)}
-                    onToggle={() => onTaskToggle(task.id)}
-                    onPress={() => onTaskPress(task.id)}
-                    onStartFocus={() => onStartFocus(task.id)}
-                    onDelete={() => onDeleteTask(task.id)}
-                  />
-                ))}
+              <div className="bg-neutral-900/30 rounded-2xl border border-neutral-800/80 overflow-hidden">
+                <AnimatePresence mode="popLayout" initial={false}>
+                  {tomorrowTasks.map((task) => (
+                    <TaskItem
+                      key={task.id}
+                      task={task}
+                      project={projectMap.get(task.projectId)}
+                      onToggle={() => onTaskToggle(task.id)}
+                      onPress={() => onTaskPress(task.id)}
+                      onStartFocus={() => onStartFocus(task.id)}
+                      onDelete={() => onDeleteTask(task.id)}
+                    />
+                  ))}
+                </AnimatePresence>
               </div>
             ) : (
               <div className="py-4 px-4 rounded-xl bg-neutral-900/20 border border-neutral-800/50 text-xs text-neutral-500 text-center">
@@ -277,18 +272,20 @@ export function UpcomingView({
                 </span>
               </div>
 
-              <div className="bg-neutral-900/30 rounded-2xl border border-neutral-800/80 divide-y divide-neutral-800/80 overflow-hidden">
-                {thisWeekTasks.map((task) => (
-                  <TaskItem
-                    key={task.id}
-                    task={task}
-                    project={projectMap.get(task.projectId)}
-                    onToggle={() => onTaskToggle(task.id)}
-                    onPress={() => onTaskPress(task.id)}
-                    onStartFocus={() => onStartFocus(task.id)}
-                    onDelete={() => onDeleteTask(task.id)}
-                  />
-                ))}
+              <div className="bg-neutral-900/30 rounded-2xl border border-neutral-800/80 overflow-hidden">
+                <AnimatePresence mode="popLayout" initial={false}>
+                  {thisWeekTasks.map((task) => (
+                    <TaskItem
+                      key={task.id}
+                      task={task}
+                      project={projectMap.get(task.projectId)}
+                      onToggle={() => onTaskToggle(task.id)}
+                      onPress={() => onTaskPress(task.id)}
+                      onStartFocus={() => onStartFocus(task.id)}
+                      onDelete={() => onDeleteTask(task.id)}
+                    />
+                  ))}
+                </AnimatePresence>
               </div>
             </div>
           )}
@@ -306,18 +303,20 @@ export function UpcomingView({
                 </span>
               </div>
 
-              <div className="bg-neutral-900/30 rounded-2xl border border-neutral-800/80 divide-y divide-neutral-800/80 overflow-hidden">
-                {laterTasks.map((task) => (
-                  <TaskItem
-                    key={task.id}
-                    task={task}
-                    project={projectMap.get(task.projectId)}
-                    onToggle={() => onTaskToggle(task.id)}
-                    onPress={() => onTaskPress(task.id)}
-                    onStartFocus={() => onStartFocus(task.id)}
-                    onDelete={() => onDeleteTask(task.id)}
-                  />
-                ))}
+              <div className="bg-neutral-900/30 rounded-2xl border border-neutral-800/80 overflow-hidden">
+                <AnimatePresence mode="popLayout" initial={false}>
+                  {laterTasks.map((task) => (
+                    <TaskItem
+                      key={task.id}
+                      task={task}
+                      project={projectMap.get(task.projectId)}
+                      onToggle={() => onTaskToggle(task.id)}
+                      onPress={() => onTaskPress(task.id)}
+                      onStartFocus={() => onStartFocus(task.id)}
+                      onDelete={() => onDeleteTask(task.id)}
+                    />
+                  ))}
+                </AnimatePresence>
               </div>
             </div>
           )}
@@ -325,4 +324,4 @@ export function UpcomingView({
       )}
     </div>
   );
-}
+});
