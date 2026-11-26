@@ -19,9 +19,9 @@ export const SPRING_BOUNCE = {
   mass: 0.8,
 } as const;
 
-// Slightly slow, deliberate page/tab transition
+// Slightly slow, deliberate page/tab transition -> snappier, non-blocking crossfade
 export const TAB_TRANSITION = {
-  duration: 0.45,
+  duration: 0.22,
   ease: IOS_EASE,
 } as const;
 
@@ -31,28 +31,28 @@ export const containerVariants = {
   visible: {
     opacity: 1,
     transition: {
-      staggerChildren: 0.05,
-      delayChildren: 0.05,
+      staggerChildren: 0.03,
+      delayChildren: 0.02,
     },
   },
 };
 
 export const itemVariants = {
-  hidden: { opacity: 0, y: 14, scale: 0.98 },
+  hidden: { opacity: 0, y: 10, scale: 0.985 },
   visible: {
     opacity: 1,
     y: 0,
     scale: 1,
     transition: {
-      duration: 0.45,
+      duration: 0.26,
       ease: IOS_EASE,
     },
   },
   exit: {
     opacity: 0,
-    scale: 0.95,
+    scale: 0.96,
     transition: {
-      duration: 0.3,
+      duration: 0.18,
       ease: IOS_EASE,
     },
   },
@@ -70,30 +70,30 @@ export const sheetVariants = {
     y: "100%",
     opacity: 0,
     transition: {
-      duration: 0.38,
-      ease: [0.36, 0, 0.66, -0.56],
+      duration: 0.26,
+      ease: IOS_EASE,
     },
   },
 };
 
 // Modal scale variants
 export const modalVariants = {
-  hidden: { opacity: 0, scale: 0.94, y: 12 },
+  hidden: { opacity: 0, scale: 0.96, y: 8 },
   visible: {
     opacity: 1,
     scale: 1,
     y: 0,
     transition: {
-      duration: 0.4,
+      duration: 0.24,
       ease: IOS_EASE,
     },
   },
   exit: {
     opacity: 0,
-    scale: 0.95,
-    y: 8,
+    scale: 0.96,
+    y: 6,
     transition: {
-      duration: 0.28,
+      duration: 0.18,
       ease: IOS_EASE,
     },
   },

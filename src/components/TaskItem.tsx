@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useRef } from "react";
 import {
   Calendar,
   Clock,
@@ -11,7 +11,7 @@ import {
   Flag,
   Repeat,
 } from "lucide-react";
-import { motion } from "framer-motion";
+import { motion, useMotionValue, useTransform, PanInfo } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { Task, Project } from "@/types/flowstate";
 import { formatFriendlyDate, isDateOverdue } from "@/lib/storage";
@@ -38,6 +38,20 @@ export function TaskItem({
   const isOverdue = !task.isCompleted && isDateOverdue(task.dueDate);
   const completedSubtasks = task.subtasks?.filter((s) => s.isCompleted).length || 0;
   const totalSubtasks = task.subtasks?.length || 0;
+  const dragX = useMotionValue(0);
+  const didSwipeRef = useRef(false);
+  const completeBgOpacity = useTransform(dragX, [0, 72], [0, 1]);
+  const deleteBgOpacity = useTransform(dragX, [-72, 0], [1, 0]);
+
+  const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+    if (info.offset.x > 80) {
+      didSwipeRef.current = true;
+      onToggle();
+    } else if (info.offset.x < -80 && onDelete) {
+      didSwipeRef.current = true;
+      onDelete();
+    }
+  };
 
   const priorityColor = {
     1: "text-red-500 fill-red-500/20",
@@ -47,20 +61,49 @@ export function TaskItem({
   }[task.priority || 4];
 
   return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, y: 12, scale: 0.98 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.94, height: 0 }}
-      whileTap={{ scale: 0.985 }}
-      transition={{ duration: 0.42, ease: IOS_EASE }}
-      onClick={onPress}
-      className={cn(
-        "group relative flex items-start gap-3 sm:gap-3.5 px-3 sm:px-4 py-3.5 border-b border-neutral-800/80 transition-colors duration-300 cursor-pointer select-none gpu-accelerated",
-        "hover:bg-neutral-900/50 active:bg-neutral-900/80",
-        task.isCompleted && "opacity-60 bg-neutral-950/40"
+    <div className="relative overflow-hidden border-b border-neutral-800/80 last:border-b-0">
+      {/* Swipe reveal backgrounds */}
+      <motion.div
+        style={{ opacity: completeBgOpacity }}
+        className="absolute inset-y-0 left-0 w-28 bg-emerald-500/20 flex items-center pl-4 pointer-events-none"
+      >
+        <Check className="w-4 h-4 text-emerald-400 stroke-[2.5]" />
+      </motion.div>
+      {onDelete && (
+        <motion.div
+          style={{ opacity: deleteBgOpacity }}
+          className="absolute inset-y-0 right-0 w-28 bg-red-500/20 flex items-center justify-end pr-4 pointer-events-none"
+        >
+          <Trash2 className="w-4 h-4 text-red-400" />
+        </motion.div>
       )}
-    >
+
+      <motion.div
+        layout
+        style={{ x: dragX }}
+        drag="x"
+        dragConstraints={{ left: 0, right: 0 }}
+        dragElastic={{ left: onDelete ? 0.35 : 0.05, right: 0.35 }}
+        dragSnapToOrigin
+        onDragEnd={handleDragEnd}
+        initial={{ opacity: 0, y: 10, scale: 0.985 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.95, height: 0 }}
+        whileTap={{ scale: 0.99 }}
+        transition={{ duration: 0.24, ease: IOS_EASE }}
+        onClick={() => {
+          if (didSwipeRef.current) {
+            didSwipeRef.current = false;
+            return;
+          }
+          onPress();
+        }}
+        className={cn(
+          "group relative flex items-start gap-3 sm:gap-3.5 px-3 sm:px-4 py-3.5 bg-neutral-950/20 transition-colors duration-200 cursor-pointer select-none gpu-accelerated",
+          "hover:bg-neutral-900/50 active:bg-neutral-900/80",
+          task.isCompleted && "opacity-60 bg-neutral-950/40"
+        )}
+      >
       {/* Checkbox button with gentle bouncy spring */}
       <motion.button
         type="button"
@@ -224,6 +267,7 @@ export function TaskItem({
           </motion.button>
         )}
       </div>
-    </motion.div>
+      </motion.div>
+    </div>
   );
 }

@@ -18,10 +18,12 @@ import { RecurrencePicker } from "@/components/RecurrencePicker";
 import { IOS_EASE, SPRING_SHEET, SPRING_BOUNCE } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 import { useVisualViewportStyle, scrollFocusedIntoView } from "@/lib/useVisualViewport";
+import { parseQuickTaskInput } from "@/lib/taskParser";
 
 interface AddTaskSheetProps {
   isOpen: boolean;
   projects: Project[];
+  prefill?: { dueDate?: string; dueTime?: string } | null;
   onClose: () => void;
   onAddTask: (data: {
     title: string;
@@ -45,6 +47,7 @@ const PRIORITY_ACTIVE: Record<Priority, string> = {
 
 function AddTaskSheetContent({
   projects,
+  prefill,
   onClose,
   onAddTask,
   onOpenRamble,
@@ -54,9 +57,9 @@ function AddTaskSheetContent({
   const [projectId, setProjectId] = useState("proj-inbox");
   const [priority, setPriority] = useState<Priority>(3);
   const [durationMinutes, setDurationMinutes] = useState(25);
-  const [dueDate, setDueDate] = useState(getFormattedDate(0));
-  const [dueTime, setDueTime] = useState("");
-  const [showMore, setShowMore] = useState(false);
+  const [dueDate, setDueDate] = useState(prefill?.dueDate || getFormattedDate(0));
+  const [dueTime, setDueTime] = useState(prefill?.dueTime || "");
+  const [showMore, setShowMore] = useState(Boolean(prefill?.dueTime));
   const [recurrence, setRecurrence] = useState<Recurrence | undefined>(undefined);
   const [showRepeat, setShowRepeat] = useState(false);
 
@@ -77,18 +80,34 @@ function AddTaskSheetContent({
   const nextWeek = getFormattedDate(7);
   const isCustomDate = dueDate !== today && dueDate !== tomorrow && dueDate !== nextWeek;
 
+  const parsed = parseQuickTaskInput(title, projects);
+  const hasParsedTokens =
+    !!title.trim() &&
+    (parsed.dueDate !== undefined ||
+      parsed.dueTime !== undefined ||
+      parsed.priority !== undefined ||
+      parsed.durationMinutes !== undefined ||
+      parsed.projectId !== undefined);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
 
+    const finalTitle = hasParsedTokens ? parsed.title : title;
+    const finalDate = parsed.dueDate ?? dueDate;
+    const finalTime = parsed.dueTime ?? (dueTime || undefined);
+    const finalPriority = parsed.priority ?? priority;
+    const finalDuration = parsed.durationMinutes ?? durationMinutes;
+    const finalProject = parsed.projectId ?? projectId;
+
     onAddTask({
-      title,
+      title: finalTitle,
       description,
-      projectId,
-      priority,
-      dueDate,
-      dueTime: dueTime || undefined,
-      durationMinutes,
+      projectId: finalProject,
+      priority: finalPriority,
+      dueDate: finalDate,
+      dueTime: finalTime,
+      durationMinutes: finalDuration,
       recurrence,
     });
 
@@ -123,6 +142,14 @@ function AddTaskSheetContent({
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: "100%", opacity: 0 }}
             transition={SPRING_SHEET}
+            drag="y"
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.45 }}
+            onDragEnd={(_, info) => {
+              if (info.offset.y > 100 || info.velocity.y > 500) {
+                onClose();
+              }
+            }}
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-lg flex flex-col rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 shadow-2xl max-h-full min-w-0 overflow-hidden gpu-accelerated"
           >
@@ -170,10 +197,41 @@ function AddTaskSheetContent({
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="What do you want to accomplish?"
+                placeholder="What do you want to accomplish? (e.g. Call Alex tomorrow 3pm p1)"
                 className="w-full bg-neutral-950/70 border border-neutral-800 rounded-2xl px-4 py-3 text-base text-white placeholder-neutral-500 outline-none focus:border-red-500 font-medium transition-colors select-text"
                 autoFocus
               />
+
+              {hasParsedTokens && (
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-neutral-300 px-1">
+                  <span className="text-neutral-500 font-medium">Smart:</span>
+                  {parsed.dueDate && (
+                    <span className="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/30 text-red-300">
+                      {formatFriendlyDate(parsed.dueDate)}
+                    </span>
+                  )}
+                  {parsed.dueTime && (
+                    <span className="px-2 py-0.5 rounded-full bg-neutral-800 border border-neutral-700 font-mono">
+                      {parsed.dueTime}
+                    </span>
+                  )}
+                  {parsed.priority && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold">
+                      P{parsed.priority}
+                    </span>
+                  )}
+                  {parsed.durationMinutes && (
+                    <span className="px-2 py-0.5 rounded-full bg-neutral-800 border border-neutral-700 font-mono">
+                      {parsed.durationMinutes}m
+                    </span>
+                  )}
+                  {parsed.projectId && (
+                    <span className="px-2 py-0.5 rounded-full bg-blue-500/15 border border-blue-500/30 text-blue-300">
+                      #{projects.find((p) => p.id === parsed.projectId)?.name}
+                    </span>
+                  )}
+                </div>
+              )}
 
               {/* Date chips: one swipeable row */}
               <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0">

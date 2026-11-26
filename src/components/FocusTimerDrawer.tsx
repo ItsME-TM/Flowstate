@@ -12,12 +12,15 @@ import {
   VolumeX,
   Maximize2,
   Minimize2,
+  ChevronDown,
 } from "lucide-react";
 import { FocusSessionState } from "@/types/flowstate";
 import { IOS_EASE, SPRING_SHEET, SPRING_BOUNCE } from "@/lib/animations";
 
 interface FocusTimerDrawerProps {
   session: FocusSessionState | null;
+  isMinimized: boolean;
+  onMinimize: (minimized: boolean) => void;
   onPause: () => void;
   onResume: () => void;
   onStop: (completed?: boolean) => void;
@@ -25,6 +28,8 @@ interface FocusTimerDrawerProps {
 
 export function FocusTimerDrawer({
   session,
+  isMinimized,
+  onMinimize,
   onPause,
   onResume,
   onStop,
@@ -66,6 +71,20 @@ export function FocusTimerDrawer({
   const seconds = session ? session.remainingSeconds % 60 : 0;
   const timeString = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 
+  // Sync live countdown to browser tab title
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (session) {
+      const status = session.isPaused ? "Paused" : "Focus";
+      document.title = `${timeString} · ${status} — FlowState`;
+    } else {
+      document.title = "FlowState";
+    }
+    return () => {
+      document.title = "FlowState";
+    };
+  }, [session, timeString]);
+
   // SVG circle calculation
   const radius = 80;
   const circumference = 2 * Math.PI * radius;
@@ -73,29 +92,109 @@ export function FocusTimerDrawer({
 
   return (
     <AnimatePresence>
-      {session && (
-        <div className="fixed inset-0 z-50 pointer-events-none flex flex-col justify-end">
+      {session && isMinimized && (
+        <motion.div
+          key="focus-mini-pill"
+          initial={{ opacity: 0, y: 24, scale: 0.94 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 20, scale: 0.94 }}
+          transition={{ duration: 0.24, ease: IOS_EASE }}
+          className="fixed left-4 right-20 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] lg:bottom-8 z-40 sm:w-full sm:max-w-sm pointer-events-auto"
+        >
+          <div
+            onClick={() => onMinimize(false)}
+            className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-full bg-neutral-900/95 border border-red-500/30 glass shadow-2xl cursor-pointer hover:border-red-500/50 transition-colors"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <motion.span
+                animate={
+                  session.isPaused
+                    ? { opacity: 0.4, scale: 1 }
+                    : { scale: [1, 1.35, 1], opacity: [0.6, 1, 0.6] }
+                }
+                transition={{ repeat: Infinity, duration: 2, ease: "easeInOut" }}
+                className="w-2 h-2 rounded-full bg-red-500 flex-shrink-0"
+              />
+              <span className="text-xs font-mono font-bold text-white flex-shrink-0">
+                {timeString}
+              </span>
+              <span className="text-xs text-neutral-300 truncate">
+                {session.taskTitle}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1 flex-shrink-0">
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.88 }}
+                transition={SPRING_BOUNCE}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (session.isPaused) onResume();
+                  else onPause();
+                }}
+                className="p-1.5 rounded-full bg-neutral-800 hover:bg-neutral-700 text-white transition-colors"
+                aria-label={session.isPaused ? "Resume focus" : "Pause focus"}
+              >
+                {session.isPaused ? (
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                ) : (
+                  <Pause className="w-3.5 h-3.5 fill-current" />
+                )}
+              </motion.button>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.88 }}
+                transition={SPRING_BOUNCE}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onStop(false);
+                }}
+                className="p-1.5 rounded-full text-neutral-400 hover:text-red-400 hover:bg-neutral-800 transition-colors"
+                aria-label="Stop focus session"
+              >
+                <X className="w-3.5 h-3.5" />
+              </motion.button>
+            </div>
+          </div>
+        </motion.div>
+      )}
+
+      {session && !isMinimized && (
+        <div key="focus-full-drawer" className="fixed inset-0 z-50 pointer-events-none flex flex-col justify-end">
           {/* Backdrop for distraction-free mode with smooth fade */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: isFullScreen ? 0.96 : 0.45 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.45, ease: IOS_EASE }}
+            transition={{ duration: 0.3, ease: IOS_EASE }}
+            onClick={() => !isFullScreen && onMinimize(true)}
             className="absolute inset-0 bg-black pointer-events-auto backdrop-blur-md"
           />
 
-          {/* Focus Timer Sheet with iOS spring physics */}
+          {/* Focus Timer Sheet with iOS spring physics & swipe down to minimize */}
           <motion.div
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
             transition={SPRING_SHEET}
+            drag={!isFullScreen ? "y" : false}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.45 }}
+            onDragEnd={(_, info) => {
+              if (!isFullScreen && (info.offset.y > 100 || info.velocity.y > 500)) {
+                onMinimize(true);
+              }
+            }}
             className={`pointer-events-auto w-full mx-auto relative glass border-t border-neutral-800 shadow-2xl flex flex-col items-center transition-all duration-400 gpu-accelerated ${
               isFullScreen
                 ? "h-full max-w-full justify-center p-8 bg-neutral-950"
                 : "rounded-t-3xl max-w-lg p-6 bg-neutral-900/95 pb-10"
             }`}
           >
+            {!isFullScreen && (
+              <div className="w-10 h-1 rounded-full bg-neutral-700 mb-3 sm:hidden" />
+            )}
             {/* Top Sheet Drag/Action Bar */}
             <div className="w-full flex items-center justify-between mb-4">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-red-500">
@@ -108,6 +207,20 @@ export function FocusTimerDrawer({
               </div>
 
               <div className="flex items-center gap-2">
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.88 }}
+                  transition={SPRING_BOUNCE}
+                  onClick={() => {
+                    setIsFullScreen(false);
+                    onMinimize(true);
+                  }}
+                  className="p-1.5 rounded-full text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors"
+                  title="Minimize to floating pill"
+                  aria-label="Minimize timer"
+                >
+                  <ChevronDown className="w-4 h-4" />
+                </motion.button>
                 <motion.button
                   type="button"
                   whileTap={{ scale: 0.88 }}

@@ -2,10 +2,10 @@
 
 import React, { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { Clock, Play, Calendar as CalendarIcon, CheckCircle2 } from "lucide-react";
+import { Clock, Play, Calendar as CalendarIcon, Plus } from "lucide-react";
 import { Task, Project } from "@/types/flowstate";
 import { isDateToday } from "@/lib/storage";
-import { IOS_EASE, SPRING_BOUNCE } from "@/lib/animations";
+import { SPRING_BOUNCE } from "@/lib/animations";
 
 interface CalendarTimelineViewProps {
   tasks: Task[];
@@ -13,6 +13,7 @@ interface CalendarTimelineViewProps {
   onTaskPress: (id: string) => void;
   onStartFocus: (id: string) => void;
   onTaskToggle: (id: string) => void;
+  onQuickScheduleHour?: (timeStr: string) => void;
 }
 
 export function CalendarTimelineView({
@@ -20,7 +21,7 @@ export function CalendarTimelineView({
   projects,
   onTaskPress,
   onStartFocus,
-  onTaskToggle,
+  onQuickScheduleHour,
 }: CalendarTimelineViewProps) {
   const projectMap = new Map(projects.map((p) => [p.id, p]));
 
@@ -40,9 +41,14 @@ export function CalendarTimelineView({
   const [currentMinutes, setCurrentMinutes] = useState(0);
 
   useEffect(() => {
-    const d = new Date();
-    setCurrentHour(d.getHours());
-    setCurrentMinutes(d.getMinutes());
+    const syncNow = () => {
+      const d = new Date();
+      setCurrentHour(d.getHours());
+      setCurrentMinutes(d.getMinutes());
+    };
+    syncNow();
+    const timer = window.setInterval(syncNow, 30_000);
+    return () => window.clearInterval(timer);
   }, []);
 
   return (
@@ -205,6 +211,15 @@ export function CalendarTimelineView({
                       );
                     })}
                   </div>
+                ) : onQuickScheduleHour ? (
+                  <button
+                    type="button"
+                    onClick={() => onQuickScheduleHour(hourStr)}
+                    className="w-full h-7 border-b border-neutral-900/60 flex items-center gap-1.5 text-[11px] text-neutral-600 hover:text-neutral-300 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-60 transition-opacity text-left"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Schedule at {hourStr}</span>
+                  </button>
                 ) : (
                   <div className="h-6 border-b border-neutral-900/60" />
                 )}

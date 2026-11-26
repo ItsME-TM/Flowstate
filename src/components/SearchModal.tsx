@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Search, X, Calendar, Clock, Flag, Check } from "lucide-react";
+import { Search, X, Calendar, Check } from "lucide-react";
 import { Task, Project } from "@/types/flowstate";
 import { formatFriendlyDate, isDateOverdue } from "@/lib/storage";
 import { IOS_EASE, modalVariants, SPRING_BOUNCE } from "@/lib/animations";
@@ -27,6 +27,7 @@ export function SearchModal({
 }: SearchModalProps) {
   const [query, setQuery] = useState("");
   const [filterMode, setFilterMode] = useState<"all" | "active" | "completed">("all");
+  const [activeIndex, setActiveIndex] = useState(0);
 
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
   const { pages, openPage } = useFlowState();
@@ -92,7 +93,26 @@ export function SearchModal({
               <input
                 type="text"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setActiveIndex(0);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    setActiveIndex((i) => Math.min(i + 1, Math.max(0, filteredResults.length - 1)));
+                  } else if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    setActiveIndex((i) => Math.max(0, i - 1));
+                  } else if (e.key === "Enter" && filteredResults[activeIndex]) {
+                    e.preventDefault();
+                    onTaskPress(filteredResults[activeIndex].id);
+                    onClose();
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    onClose();
+                  }
+                }}
                 placeholder="Search tasks, projects, priorities (e.g. 'stocks', 'p1')..."
                 className="w-full bg-neutral-950 border border-neutral-700/80 rounded-2xl pl-12 pr-10 py-3.5 text-sm text-white placeholder-neutral-500 outline-none focus:border-red-500 font-medium transition-colors"
                 autoFocus
@@ -162,20 +182,26 @@ export function SearchModal({
                 </div>
               )}
               {filteredResults.length > 0 ? (
-                filteredResults.map((task) => {
+                filteredResults.map((task, idx) => {
                   const proj = projectMap.get(task.projectId);
                   const isOverdue = !task.isCompleted && isDateOverdue(task.dueDate);
+                  const isSelected = idx === activeIndex;
 
                   return (
                     <motion.div
                       key={task.id}
                       whileTap={{ scale: 0.985 }}
                       transition={{ duration: 0.2 }}
+                      onMouseEnter={() => setActiveIndex(idx)}
                       onClick={() => {
                         onTaskPress(task.id);
                         onClose();
                       }}
-                      className="p-3 rounded-2xl hover:bg-neutral-800/60 transition-colors cursor-pointer flex items-center justify-between gap-3 border border-transparent hover:border-neutral-700/60"
+                      className={`p-3 rounded-2xl transition-colors cursor-pointer flex items-center justify-between gap-3 border ${
+                        isSelected
+                          ? "bg-neutral-800/80 border-neutral-700"
+                          : "border-transparent hover:bg-neutral-800/60 hover:border-neutral-700/60"
+                      }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <motion.button

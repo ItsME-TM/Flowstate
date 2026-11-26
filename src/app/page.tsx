@@ -1,7 +1,7 @@
 "use client";
 
 import React, { Suspense, useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, MotionConfig } from "framer-motion";
 import { TopBar } from "@/components/TopBar";
 import { TodayView } from "@/components/TodayView";
 import { UpcomingView } from "@/components/UpcomingView";
@@ -17,10 +17,11 @@ import { DesktopSidebar, MobileSidebarDrawer } from "@/components/Sidebar";
 import { DatabaseView } from "@/components/DatabaseView";
 import { PageView } from "@/components/PageView";
 import { AuthModal } from "@/components/AuthModal";
+import { UndoToast } from "@/components/UndoToast";
 import { FlowStateProvider, useFlowState } from "@/context/FlowStateContext";
-import { isDateOverdue } from "@/lib/storage";
+import { isDateOverdue, getFormattedDate } from "@/lib/storage";
 import { useStandaloneViewportFix } from "@/lib/useStandaloneViewportFix";
-import { IOS_EASE } from "@/lib/animations";
+import { TAB_TRANSITION } from "@/lib/animations";
 
 function FlowStateApp() {
   const {
@@ -36,16 +37,22 @@ function FlowStateApp() {
     setSidebarOpen,
     addTaskOpen,
     setAddTaskOpen,
+    addTaskPrefill,
+    openAddTaskWithPrefill,
     rambleOpen,
     setRambleOpen,
     selectedTaskIdForDetail,
     openTaskDetail,
     closeTaskDetail,
     focusSession,
+    focusMinimized,
+    setFocusMinimized,
     startFocusSession,
     pauseFocusSession,
     resumeFocusSession,
     stopFocusSession,
+    undoToast,
+    dismissUndoToast,
     addTask,
     batchAddTasks,
     updateTask,
@@ -70,6 +77,67 @@ function FlowStateApp() {
   useEffect(() => {
     setCurrentDate(new Date().getDate());
   }, []);
+
+  // Global keyboard shortcuts (Cmd/Ctrl+K, N, 1-4, Esc)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        !!target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen(!searchOpen);
+        return;
+      }
+
+      if (e.key === "Escape") {
+        if (searchOpen) setSearchOpen(false);
+        else if (addTaskOpen) setAddTaskOpen(false);
+        else if (rambleOpen) setRambleOpen(false);
+        else if (selectedTaskIdForDetail) closeTaskDetail();
+        else if (focusSession && !focusMinimized) setFocusMinimized(true);
+        return;
+      }
+
+      if (isTyping || searchOpen || addTaskOpen || rambleOpen || selectedTaskIdForDetail) {
+        return;
+      }
+
+      if (e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        setAddTaskOpen(true);
+      } else if (e.key === "1") {
+        setActiveTab("today");
+      } else if (e.key === "2") {
+        setActiveTab("upcoming");
+      } else if (e.key === "3") {
+        setActiveTab("database");
+      } else if (e.key === "4") {
+        setActiveTab("browse");
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [
+    searchOpen,
+    addTaskOpen,
+    rambleOpen,
+    selectedTaskIdForDetail,
+    focusSession,
+    focusMinimized,
+    setSearchOpen,
+    setAddTaskOpen,
+    setRambleOpen,
+    closeTaskDetail,
+    setFocusMinimized,
+    setActiveTab,
+  ]);
 
   const hasOverdue = tasks.some((t) => !t.isCompleted && isDateOverdue(t.dueDate));
 
@@ -108,16 +176,15 @@ function FlowStateApp() {
         showViewSwitch={activeTab === "today"}
       />
 
-      {/* Main View Area with Smooth Transitions */}
+      {/* Main View Area with Smooth Non-Blocking Transitions */}
       <main className="flex-1 flex flex-col min-h-0 min-w-0 relative">
-        <AnimatePresence mode="wait">
+        <AnimatePresence initial={false}>
           {activeTab === "today" && (
             <motion.div
               key={viewMode === "list" ? "today-list" : "today-calendar"}
-              initial={{ opacity: 0, y: 10, scale: 0.99 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.99 }}
-              transition={{ duration: 0.42, ease: IOS_EASE }}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={TAB_TRANSITION}
               className="flex-1 flex flex-col min-h-0"
             >
               {viewMode === "list" ? (
@@ -130,6 +197,7 @@ function FlowStateApp() {
                   onDeleteTask={deleteTask}
                   onRescheduleOverdue={rescheduleOverdueTasks}
                   onAddTask={() => setAddTaskOpen(true)}
+                  onQuickAddTask={addTask}
                   onOpenRamble={() => setRambleOpen(true)}
                 />
               ) : (
@@ -139,6 +207,9 @@ function FlowStateApp() {
                   onTaskPress={openTaskDetail}
                   onStartFocus={startFocusSession}
                   onTaskToggle={toggleTaskComplete}
+                  onQuickScheduleHour={(timeStr) =>
+                    openAddTaskWithPrefill({ dueDate: getFormattedDate(0), dueTime: timeStr })
+                  }
                 />
               )}
             </motion.div>
@@ -147,10 +218,9 @@ function FlowStateApp() {
           {activeTab === "upcoming" && (
             <motion.div
               key="upcoming-screen"
-              initial={{ opacity: 0, y: 10, scale: 0.99 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.99 }}
-              transition={{ duration: 0.42, ease: IOS_EASE }}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={TAB_TRANSITION}
               className="flex-1 flex flex-col min-h-0"
             >
               <UpcomingView
@@ -168,10 +238,9 @@ function FlowStateApp() {
           {(activeTab === "database" || activeTab === "page") && (
             <motion.div
               key={activeTab === "page" ? "page-screen" : "database-screen"}
-              initial={{ opacity: 0, y: 10, scale: 0.99 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.99 }}
-              transition={{ duration: 0.42, ease: IOS_EASE }}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={TAB_TRANSITION}
               className="flex-1 flex flex-col min-h-0 min-w-0"
             >
               {activeTab === "database" ? <DatabaseView /> : <PageView />}
@@ -181,10 +250,9 @@ function FlowStateApp() {
           {activeTab === "browse" && (
             <motion.div
               key="browse-screen"
-              initial={{ opacity: 0, y: 10, scale: 0.99 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.99 }}
-              transition={{ duration: 0.42, ease: IOS_EASE }}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={TAB_TRANSITION}
               className="flex-1 flex flex-col min-h-0"
             >
               <BrowseView
@@ -224,6 +292,7 @@ function FlowStateApp() {
       <AddTaskSheet
         isOpen={addTaskOpen}
         projects={projects}
+        prefill={addTaskPrefill}
         onClose={() => setAddTaskOpen(false)}
         onAddTask={addTask}
         onOpenRamble={() => setRambleOpen(true)}
@@ -264,10 +333,15 @@ function FlowStateApp() {
       {/* 5. Deep Focus / Pomodoro Timer Drawer */}
       <FocusTimerDrawer
         session={focusSession}
+        isMinimized={focusMinimized}
+        onMinimize={setFocusMinimized}
         onPause={pauseFocusSession}
         onResume={resumeFocusSession}
         onStop={stopFocusSession}
       />
+
+      {/* 6. Floating Undo Toast */}
+      <UndoToast toast={undoToast} onDismiss={dismissUndoToast} />
       </div>
     </div>
   );
@@ -282,9 +356,11 @@ export default function Home() {
         </div>
       }
     >
-      <FlowStateProvider>
-        <FlowStateApp />
-      </FlowStateProvider>
+      <MotionConfig reducedMotion="user">
+        <FlowStateProvider>
+          <FlowStateApp />
+        </FlowStateProvider>
+      </MotionConfig>
     </Suspense>
   );
 }

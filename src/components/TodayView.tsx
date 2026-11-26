@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Calendar,
   CheckCircle2,
   ChevronDown,
   Sparkles,
@@ -11,11 +10,12 @@ import {
   Mic,
   Plus,
 } from "lucide-react";
-import { Task, Project } from "@/types/flowstate";
+import { Task, Project, Priority } from "@/types/flowstate";
 import { TaskItem } from "./TaskItem";
 import { OverdueSection } from "./OverdueSection";
-import { isDateOverdue, isDateToday } from "@/lib/storage";
+import { isDateOverdue, isDateToday, getFormattedDate, formatFriendlyDate } from "@/lib/storage";
 import { IOS_EASE, SPRING_BOUNCE } from "@/lib/animations";
+import { parseQuickTaskInput } from "@/lib/taskParser";
 
 interface TodayViewProps {
   tasks: Task[];
@@ -26,6 +26,14 @@ interface TodayViewProps {
   onDeleteTask: (id: string) => void;
   onRescheduleOverdue: (targetDate: string) => void;
   onAddTask: () => void;
+  onQuickAddTask?: (data: {
+    title: string;
+    projectId?: string;
+    priority?: Priority;
+    dueDate?: string;
+    dueTime?: string;
+    durationMinutes?: number;
+  }) => void;
   onOpenRamble: () => void;
 }
 
@@ -38,10 +46,12 @@ export function TodayView({
   onDeleteTask,
   onRescheduleOverdue,
   onAddTask,
+  onQuickAddTask,
   onOpenRamble,
 }: TodayViewProps) {
   const [isOverdueExpanded, setIsOverdueExpanded] = useState(true);
   const [showCompleted, setShowCompleted] = useState(false);
+  const [quickTitle, setQuickTitle] = useState("");
 
   const projectMap = new Map(projects.map((p) => [p.id, p]));
 
@@ -69,13 +79,16 @@ export function TodayView({
   const [todayDateString, setTodayDateString] = useState("");
 
   useEffect(() => {
-    setTodayDateString(
-      new Date().toLocaleDateString("en-US", {
-        weekday: "long",
-        month: "short",
-        day: "numeric",
-      })
-    );
+    const frame = window.requestAnimationFrame(() => {
+      setTodayDateString(
+        new Date().toLocaleDateString("en-US", {
+          weekday: "long",
+          month: "short",
+          day: "numeric",
+        })
+      );
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, []);
 
   return (
@@ -162,28 +175,104 @@ export function TodayView({
       <div className="mb-6">
         <div className="flex items-center justify-between py-2 px-1 mb-1">
           <h2 className="font-semibold text-white text-[15px] tracking-tight">
-            Today's Focus
+            Today&apos;s Focus
           </h2>
           <span className="text-xs text-neutral-500">
             {todayActiveTasks.length} active
           </span>
         </div>
 
+        {/* Inline Quick-Add with Smart Parsing */}
+        {onQuickAddTask && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!quickTitle.trim()) return;
+              const parsed = parseQuickTaskInput(quickTitle, projects);
+              onQuickAddTask({
+                title: parsed.title,
+                dueDate: parsed.dueDate || getFormattedDate(0),
+                dueTime: parsed.dueTime,
+                priority: parsed.priority || 3,
+                durationMinutes: parsed.durationMinutes || 25,
+                projectId: parsed.projectId || "proj-inbox",
+              });
+              setQuickTitle("");
+            }}
+            className="mb-3"
+          >
+            <div className="flex items-center gap-2 px-3 py-2 rounded-2xl bg-neutral-900/50 border border-neutral-800/80 focus-within:border-red-500/60 transition-colors">
+              <Plus className="w-4 h-4 text-red-400 flex-shrink-0" />
+              <input
+                type="text"
+                value={quickTitle}
+                onChange={(e) => setQuickTitle(e.target.value)}
+                placeholder="Quick add... (try 'Review PR tomorrow 2pm p1 30m')"
+                className="flex-1 min-w-0 bg-transparent text-sm text-white placeholder-neutral-500 outline-none select-text"
+              />
+              {quickTitle.trim() && (
+                <button
+                  type="submit"
+                  className="px-2.5 py-1 rounded-full bg-red-500 hover:bg-red-400 text-white text-[11px] font-semibold transition-colors flex-shrink-0"
+                >
+                  Add
+                </button>
+              )}
+            </div>
+            {quickTitle.trim() && (() => {
+              const p = parseQuickTaskInput(quickTitle, projects);
+              const hasAny = p.dueDate || p.dueTime || p.priority || p.durationMinutes || p.projectId;
+              if (!hasAny) return null;
+              return (
+                <div className="flex flex-wrap items-center gap-1.5 mt-1.5 px-1 text-[10px] text-neutral-400">
+                  {p.dueDate && (
+                    <span className="px-2 py-0.5 rounded-full bg-red-500/15 text-red-300">
+                      {formatFriendlyDate(p.dueDate)}
+                    </span>
+                  )}
+                  {p.dueTime && (
+                    <span className="px-2 py-0.5 rounded-full bg-neutral-800 font-mono text-neutral-300">
+                      {p.dueTime}
+                    </span>
+                  )}
+                  {p.priority && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 font-bold">
+                      P{p.priority}
+                    </span>
+                  )}
+                  {p.durationMinutes && (
+                    <span className="px-2 py-0.5 rounded-full bg-neutral-800 font-mono text-neutral-300">
+                      {p.durationMinutes}m
+                    </span>
+                  )}
+                  {p.projectId && (
+                    <span className="px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300">
+                      #{projects.find((pr) => pr.id === p.projectId)?.name}
+                    </span>
+                  )}
+                </div>
+              );
+            })()}
+          </form>
+        )}
+
         {todayActiveTasks.length > 0 ? (
-          <div className="bg-neutral-900/30 rounded-2xl border border-neutral-800/80 overflow-hidden divide-y divide-neutral-800/80">
-            {todayActiveTasks
-              .sort((a, b) => (a.priority || 4) - (b.priority || 4))
-              .map((task) => (
-                <TaskItem
-                  key={task.id}
-                  task={task}
-                  project={projectMap.get(task.projectId)}
-                  onToggle={() => onTaskToggle(task.id)}
-                  onPress={() => onTaskPress(task.id)}
-                  onStartFocus={() => onStartFocus(task.id)}
-                  onDelete={() => onDeleteTask(task.id)}
-                />
-              ))}
+          <div className="bg-neutral-900/30 rounded-2xl border border-neutral-800/80 overflow-hidden">
+            <AnimatePresence mode="popLayout" initial={false}>
+              {todayActiveTasks
+                .sort((a, b) => (a.priority || 4) - (b.priority || 4))
+                .map((task) => (
+                  <TaskItem
+                    key={task.id}
+                    task={task}
+                    project={projectMap.get(task.projectId)}
+                    onToggle={() => onTaskToggle(task.id)}
+                    onPress={() => onTaskPress(task.id)}
+                    onStartFocus={() => onStartFocus(task.id)}
+                    onDelete={() => onDeleteTask(task.id)}
+                  />
+                ))}
+            </AnimatePresence>
           </div>
         ) : (
           <div className="p-8 rounded-2xl bg-neutral-900/20 border border-neutral-800/60 text-center">

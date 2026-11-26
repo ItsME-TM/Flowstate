@@ -31,6 +31,7 @@ import {
   isDateToday,
 } from "@/lib/storage";
 import { nextOccurrence, normalizeRecurrence, firstMatchingDate } from "@/lib/recurrence";
+import type { UndoToastItem } from "@/components/UndoToast";
 import type { User } from "@supabase/supabase-js";
 import { supabase, isCloudConfigured } from "@/lib/supabase";
 import {
@@ -62,6 +63,8 @@ interface FlowStateContextType {
   setSearchOpen: (open: boolean) => void;
   addTaskOpen: boolean;
   setAddTaskOpen: (open: boolean) => void;
+  addTaskPrefill: { dueDate?: string; dueTime?: string } | null;
+  openAddTaskWithPrefill: (prefill: { dueDate?: string; dueTime?: string }) => void;
   rambleOpen: boolean;
   setRambleOpen: (open: boolean) => void;
   rescheduleModalOpen: boolean;
@@ -70,10 +73,14 @@ interface FlowStateContextType {
   openTaskDetail: (id: string) => void;
   closeTaskDetail: () => void;
   focusSession: FocusSessionState | null;
+  focusMinimized: boolean;
+  setFocusMinimized: (minimized: boolean) => void;
   startFocusSession: (taskId: string) => void;
   pauseFocusSession: () => void;
   resumeFocusSession: () => void;
   stopFocusSession: (markTaskComplete?: boolean) => void;
+  undoToast: UndoToastItem | null;
+  dismissUndoToast: () => void;
   // Cloud sync (Supabase)
   cloudConfigured: boolean;
   user: User | null;
@@ -171,13 +178,49 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [activeFilter, setActiveFilter] = useState<SmartFilterType>("all");
   const [searchOpen, setSearchOpen] = useState(false);
-  const [addTaskOpen, setAddTaskOpen] = useState(false);
+  const [addTaskOpen, setAddTaskOpenState] = useState(false);
+  const [addTaskPrefill, setAddTaskPrefill] = useState<{ dueDate?: string; dueTime?: string } | null>(null);
   const [rambleOpen, setRambleOpen] = useState(false);
   const [rescheduleModalOpen, setRescheduleModalOpen] = useState(false);
   const [selectedTaskIdForDetail, setSelectedTaskIdForDetail] = useState<string | null>(null);
 
   // Focus Timer state
   const [focusSession, setFocusSession] = useState<FocusSessionState | null>(null);
+  const [focusMinimized, setFocusMinimized] = useState(false);
+
+  // Undo Toast state
+  const [undoToast, setUndoToast] = useState<UndoToastItem | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
+
+  const dismissUndoToast = useCallback(() => {
+    if (undoTimerRef.current) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    setUndoToast(null);
+  }, []);
+
+  const showUndoToast = useCallback((message: string, onUndo: () => void) => {
+    if (undoTimerRef.current) {
+      window.clearTimeout(undoTimerRef.current);
+    }
+    const id = `undo-${Date.now()}`;
+    setUndoToast({ id, message, onUndo });
+    undoTimerRef.current = window.setTimeout(() => {
+      setUndoToast((cur) => (cur?.id === id ? null : cur));
+      undoTimerRef.current = null;
+    }, 4500);
+  }, []);
+
+  const setAddTaskOpen = useCallback((open: boolean) => {
+    if (!open) setAddTaskPrefill(null);
+    setAddTaskOpenState(open);
+  }, []);
+
+  const openAddTaskWithPrefill = useCallback((prefill: { dueDate?: string; dueTime?: string }) => {
+    setAddTaskPrefill(prefill);
+    setAddTaskOpenState(true);
+  }, []);
 
   // Initialize from storage on mount
   useEffect(() => {
@@ -498,13 +541,16 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
 
   const deleteTask = useCallback(
     (id: string) => {
-      const target = tasks.find((t) => t.id === id);
+      const target = latest.current.tasks.find((t) => t.id === id);
       setTasks((prev) => prev.filter((t) => t.id !== id));
       if (target) {
         logActivity("DELETED", target.title, id);
+        showUndoToast(`Deleted "${target.title}"`, () => {
+          setTasks((prev) => (prev.some((t) => t.id === target.id) ? prev : [target, ...prev]));
+        });
       }
     },
-    [tasks, logActivity]
+    [logActivity, showUndoToast]
   );
 
   /**
@@ -577,8 +623,13 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       if (!task) return;
       const done = !task.isCompleted;
       applyCompletion(id, done, done ? "done" : "todo");
+      if (done) {
+        showUndoToast(`Completed "${task.title}"`, () => {
+          applyCompletion(id, false, "todo");
+        });
+      }
     },
-    [applyCompletion]
+    [applyCompletion, showUndoToast]
   );
 
   /** Skip this occurrence of a recurring task: move it to its next date without completing it. */
@@ -799,6 +850,7 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       const task = tasks.find((t) => t.id === taskId);
       if (!task) return;
       const duration = task.durationMinutes || 25;
+      setFocusMinimized(false);
       setFocusSession({
         taskId: task.id,
         taskTitle: task.title,
@@ -851,6 +903,7 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       }
 
       setFocusSession(null);
+      setFocusMinimized(false);
     },
     [focusSession, logActivity]
   );
@@ -964,6 +1017,8 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       setSearchOpen,
       addTaskOpen,
       setAddTaskOpen,
+      addTaskPrefill,
+      openAddTaskWithPrefill,
       rambleOpen,
       setRambleOpen,
       rescheduleModalOpen,
@@ -972,10 +1027,14 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       openTaskDetail,
       closeTaskDetail,
       focusSession,
+      focusMinimized,
+      setFocusMinimized,
       startFocusSession,
       pauseFocusSession,
       resumeFocusSession,
       stopFocusSession,
+      undoToast,
+      dismissUndoToast,
       addTask,
       batchAddTasks,
       updateTask,
@@ -1026,16 +1085,22 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       activeFilter,
       searchOpen,
       addTaskOpen,
+      setAddTaskOpen,
+      addTaskPrefill,
+      openAddTaskWithPrefill,
       rambleOpen,
       rescheduleModalOpen,
       selectedTaskIdForDetail,
       focusSession,
+      focusMinimized,
       openTaskDetail,
       closeTaskDetail,
       startFocusSession,
       pauseFocusSession,
       resumeFocusSession,
       stopFocusSession,
+      undoToast,
+      dismissUndoToast,
       addTask,
       batchAddTasks,
       updateTask,
