@@ -1,20 +1,21 @@
 "use client";
 
 import React from "react";
-import { LayoutList, Calendar } from "lucide-react";
+import { LayoutList, Calendar, Search } from "lucide-react";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { ViewMode } from "@/types/flowstate";
-import { IOS_EASE } from "@/lib/animations";
+import { IOS_EASE, SPRING_BOUNCE } from "@/lib/animations";
 
 interface TopBarProps {
   viewMode: ViewMode;
   onViewModeChange: (mode: ViewMode) => void;
   onOpenSettings?: () => void;
+  onSearch?: () => void;
   showViewSwitch?: boolean;
 }
 
-export function TopBar({ viewMode, onViewModeChange, showViewSwitch = true }: TopBarProps) {
+export function TopBar({ viewMode, onViewModeChange, onSearch, showViewSwitch = true }: TopBarProps) {
   return (
     <header className="flex-shrink-0 flex items-center justify-between gap-2 px-4 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] pb-3 max-w-3xl mx-auto w-full min-w-0 z-20">
       {/* Brand logo / title */}
@@ -30,7 +31,8 @@ export function TopBar({ viewMode, onViewModeChange, showViewSwitch = true }: To
         <span className="font-bold text-white text-base tracking-tight truncate">FlowState</span>
       </motion.div>
 
-      {/* Pill Actions Toggle with gliding background */}
+      {/* Right actions: View switcher (on Today) + Mobile Search button */}
+      <div className="flex items-center gap-2 flex-shrink-0">
       {showViewSwitch && (
       <motion.div
         initial={{ opacity: 0, y: -10 }}
@@ -79,6 +81,20 @@ export function TopBar({ viewMode, onViewModeChange, showViewSwitch = true }: To
         </button>
       </motion.div>
       )}
+
+      {onSearch && (
+        <motion.button
+          type="button"
+          onClick={onSearch}
+          whileTap={{ scale: 0.92 }}
+          transition={SPRING_BOUNCE}
+          className="lg:hidden w-9 h-9 rounded-full bg-neutral-900/90 border border-neutral-800/90 glass flex items-center justify-center text-neutral-300 hover:text-white transition-colors"
+          aria-label="Search"
+        >
+          <Search className="w-4 h-4" />
+        </motion.button>
+      )}
+      </div>
     </header>
   );
 }

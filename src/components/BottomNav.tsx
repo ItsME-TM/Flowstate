@@ -4,7 +4,6 @@ import React from "react";
 import {
   CalendarDays,
   FolderKanban,
-  Search,
   Plus,
   Menu,
   Table2,
@@ -18,7 +17,6 @@ import { IOS_EASE, SPRING_BOUNCE } from "@/lib/animations";
 interface BottomNavProps {
   activeTab: NavTab;
   onTabChange: (tab: NavTab) => void;
-  onSearch: () => void;
   onAddTask: () => void;
   onOpenMenu: () => void;
   currentDate: number;
@@ -28,7 +26,6 @@ interface BottomNavProps {
 export function BottomNav({
   activeTab,
   onTabChange,
-  onSearch,
   onAddTask,
   onOpenMenu,
   currentDate,
@@ -53,11 +50,11 @@ export function BottomNav({
 
   return (
     <>
-      {/* Floating Action Button: sits above the nav bar on phones */}
+      {/* Desktop Floating Action Button: sits in wide bottom-right margin on lg+ */}
       <motion.button
         type="button"
         onClick={onAddTask}
-        className="fixed right-4 sm:right-6 bottom-[calc(5.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-8 lg:right-8 z-40 w-14 h-14 rounded-full bg-red-500 shadow-2xl flex items-center justify-center text-white focus:outline-none gpu-accelerated"
+        className="hidden lg:flex fixed bottom-8 right-8 z-40 w-14 h-14 rounded-full bg-red-500 shadow-2xl items-center justify-center text-white focus:outline-none gpu-accelerated"
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.92 }}
         transition={SPRING_BOUNCE}
@@ -67,14 +64,14 @@ export function BottomNav({
         <Plus className="w-7 h-7 stroke-[2.5]" />
       </motion.button>
 
-      {/* Bottom nav: phones & tablets only (desktop uses the sidebar) */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 px-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] pointer-events-none">
+      {/* Bottom nav + docked Add button: phones & tablets only (never overlaps list cards) */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 px-3 pt-6 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] bg-gradient-to-t from-neutral-950 via-neutral-950/85 to-transparent pointer-events-none">
         <div className="max-w-lg mx-auto flex items-center gap-2 pointer-events-auto">
           <motion.nav
             initial={{ opacity: 0, y: 35 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, ease: IOS_EASE }}
-            className="flex-1 min-w-0 flex items-center bg-neutral-900/90 border border-neutral-800/90 rounded-full p-1 glass shadow-2xl"
+            className="flex-1 min-w-0 flex items-center bg-neutral-900/95 border border-neutral-800/90 rounded-full p-1 glass shadow-2xl"
             role="tablist"
           >
             <button
@@ -119,15 +116,16 @@ export function BottomNav({
 
           <motion.button
             type="button"
-            onClick={onSearch}
+            onClick={onAddTask}
             initial={{ opacity: 0, scale: 0.8 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.45, ease: IOS_EASE }}
             whileTap={{ scale: 0.92 }}
-            className="w-12 h-12 rounded-full bg-neutral-900/90 border border-neutral-800/90 glass flex items-center justify-center flex-shrink-0 shadow-2xl hover:border-neutral-700 transition-colors gpu-accelerated"
-            aria-label="Search"
+            className="w-12 h-12 rounded-full bg-red-500 flex items-center justify-center flex-shrink-0 text-white shadow-xl transition-colors gpu-accelerated"
+            style={{ boxShadow: "0 6px 20px rgba(228, 67, 50, 0.4)" }}
+            aria-label="Add task"
           >
-            <Search className="w-5 h-5 text-neutral-300" />
+            <Plus className="w-6 h-6 stroke-[2.5]" />
           </motion.button>
         </div>
       </div>

@@ -117,7 +117,7 @@ export const TodayView = React.memo(function TodayView({
 
   return (
     <div className="flex-1 min-h-0 w-full overflow-y-auto overscroll-y-contain">
-      <div className="pb-32 px-4 pt-1 max-w-2xl mx-auto w-full">
+      <div className="pb-36 sm:pb-32 px-4 pt-1 max-w-2xl mx-auto w-full">
       {/* Today Main Header */}
       <motion.div
         initial={{ opacity: 0, y: 18 }}

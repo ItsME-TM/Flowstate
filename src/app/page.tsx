@@ -197,6 +197,7 @@ function FlowStateApp() {
         viewMode={viewMode}
         onViewModeChange={setViewMode}
         onOpenSettings={() => setActiveTab("browse")}
+        onSearch={() => setSearchOpen(true)}
         showViewSwitch={activeTab === "today"}
       />
 
@@ -300,11 +301,10 @@ function FlowStateApp() {
         </AnimatePresence>
       </main>
 
-      {/* Persistent Bottom Nav Pill + Circular Search + FAB */}
+      {/* Persistent Bottom Nav Pill + Docked Add Button */}
       <BottomNav
         activeTab={activeTab}
         onTabChange={setActiveTab}
-        onSearch={() => setSearchOpen(true)}
         onAddTask={() => setAddTaskOpen(true)}
         onOpenMenu={() => setSidebarOpen(true)}
         currentDate={currentDate}
