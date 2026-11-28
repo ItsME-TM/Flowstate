@@ -1,6 +1,7 @@
 "use client";
 
 import React, { Suspense, useState, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence, MotionConfig } from "framer-motion";
 import { TopBar } from "@/components/TopBar";
 import { TodayView } from "@/components/TodayView";
@@ -19,6 +20,8 @@ import { PageView } from "@/components/PageView";
 import { AuthModal } from "@/components/AuthModal";
 import { UndoToast } from "@/components/UndoToast";
 import { ReminderBanner } from "@/components/ReminderBanner";
+import { AppLauncher } from "@/components/AppLauncher";
+import { KickboxingApp } from "@/components/kickboxing/KickboxingApp";
 import { FlowStateProvider, useFlowState } from "@/context/FlowStateContext";
 import { isDateOverdue, getFormattedDate } from "@/lib/storage";
 import { useStandaloneViewportFix } from "@/lib/useStandaloneViewportFix";
@@ -80,7 +83,12 @@ function FlowStateApp() {
   // Fix iOS home-screen apps reporting a too-short viewport (black bar at the bottom)
   useStandaloneViewportFix();
 
+  const searchParams = useSearchParams();
+  const initialModeParam = searchParams.get("mode");
   const [currentDate, setCurrentDate] = useState<number>(3);
+  const [appMode, setAppMode] = useState<"launcher" | "tasks" | "kickboxing">(
+    initialModeParam === "tasks" || initialModeParam === "kickboxing" ? initialModeParam : "launcher"
+  );
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -91,6 +99,7 @@ function FlowStateApp() {
 
   // Global keyboard shortcuts (Cmd/Ctrl+K, N, 1-4, Esc)
   useEffect(() => {
+    if (appMode !== "tasks") return;
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const isTyping =
@@ -136,6 +145,7 @@ function FlowStateApp() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
+    appMode,
     searchOpen,
     addTaskOpen,
     rambleOpen,
@@ -151,6 +161,8 @@ function FlowStateApp() {
   ]);
 
   const hasOverdue = tasks.some((t) => !t.isCompleted && isDateOverdue(t.dueDate));
+  const overdueCount = tasks.filter((t) => !t.isCompleted && isDateOverdue(t.dueDate)).length;
+  const activeTasksCount = tasks.filter((t) => !t.isCompleted).length;
 
   const selectedTask = selectedTaskIdForDetail
     ? tasks.find((t) => t.id === selectedTaskIdForDetail) || null
@@ -184,13 +196,38 @@ function FlowStateApp() {
     URL.revokeObjectURL(url);
   };
 
+  if (appMode === "launcher") {
+    return (
+      <AppLauncher
+        activeTasksCount={activeTasksCount}
+        overdueCount={overdueCount}
+        onSelectTasks={() => setAppMode("tasks")}
+        onSelectKickboxing={() => setAppMode("kickboxing")}
+      />
+    );
+  }
+
+  if (appMode === "kickboxing") {
+    return (
+      <KickboxingApp
+        onOpenLauncher={() => setAppMode("launcher")}
+        onSwitchToTasks={() => setAppMode("tasks")}
+      />
+    );
+  }
+
   return (
     <div
-      style={{ height: "var(--app-h, 100dvh)" }}
-      className="fixed top-0 inset-x-0 w-full flex bg-neutral-950 text-white selection:bg-red-500/30 selection:text-white overflow-hidden">
+      className="fixed inset-0 w-full flex bg-neutral-950 text-white selection:bg-red-500/30 selection:text-white overflow-hidden">
       {/* Desktop persistent sidebar + mobile drawer */}
-      <DesktopSidebar />
-      <MobileSidebarDrawer />
+      <DesktopSidebar
+        onOpenLauncher={() => setAppMode("launcher")}
+        onSwitchToKickboxing={() => setAppMode("kickboxing")}
+      />
+      <MobileSidebarDrawer
+        onOpenLauncher={() => setAppMode("launcher")}
+        onSwitchToKickboxing={() => setAppMode("kickboxing")}
+      />
 
       <div className="flex-1 min-w-0 min-h-0 flex flex-col h-full">
       {/* Top Bar with View Mode Switcher */}
@@ -199,6 +236,8 @@ function FlowStateApp() {
         onViewModeChange={setViewMode}
         onOpenSettings={() => setActiveTab("browse")}
         onSearch={() => setSearchOpen(true)}
+        onAddTask={() => setAddTaskOpen(true)}
+        onOpenLauncher={() => setAppMode("launcher")}
         showViewSwitch={activeTab === "today"}
       />
 

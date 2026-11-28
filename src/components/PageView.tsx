@@ -41,7 +41,7 @@ export function PageView() {
 
   return (
     <div className="flex-1 min-h-0 w-full overflow-y-auto overscroll-y-contain">
-      <div className="pb-40 px-4 pt-1 w-full max-w-3xl mx-auto min-w-0">
+      <div className="pb-40 lg:pb-12 px-4 lg:px-8 pt-1 w-full max-w-3xl lg:max-w-4xl mx-auto min-w-0">
       {/* Breadcrumb + actions */}
       <div className="flex items-center justify-between gap-2 mb-4">
         <div className="flex items-center gap-1 text-[11px] text-neutral-500 min-w-0">

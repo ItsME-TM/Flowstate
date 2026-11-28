@@ -17,6 +17,8 @@ import {
   CloudOff,
   LogOut,
   RefreshCw,
+  Flame,
+  LayoutGrid,
 } from "lucide-react";
 import { useFlowState } from "@/context/FlowStateContext";
 import { cn } from "@/lib/utils";
@@ -80,13 +82,22 @@ function PageNode({ page, depth }: { page: Page; depth: number }) {
   );
 }
 
-function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+function SidebarContent({
+  onNavigate,
+  onOpenLauncher,
+  onSwitchToKickboxing,
+}: {
+  onNavigate?: () => void;
+  onOpenLauncher?: () => void;
+  onSwitchToKickboxing?: () => void;
+}) {
   const {
     pages,
     projects,
     activeTab,
     setActiveTab,
     setSearchOpen,
+    setAddTaskOpen,
     openPage,
     addPage,
     activePageId,
@@ -117,14 +128,60 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex items-center gap-2 px-4 pt-[calc(env(safe-area-inset-top,0px)+1rem)] pb-3">
-        <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-red-600 to-red-400 flex items-center justify-center shadow-lg shadow-red-500/20 flex-shrink-0">
-          <span className="text-white font-extrabold text-sm tracking-tighter">F</span>
+      <div className="flex items-center justify-between gap-2 px-4 pt-[calc(env(safe-area-inset-top,0px)+1rem)] pb-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-red-600 to-red-400 flex items-center justify-center shadow-lg shadow-red-500/20 flex-shrink-0">
+            <span className="text-white font-extrabold text-sm tracking-tighter">F</span>
+          </div>
+          <span className="font-bold text-white text-base tracking-tight truncate">FlowState</span>
         </div>
-        <span className="font-bold text-white text-base tracking-tight truncate">FlowState</span>
+        {onOpenLauncher && (
+          <button
+            type="button"
+            onClick={() => {
+              onNavigate?.();
+              onOpenLauncher();
+            }}
+            className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-900 transition-colors"
+            title="Switch App"
+            aria-label="Open app launcher"
+          >
+            <LayoutGrid className="w-4 h-4" />
+          </button>
+        )}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-2 pb-6 min-h-0">
+      <div className="flex-1 overflow-y-auto px-2.5 pb-6 min-h-0">
+        <button
+          type="button"
+          onClick={() => {
+            setAddTaskOpen(true);
+            onNavigate?.();
+          }}
+          className="w-full flex items-center justify-between gap-2 px-3 py-2 mb-2 rounded-xl bg-red-500 hover:bg-red-400 text-xs font-bold text-white shadow-lg shadow-red-500/20 transition-colors"
+        >
+          <span className="flex items-center gap-2">
+            <Plus className="w-4 h-4 stroke-[2.5]" />
+            <span>New Task</span>
+          </span>
+          <kbd className="px-1.5 py-0.5 rounded bg-red-600/70 text-[10px] font-mono">N</kbd>
+        </button>
+
+        {onSwitchToKickboxing && (
+          <button
+            type="button"
+            onClick={() => {
+              onNavigate?.();
+              onSwitchToKickboxing();
+            }}
+            className="w-full flex items-center justify-between gap-2 px-3 py-2 mb-2 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 transition-colors"
+          >
+            <span className="flex items-center gap-2">
+              <Flame className="w-4 h-4 fill-current text-red-400" />
+              <span>Kickboxing Dojo</span>
+            </span>
+          </button>
+        )}
         <button
           type="button"
           onClick={() => {
@@ -292,16 +349,28 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 /** Persistent sidebar for large screens. */
-export function DesktopSidebar() {
+export function DesktopSidebar({
+  onOpenLauncher,
+  onSwitchToKickboxing,
+}: {
+  onOpenLauncher?: () => void;
+  onSwitchToKickboxing?: () => void;
+}) {
   return (
     <aside className="hidden lg:flex w-64 xl:w-72 flex-shrink-0 flex-col h-full bg-neutral-950 border-r border-neutral-900">
-      <SidebarContent />
+      <SidebarContent onOpenLauncher={onOpenLauncher} onSwitchToKickboxing={onSwitchToKickboxing} />
     </aside>
   );
 }
 
 /** Slide-in drawer for phones and tablets. */
-export function MobileSidebarDrawer() {
+export function MobileSidebarDrawer({
+  onOpenLauncher,
+  onSwitchToKickboxing,
+}: {
+  onOpenLauncher?: () => void;
+  onSwitchToKickboxing?: () => void;
+}) {
   const { sidebarOpen, setSidebarOpen } = useFlowState();
   return (
     <AnimatePresence>
@@ -332,7 +401,11 @@ export function MobileSidebarDrawer() {
             >
               <X className="w-4 h-4" />
             </button>
-            <SidebarContent onNavigate={() => setSidebarOpen(false)} />
+            <SidebarContent
+              onNavigate={() => setSidebarOpen(false)}
+              onOpenLauncher={onOpenLauncher}
+              onSwitchToKickboxing={onSwitchToKickboxing}
+            />
           </motion.aside>
         </>
       )}

@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { LayoutList, Calendar, Search } from "lucide-react";
+import { LayoutList, Calendar, Search, LayoutGrid, Plus } from "lucide-react";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { ViewMode } from "@/types/flowstate";
@@ -12,26 +12,65 @@ interface TopBarProps {
   onViewModeChange: (mode: ViewMode) => void;
   onOpenSettings?: () => void;
   onSearch?: () => void;
+  onAddTask?: () => void;
+  onOpenLauncher?: () => void;
   showViewSwitch?: boolean;
 }
 
-export function TopBar({ viewMode, onViewModeChange, onSearch, showViewSwitch = true }: TopBarProps) {
+export function TopBar({
+  viewMode,
+  onViewModeChange,
+  onSearch,
+  onAddTask,
+  onOpenLauncher,
+  showViewSwitch = true,
+}: TopBarProps) {
   return (
-    <header className="flex-shrink-0 flex items-center justify-between gap-2 px-4 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] pb-3 max-w-3xl mx-auto w-full min-w-0 z-20">
-      {/* Brand logo / title */}
+    <header className="flex-shrink-0 flex items-center justify-between gap-3 px-4 lg:px-8 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] lg:pt-4 pb-3 max-w-5xl mx-auto w-full min-w-0 z-20">
+      {/* Mobile: App Launcher button + Brand logo */}
       <motion.div
         initial={{ opacity: 0, x: -10 }}
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.45, ease: IOS_EASE }}
-        className="flex items-center gap-2 min-w-0 lg:invisible"
+        className="flex items-center gap-2 min-w-0 lg:hidden"
       >
-        <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-red-600 to-red-400 flex items-center justify-center shadow-lg shadow-red-500/20">
+        {onOpenLauncher && (
+          <button
+            type="button"
+            onClick={onOpenLauncher}
+            className="p-2 rounded-full bg-neutral-900 border border-neutral-800 text-neutral-300 hover:text-white transition-colors flex-shrink-0"
+            title="Switch App"
+            aria-label="Open app launcher"
+          >
+            <LayoutGrid className="w-4 h-4" />
+          </button>
+        )}
+        <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-red-600 to-red-400 flex items-center justify-center shadow-lg shadow-red-500/20 flex-shrink-0">
           <span className="text-white font-extrabold text-sm tracking-tighter">F</span>
         </div>
         <span className="font-bold text-white text-base tracking-tight truncate">FlowState</span>
       </motion.div>
 
-      {/* Right actions: View switcher (on Today) + Mobile Search button */}
+      {/* Desktop: Pleasant Command/Search Trigger Bar */}
+      <div className="hidden lg:flex items-center gap-2 flex-1 max-w-sm">
+        {onSearch && (
+          <button
+            type="button"
+            onClick={onSearch}
+            className="w-full flex items-center justify-between gap-3 px-3.5 py-2 rounded-full bg-neutral-900/70 border border-neutral-800/80 hover:border-neutral-700 text-xs text-neutral-400 hover:text-neutral-200 transition-colors"
+          >
+            <span className="flex items-center gap-2 truncate">
+              <Search className="w-3.5 h-3.5 text-neutral-500 flex-shrink-0" />
+              <span className="truncate">Search tasks, pages or commands...</span>
+            </span>
+            <kbd className="px-1.5 py-0.5 rounded bg-neutral-800 text-[10px] font-mono text-neutral-400 flex-shrink-0">
+              Ctrl K
+            </kbd>
+          </button>
+        )}
+      </div>
+
+      {/* Right actions: View switcher (on Today) + Desktop Add Task + Mobile Search */}
       <div className="flex items-center gap-2 flex-shrink-0">
       {showViewSwitch && (
       <motion.div
@@ -80,6 +119,17 @@ export function TopBar({ viewMode, onViewModeChange, onSearch, showViewSwitch = 
           <span className="hidden sm:inline">Timeline</span>
         </button>
       </motion.div>
+      )}
+
+      {onAddTask && (
+        <button
+          type="button"
+          onClick={onAddTask}
+          className="hidden lg:flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-red-500 hover:bg-red-400 text-white text-xs font-bold shadow-lg shadow-red-500/20 transition-colors"
+        >
+          <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+          <span>New Task</span>
+        </button>
       )}
 
       {onSearch && (

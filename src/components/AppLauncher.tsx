@@ -1,0 +1,157 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { motion } from "framer-motion";
+import { CheckSquare, Flame, ArrowRight, Sparkles } from "lucide-react";
+import { StorageService } from "@/lib/storage";
+import { getBeltRank } from "@/lib/kickboxingData";
+import { IOS_EASE } from "@/lib/animations";
+
+interface AppLauncherProps {
+  activeTasksCount: number;
+  overdueCount: number;
+  onSelectTasks: () => void;
+  onSelectKickboxing: () => void;
+}
+
+export function AppLauncher({
+  activeTasksCount,
+  overdueCount,
+  onSelectTasks,
+  onSelectKickboxing,
+}: AppLauncherProps) {
+  const [kbXp, setKbXp] = useState(0);
+  const [kbStreak, setKbStreak] = useState(0);
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      const p = StorageService.getKickboxingProgress();
+      setKbXp(p.xp);
+      setKbStreak(p.streakDays);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "1") onSelectTasks();
+      else if (e.key === "2") onSelectKickboxing();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onSelectTasks, onSelectKickboxing]);
+
+  const belt = getBeltRank(kbXp);
+
+  return (
+    <div className="fixed inset-0 w-full bg-neutral-950 text-white flex flex-col overflow-y-auto overscroll-y-contain">
+      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(228,67,50,0.12),transparent_55%)]" />
+      <div className="relative flex-1 flex flex-col items-center justify-center px-5 pt-[calc(env(safe-area-inset-top,0px)+1.5rem)] pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] max-w-3xl mx-auto w-full">
+        {/* Brand Header */}
+        <motion.div
+          initial={false}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25, ease: IOS_EASE }}
+          className="text-center mb-8 sm:mb-10"
+        >
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-neutral-900 border border-neutral-800 text-[11px] font-semibold text-neutral-400 mb-3">
+            <Sparkles className="w-3.5 h-3.5 text-red-400" />
+            <span>FlowState Hub</span>
+          </div>
+          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+            Choose your mode
+          </h1>
+          <p className="text-xs sm:text-sm text-neutral-400 mt-1.5">
+            Switch between daily task focus and kickboxing training anytime
+          </p>
+        </motion.div>
+
+        {/* Two App Icons Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
+          {/* App Icon 1: FlowState Todo & Focus */}
+          <motion.button
+            type="button"
+            initial={false}
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.97 }}
+            onClick={onSelectTasks}
+            className="group relative text-left p-5 sm:p-6 rounded-3xl bg-neutral-900/75 border border-neutral-800 hover:border-red-500/50 glass shadow-2xl transition-colors flex sm:flex-col items-center sm:items-start gap-4"
+          >
+            <div
+              className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-red-500 to-rose-600 flex items-center justify-center flex-shrink-0 shadow-xl shadow-red-500/30"
+            >
+              <CheckSquare className="w-8 h-8 sm:w-10 sm:h-10 text-white stroke-[2.2]" />
+            </div>
+
+            <div className="flex-1 min-w-0 w-full">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
+                  FlowState Tasks
+                </h2>
+                <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-red-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+              </div>
+              <p className="text-xs text-neutral-400 mt-1">
+                Tasks, timeline flow, deep focus timer & notes
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                <span className="px-2.5 py-0.5 rounded-full bg-neutral-800 text-[11px] font-semibold text-neutral-200">
+                  {activeTasksCount} pending
+                </span>
+                {overdueCount > 0 && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-red-500/15 border border-red-500/30 text-[11px] font-semibold text-red-300">
+                    {overdueCount} overdue
+                  </span>
+                )}
+              </div>
+            </div>
+          </motion.button>
+
+          {/* App Icon 2: Kickboxing Dojo */}
+          <motion.button
+            type="button"
+            initial={false}
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.97 }}
+            onClick={onSelectKickboxing}
+            className="group relative text-left p-5 sm:p-6 rounded-3xl bg-neutral-900/75 border border-neutral-800 hover:border-amber-500/50 glass shadow-2xl transition-colors flex sm:flex-col items-center sm:items-start gap-4"
+          >
+            <div
+              className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-amber-500 via-orange-500 to-red-600 flex items-center justify-center flex-shrink-0 shadow-xl shadow-amber-500/25"
+            >
+              <Flame className="w-8 h-8 sm:w-10 sm:h-10 text-white fill-current" />
+            </div>
+
+            <div className="flex-1 min-w-0 w-full">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
+                  Kickboxing Dojo
+                </h2>
+                <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-amber-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+              </div>
+              <p className="text-xs text-neutral-400 mt-1">
+                Animated skills, home cardio, strength & round timer
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                <span
+                  className="px-2.5 py-0.5 rounded-full bg-neutral-800 text-[11px] font-semibold"
+                  style={{ color: belt.color }}
+                >
+                  {belt.name.split(" · ")[0]} • {kbXp} XP
+                </span>
+                {kbStreak > 0 && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[11px] font-semibold text-amber-300">
+                    {kbStreak}d streak
+                  </span>
+                )}
+              </div>
+            </div>
+          </motion.button>
+        </div>
+
+        <p className="text-[11px] text-neutral-600 mt-8 text-center">
+          Tip: Press 1 for Tasks, 2 for Kickboxing — or tap the grid icon anytime to switch modes
+        </p>
+      </div>
+    </div>
+  );
+}

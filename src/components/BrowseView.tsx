@@ -190,7 +190,7 @@ export function BrowseView({
 
   return (
     <div className="flex-1 min-h-0 w-full overflow-y-auto overscroll-y-contain">
-      <div className="pb-36 sm:pb-32 px-4 pt-1 max-w-2xl mx-auto w-full">
+      <div className="pb-36 lg:pb-12 px-4 lg:px-8 pt-1 max-w-2xl lg:max-w-4xl mx-auto w-full">
       {/* Header */}
       <motion.div
         initial={{ opacity: 0, y: 15 }}
@@ -306,7 +306,7 @@ export function BrowseView({
           </button>
         </div>
 
-        <div className="space-y-2">
+        <div className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-2.5">
           {projects.map((proj) => {
             const projTasks = tasks.filter((t) => t.projectId === proj.id);
             const activeCount = projTasks.filter((t) => !t.isCompleted).length;

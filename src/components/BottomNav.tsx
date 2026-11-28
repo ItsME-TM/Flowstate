@@ -12,7 +12,7 @@ import {
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { NavTab } from "@/types/flowstate";
-import { IOS_EASE, SPRING_BOUNCE } from "@/lib/animations";
+import { IOS_EASE } from "@/lib/animations";
 
 interface BottomNavProps {
   activeTab: NavTab;
@@ -50,21 +50,7 @@ export function BottomNav({
 
   return (
     <>
-      {/* Desktop Floating Action Button: sits in wide bottom-right margin on lg+ */}
-      <motion.button
-        type="button"
-        onClick={onAddTask}
-        className="hidden lg:flex fixed bottom-8 right-8 z-40 w-14 h-14 rounded-full bg-red-500 shadow-2xl items-center justify-center text-white focus:outline-none gpu-accelerated"
-        whileHover={{ scale: 1.05 }}
-        whileTap={{ scale: 0.92 }}
-        transition={SPRING_BOUNCE}
-        aria-label="Add task"
-        style={{ boxShadow: "0 8px 28px rgba(228, 67, 50, 0.45)" }}
-      >
-        <Plus className="w-7 h-7 stroke-[2.5]" />
-      </motion.button>
-
-      {/* Bottom nav + docked Add button: phones & tablets only (never overlaps list cards) */}
+      {/* Bottom nav + docked Add button: phones & tablets only (desktop uses Sidebar & TopBar) */}
       <div
         style={{ bottom: "calc(-1 * var(--app-bottom-gap, 0px))" }}
         className="lg:hidden fixed inset-x-0 z-30 px-3 pt-6 pb-[max(0.5rem,calc(env(safe-area-inset-bottom,0px)-0.75rem))] bg-gradient-to-t from-neutral-950 via-neutral-950/85 to-transparent pointer-events-none">

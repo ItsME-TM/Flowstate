@@ -1,4 +1,5 @@
 import { Task, Project, ActivityLog, Priority, Page, PropertyDef, Block, TaskStatus } from "@/types/flowstate";
+import type { KickboxingProgress } from "@/types/kickboxing";
 
 const STORAGE_KEYS = {
   TASKS: "flowstate_tasks_v1",
@@ -6,6 +7,20 @@ const STORAGE_KEYS = {
   ACTIVITY_LOGS: "flowstate_activity_logs_v1",
   PAGES: "flowstate_pages_v1",
   PROPERTIES: "flowstate_properties_v1",
+  KICKBOXING: "flowstate_kickboxing_v1",
+};
+
+export const DEFAULT_KICKBOXING_PROGRESS: KickboxingProgress = {
+  xp: 0,
+  dailyXp: 0,
+  dailyGoalXp: 60,
+  lastActiveDate: "",
+  streakDays: 0,
+  completedLessonIds: [],
+  workoutsCompleted: 0,
+  roundsLogged: 0,
+  minutesTrained: 0,
+  stance: "orthodox",
 };
 
 export function newId(prefix: string): string {
@@ -443,5 +458,31 @@ export class StorageService {
       console.error("Backup import error:", e);
       return false;
     }
+  }
+
+  static getKickboxingProgress(): KickboxingProgress {
+    if (typeof window === "undefined") return DEFAULT_KICKBOXING_PROGRESS;
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.KICKBOXING);
+      if (!raw) return DEFAULT_KICKBOXING_PROGRESS;
+      const parsed = JSON.parse(raw) as Partial<KickboxingProgress>;
+      const today = getFormattedDate(0);
+      const yesterday = getFormattedDate(-1);
+      const sameDay = parsed.lastActiveDate === today;
+      const keepStreak = parsed.lastActiveDate === today || parsed.lastActiveDate === yesterday;
+      return {
+        ...DEFAULT_KICKBOXING_PROGRESS,
+        ...parsed,
+        dailyXp: sameDay ? parsed.dailyXp ?? 0 : 0,
+        streakDays: keepStreak ? parsed.streakDays ?? 0 : 0,
+      };
+    } catch {
+      return DEFAULT_KICKBOXING_PROGRESS;
+    }
+  }
+
+  static saveKickboxingProgress(progress: KickboxingProgress): void {
+    if (typeof window === "undefined") return;
+    localStorage.setItem(STORAGE_KEYS.KICKBOXING, JSON.stringify(progress));
   }
 }

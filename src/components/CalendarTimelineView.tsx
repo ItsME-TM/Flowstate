@@ -53,7 +53,7 @@ export function CalendarTimelineView({
 
   return (
     <div className="flex-1 min-h-0 w-full overflow-y-auto overscroll-y-contain">
-      <div className="pb-36 sm:pb-32 px-4 pt-1 max-w-2xl mx-auto w-full">
+      <div className="pb-36 lg:pb-12 px-4 lg:px-8 pt-1 max-w-2xl lg:max-w-4xl mx-auto w-full">
       {/* Header */}
       <div className="mb-4">
         <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">

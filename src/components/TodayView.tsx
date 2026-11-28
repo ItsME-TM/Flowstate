@@ -117,7 +117,9 @@ export const TodayView = React.memo(function TodayView({
 
   return (
     <div className="flex-1 min-h-0 w-full overflow-y-auto overscroll-y-contain">
-      <div className="pb-36 sm:pb-32 px-4 pt-1 max-w-2xl mx-auto w-full">
+      <div className="pb-36 lg:pb-12 px-4 lg:px-8 pt-1 max-w-2xl lg:max-w-5xl mx-auto w-full">
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-8 lg:items-start">
+      <div className="min-w-0">
       {/* Today Main Header */}
       <motion.div
         initial={{ opacity: 0, y: 18 }}
@@ -142,7 +144,7 @@ export const TodayView = React.memo(function TodayView({
             whileTap={{ scale: 0.94 }}
             transition={SPRING_BOUNCE}
             onClick={onOpenRamble}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-semibold hover:bg-red-500/20 transition-all shadow-sm"
+            className="lg:hidden flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-semibold hover:bg-red-500/20 transition-all shadow-sm"
             title="Voice Brain Dump"
           >
             <Mic className="w-3.5 h-3.5" />
@@ -150,10 +152,10 @@ export const TodayView = React.memo(function TodayView({
           </motion.button>
         </div>
 
-        {/* Daily Progress & Goal Card */}
+        {/* Mobile Daily Progress & Goal Card (on desktop moved to right rail) */}
         {totalTodayTasks > 0 && (
           <div
-            className={`mt-4 p-3.5 rounded-2xl border glass transition-colors duration-500 ${
+            className={`lg:hidden mt-4 p-3.5 rounded-2xl border glass transition-colors duration-500 ${
               completionPercentage === 100
                 ? "bg-emerald-950/30 border-emerald-500/40 shadow-lg shadow-emerald-500/10"
                 : "bg-neutral-900/60 border-neutral-800"
@@ -440,6 +442,92 @@ export const TodayView = React.memo(function TodayView({
           </AnimatePresence>
         </div>
       )}
+      </div>
+
+      {/* Desktop Right Summary & Quick Actions Rail */}
+      <aside className="hidden lg:flex flex-col gap-4 sticky top-2">
+        <div
+          className={`p-4 rounded-2xl border glass transition-colors duration-500 ${
+            completionPercentage === 100 && totalTodayTasks > 0
+              ? "bg-emerald-950/30 border-emerald-500/40 shadow-lg shadow-emerald-500/10"
+              : "bg-neutral-900/60 border-neutral-800"
+          }`}
+        >
+          <div className="flex items-center justify-between text-xs mb-2">
+            <span className="text-neutral-400 font-semibold">Daily Focus Progress</span>
+            <span className="text-white font-mono font-bold">{completionPercentage}%</span>
+          </div>
+          <div className="w-full h-2 rounded-full bg-neutral-800 overflow-hidden">
+            <motion.div
+              className={`h-full rounded-full ${
+                completionPercentage === 100 && totalTodayTasks > 0
+                  ? "bg-gradient-to-r from-emerald-500 to-teal-400"
+                  : "bg-gradient-to-r from-red-500 to-amber-500"
+              }`}
+              initial={{ width: 0 }}
+              animate={{ width: `${completionPercentage}%` }}
+              transition={{ duration: 0.75, ease: IOS_EASE }}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-neutral-800/70 text-xs">
+            <div>
+              <p className="text-[11px] text-neutral-500">Remaining</p>
+              <p className="font-mono font-bold text-white mt-0.5">
+                {todayActiveTasks.length} task{todayActiveTasks.length !== 1 ? "s" : ""}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-neutral-500">Focus Planned</p>
+              <p className="font-mono font-bold text-white mt-0.5">{totalFocusMinutesPlanned}m</p>
+            </div>
+          </div>
+          {overdueTasks.length > 0 && (
+            <p className="mt-3 text-[11px] text-red-400 font-medium">
+              {overdueTasks.length} overdue item{overdueTasks.length !== 1 ? "s" : ""} need attention
+            </p>
+          )}
+        </div>
+
+        <div className="p-4 rounded-2xl bg-neutral-900/40 border border-neutral-800/80 space-y-2.5">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+            Quick Capture
+          </p>
+          <button
+            type="button"
+            onClick={onAddTask}
+            className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-red-500 hover:bg-red-400 text-white text-xs font-bold transition-colors"
+          >
+            <span className="flex items-center gap-2">
+              <Plus className="w-4 h-4 stroke-[2.5]" />
+              <span>Create Detailed Task</span>
+            </span>
+            <kbd className="px-1.5 py-0.5 rounded bg-red-600/70 text-[10px] font-mono">N</kbd>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenRamble}
+            className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 hover:border-neutral-700 text-neutral-200 text-xs font-semibold transition-colors"
+          >
+            <span className="flex items-center gap-2">
+              <Mic className="w-4 h-4 text-red-400" />
+              <span>Voice Ramble Dump</span>
+            </span>
+          </button>
+        </div>
+
+        <div className="px-2 text-[11px] text-neutral-500 space-y-1">
+          <p className="font-semibold text-neutral-400">Shortcuts</p>
+          <div className="flex items-center justify-between">
+            <span>Search &amp; Commands</span>
+            <kbd className="px-1.5 py-0.5 rounded bg-neutral-900 border border-neutral-800 font-mono text-[10px]">Ctrl+K</kbd>
+          </div>
+          <div className="flex items-center justify-between">
+            <span>Switch Views</span>
+            <kbd className="px-1.5 py-0.5 rounded bg-neutral-900 border border-neutral-800 font-mono text-[10px]">1 – 4</kbd>
+          </div>
+        </div>
+      </aside>
+      </div>
       </div>
     </div>
   );
