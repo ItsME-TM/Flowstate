@@ -102,8 +102,8 @@ export function DailySessionView({
 }: DailySessionViewProps) {
   const today = getFormattedDate(0);
   const session = useMemo(
-    () => buildDailySession(today, completedLessonIds, sessionLengthMinutes),
-    [today, completedLessonIds, sessionLengthMinutes]
+    () => buildDailySession(today, completedLessonIds, sessionLengthMinutes, sessionDates.length),
+    [today, completedLessonIds, sessionLengthMinutes, sessionDates.length]
   );
 
   const [skipWarmup, setSkipWarmup] = useState(false);
@@ -483,6 +483,13 @@ export function DailySessionView({
               <h2 className="text-lg font-extrabold text-white mt-0.5">
                 {formatMinutes(totalSeconds)} Kickboxing Session
               </h2>
+              <p className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-300 mt-1">
+                <Dumbbell className="w-3.5 h-3.5 text-red-400" />
+                Body focus: <span className="font-semibold text-white">{session.bodyFocusLabel}</span>
+                <span className="px-1.5 py-0.5 rounded bg-neutral-800 text-[10px] font-bold text-amber-300">
+                  Level {session.exerciseLevel}
+                </span>
+              </p>
               {session.newSkillTitle && (
                 <p className="flex items-center gap-1 text-xs text-amber-300 mt-1">
                   <Sparkles className="w-3.5 h-3.5" />

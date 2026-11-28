@@ -6,12 +6,22 @@ import {
   SessionInterval,
 } from "@/types/kickboxing";
 import { CURRICULUM_UNITS } from "@/lib/kickboxingData";
+import {
+  BODY_FOCUS_LABELS,
+  BodyFocus,
+  FighterExercise,
+  getBodyFocusForDate,
+  getExercisesFor,
+  getUnlockedExerciseLevel,
+} from "@/lib/fighterExercises";
 
 /**
  * Builds the Duolingo-style daily training session.
  * - Same date -> same session (seeded), so reopening the app mid-day shows the same plan.
  * - Only uses techniques from lessons the user has completed, plus a preview of the next lesson.
  * - Length scales between 15 / 30 / 45 minutes; the warm-up can be skipped.
+ * - A "Fighter Body" strength circuit rotates its focus through the week (upper / legs / core /
+ *   cardio) and unlocks harder exercises as more sessions are completed.
  */
 
 export const SESSION_LENGTH_OPTIONS = [15, 30, 45] as const;
@@ -21,8 +31,11 @@ const COMBO_ROUND_REST_SECONDS = 30;
 const COMBO_CALLOUT_SECONDS = 20;
 const TECHNIQUE_DRILL_SECONDS = 60;
 const TECHNIQUE_REST_SECONDS = 15;
-const CONDITIONING_WORK_SECONDS = 40;
-const CONDITIONING_REST_SECONDS = 20;
+const CIRCUIT_WORK_SECONDS = 40;
+const CIRCUIT_WORK_SECONDS_ADVANCED = 45;
+const CIRCUIT_REST_SECONDS = 20;
+const FINISHER_SECONDS = 30;
+const SUPPORT_FOCUS_ORDER: BodyFocus[] = ["core", "cardio", "legs", "upper"];
 const SESSION_DATES_KEPT = 60;
 
 interface ComboTemplate {
@@ -66,11 +79,11 @@ const STARTER_COMBOS: ComboTemplate[] = [
 ];
 
 const WARMUP_INTERVALS: SessionInterval[] = [
-  { label: "Bounce in guard", spoken: "Warm up. Bounce on your toes, hands up.", seconds: 60, sequence: ["guard"], tip: "Light on the balls of your feet." },
+  { label: "Jumping jacks", spoken: "Warm up. Jumping jacks, nice and light.", seconds: 45, sequence: ["jumping-jacks"], tip: "Land softly on the balls of your feet." },
+  { label: "Boxing warm-up", spoken: "Loosen up. Shoulders, arms and hips.", seconds: 60, sequence: ["boxing-warmup"], tip: "Big relaxed circles, get the blood moving." },
   { label: "Hip turns", spoken: "Hip turns. Let the hips lead.", seconds: 45, sequence: ["hip-turn"], tip: "Rotate from the hips, not the shoulders." },
   { label: "Pivot steps", spoken: "Pivot steps on the front foot.", seconds: 45, sequence: ["pivot-step"], tip: "Front foot stays planted, rear foot swings." },
   { label: "Easy slips", spoken: "Easy slips, left and right.", seconds: 45, sequence: ["slip-left", "slip-right"], tip: "Small head movement, eyes forward." },
-  { label: "Air squats", spoken: "Air squats. Nice and slow.", seconds: 45, sequence: ["squat-kick"], tip: "Chest up, knees over toes." },
   { label: "Easy one-twos", spoken: "Easy one twos. Fifty percent power.", seconds: 60, sequence: ["jab", "cross"], tip: "Snap back to guard every time." },
 ];
 
@@ -119,8 +132,8 @@ function shuffled<T>(items: T[], random: () => number): T[] {
 
 function scaleWarmup(lengthMinutes: number): SessionInterval[] {
   if (lengthMinutes > 15) return WARMUP_INTERVALS;
-  // Short session: keep the most important half of the warm-up.
-  return [WARMUP_INTERVALS[0], WARMUP_INTERVALS[1], WARMUP_INTERVALS[5]];
+  // Short session: jumping jacks, boxing warm-up and easy one-twos.
+  return [WARMUP_INTERVALS[0], WARMUP_INTERVALS[1], WARMUP_INTERVALS[WARMUP_INTERVALS.length - 1]];
 }
 
 function buildTechniqueBlock(focusLessons: Lesson[], lengthMinutes: number): SessionBlock {
@@ -193,28 +206,59 @@ function buildComboBlock(combos: ComboTemplate[], rounds: number, random: () => 
   };
 }
 
-function buildConditioningBlock(lengthMinutes: number): SessionBlock {
-  const sets = lengthMinutes >= 45 ? 2 : 1;
-  const exercises: Array<Omit<SessionInterval, "seconds">> = [
-    { label: "Squats", spoken: "Squats! Drive through your heels.", sequence: ["squat-kick"], tip: "Full depth, chest up." },
-    { label: "Plank hold", spoken: "Plank! Tight core.", sequence: ["plank-tap"], tip: "Straight line from head to heels." },
-    { label: "Fast 1-2 burnout", spoken: "Fast one twos! Don't stop!", sequence: ["jab", "cross"], tip: "Speed over power, hands back to chin." },
-  ];
+/** Today's focus exercises first, topped up from supporting focuses so the circuit is varied. */
+function pickCircuitExercises(focus: BodyFocus, maxLevel: number, count: number): FighterExercise[] {
+  const picked = getExercisesFor(focus, maxLevel).slice(0, Math.max(2, count - 1));
+  for (const supportFocus of SUPPORT_FOCUS_ORDER) {
+    if (picked.length >= count) break;
+    if (supportFocus === focus) continue;
+    const extra = getExercisesFor(supportFocus, maxLevel).find(
+      (exercise) => !picked.some((already) => already.key === exercise.key)
+    );
+    if (extra) picked.push(extra);
+  }
+  return picked;
+}
+
+function buildFighterBodyBlock(focus: BodyFocus, maxLevel: number, lengthMinutes: number): SessionBlock {
+  const circuitRounds = lengthMinutes >= 45 ? 3 : lengthMinutes >= 30 ? 2 : 1;
+  const exerciseCount = lengthMinutes > 15 ? 4 : 3;
+  const workSeconds = maxLevel >= 2 ? CIRCUIT_WORK_SECONDS_ADVANCED : CIRCUIT_WORK_SECONDS;
+  const exercises = pickCircuitExercises(focus, maxLevel, exerciseCount);
 
   const intervals: SessionInterval[] = [];
-  for (let set = 0; set < sets; set++) {
+  for (let round = 1; round <= circuitRounds; round++) {
     for (const exercise of exercises) {
-      intervals.push({ ...exercise, seconds: CONDITIONING_WORK_SECONDS });
-      intervals.push({ label: "Rest", spoken: "Rest.", seconds: CONDITIONING_REST_SECONDS, sequence: ["guard"], isRest: true });
+      intervals.push({
+        label: circuitRounds > 1 ? `${exercise.name} · round ${round}` : exercise.name,
+        spoken: exercise.spoken,
+        seconds: workSeconds,
+        sequence: [exercise.key],
+        tip: exercise.cues[0],
+      });
+      intervals.push({
+        label: "Rest",
+        spoken: "Rest.",
+        seconds: CIRCUIT_REST_SECONDS,
+        sequence: ["guard"],
+        isRest: true,
+      });
     }
   }
-  intervals.pop();
+  // Fighter finisher: punch out the last of the energy.
+  intervals.push({
+    label: "Finisher · fast 1-2s",
+    spoken: "Finisher! Fast one twos, empty the tank!",
+    seconds: FINISHER_SECONDS,
+    sequence: ["jab", "cross"],
+    tip: "Speed over power, hands straight back to the chin.",
+  });
 
   return {
     id: "conditioning",
     kind: "conditioning",
-    title: "Fighter Conditioning",
-    subtitle: "Squats, plank and a punch burnout",
+    title: `Fighter Body · ${BODY_FOCUS_LABELS[focus]}`,
+    subtitle: exercises.map((exercise) => exercise.name).join(", "),
     skippable: false,
     intervals,
   };
@@ -235,7 +279,8 @@ export function getBlockSeconds(block: SessionBlock): number {
 export function buildDailySession(
   date: string,
   completedLessonIds: string[],
-  lengthMinutes: number
+  lengthMinutes: number,
+  sessionsCompleted = 0
 ): DailySession {
   const random = createSeededRandom(hashText(`${date}:${lengthMinutes}`));
   const allLessons = CURRICULUM_UNITS.flatMap((unit) => unit.lessons);
@@ -262,12 +307,14 @@ export function buildDailySession(
     id: "warmup",
     kind: "warmup",
     title: "Warm-up",
-    subtitle: "Bounce, hips, pivots, slips, squats",
+    subtitle: "Jumping jacks, mobility, hips, pivots, slips",
     skippable: true,
     intervals: scaleWarmup(lengthMinutes),
   };
   const techniqueBlock = buildTechniqueBlock(focusLessons, lengthMinutes);
-  const conditioningBlock = buildConditioningBlock(lengthMinutes);
+  const bodyFocus = getBodyFocusForDate(date);
+  const exerciseLevel = getUnlockedExerciseLevel(sessionsCompleted);
+  const conditioningBlock = buildFighterBodyBlock(bodyFocus, exerciseLevel, lengthMinutes);
   const cooldownBlock: SessionBlock = {
     id: "cooldown",
     kind: "cooldown",
@@ -292,6 +339,8 @@ export function buildDailySession(
     lengthMinutes,
     blocks: [warmupBlock, techniqueBlock, comboBlock, conditioningBlock, cooldownBlock],
     newSkillTitle: nextLesson?.title,
+    bodyFocusLabel: BODY_FOCUS_LABELS[bodyFocus],
+    exerciseLevel,
   };
 }
 

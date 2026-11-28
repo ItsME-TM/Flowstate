@@ -23,7 +23,7 @@ export const FIGHTER_PACKED_CLIPS_FILE = "clips.json";
 // Model files are stored in the browser's Cache Storage after the first visit.
 // Bump the version whenever character.fbx or clips.json change, so browsers fetch the new files.
 export const FIGHTER_ASSET_CACHE_PREFIX = "flowstate-fighter-";
-export const FIGHTER_ASSET_CACHE_VERSION = 1;
+export const FIGHTER_ASSET_CACHE_VERSION = 2;
 export const FIGHTER_ASSET_CACHE_NAME = `${FIGHTER_ASSET_CACHE_PREFIX}v${FIGHTER_ASSET_CACHE_VERSION}`;
 
 export interface FighterClipSpec {
@@ -35,8 +35,13 @@ export interface FighterClipSpec {
   apexFraction?: number;
   /** Clip was captured in southpaw (right lead); mirror it so it matches orthodox. */
   mirror?: boolean;
-  /** Loop continuously (idle / guard style clips). */
+  /** Loop continuously (idle / guard / exercise rep clips). */
   loop?: boolean;
+  /**
+   * Shrinks how far the hips travel across the floor (1 = as captured). Used for clips that
+   * hop or crawl a long way, so the fighter stays inside the camera frame.
+   */
+  rootTravelScale?: number;
 }
 
 // mixamoSearch = the exact Mixamo animation description that was downloaded (Y Bot, 30 fps, no skin).
@@ -63,4 +68,18 @@ export const FIGHTER_CLIPS: Record<AnimPoseKey, FighterClipSpec> = {
   "pivot-step": { file: "pivot-step.fbx", mixamoSearch: "Low Left Boxing Pivot", apexFraction: 0.6 },
   "hip-turn": { file: "hip-turn.fbx", mixamoSearch: "Low Right Boxing Pivot", apexFraction: 0.6 },
   "lean-off-line": { file: "lean-off-line.fbx", mixamoSearch: "Boxing Dodge Retreat", apexFraction: 0.5 },
+
+  // Fighter-body exercises: rep clips that loop for the whole interval.
+  "push-up": { file: "push-up.fbx", mixamoSearch: "Basic Push Up", loop: true },
+  "jump-push-up": { file: "jump-push-up.fbx", mixamoSearch: "Jump Push Up", loop: true },
+  burpee: { file: "burpee.fbx", mixamoSearch: "Burpee Workout", loop: true },
+  "jumping-jacks": { file: "jumping-jacks.fbx", mixamoSearch: "Standard Jumping Jacks", loop: true },
+  "jump-rope": { file: "jump-rope.fbx", mixamoSearch: "Jumping Rope", loop: true },
+  "sit-up": { file: "sit-up.fbx", mixamoSearch: "Situps", loop: true },
+  "bicycle-crunch": { file: "bicycle-crunch.fbx", mixamoSearch: "Crunch Position With Cycling Legs", loop: true },
+  "cross-jumps": { file: "cross-jumps.fbx", mixamoSearch: "Cross Jumps", loop: true },
+  "pistol-squat": { file: "pistol-squat.fbx", mixamoSearch: "Pistol Workout", loop: true },
+  "boxing-warmup": { file: "boxing-warmup.fbx", mixamoSearch: "Boxing Warm Up Exercise", loop: true },
+  "pike-walk": { file: "pike-walk.fbx", mixamoSearch: "Pike Walk", loop: true, rootTravelScale: 0.5 },
+  "side-jumps": { file: "side-jumps.fbx", mixamoSearch: "Sideways Jumps", loop: true, rootTravelScale: 0.3 },
 };

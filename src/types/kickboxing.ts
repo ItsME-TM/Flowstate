@@ -22,7 +22,20 @@ export type AnimPoseKey =
   | "plank-tap"
   | "pivot-step"
   | "hip-turn"
-  | "lean-off-line";
+  | "lean-off-line"
+  // Fighter-body exercises (mocap clips)
+  | "push-up"
+  | "jump-push-up"
+  | "burpee"
+  | "jumping-jacks"
+  | "jump-rope"
+  | "sit-up"
+  | "bicycle-crunch"
+  | "cross-jumps"
+  | "pistol-squat"
+  | "boxing-warmup"
+  | "pike-walk"
+  | "side-jumps";
 
 export interface MoveDefinition {
   id: string;
@@ -110,6 +123,10 @@ export interface DailySession {
   blocks: SessionBlock[];
   /** Lesson previewed today (next one on the Learn Path), if any. */
   newSkillTitle?: string;
+  /** Today's Fighter Body focus, e.g. "Upper Body Power". */
+  bodyFocusLabel: string;
+  /** Exercise difficulty unlocked so far (1-3). */
+  exerciseLevel: number;
 }
 
 export interface DailySessionResult {

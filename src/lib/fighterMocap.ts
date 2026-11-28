@@ -138,7 +138,7 @@ async function loadPackedClips(): Promise<Map<AnimPoseKey, THREE.AnimationClip> 
     if (!clipJson) continue;
     const clip = THREE.AnimationClip.parse(clipJson);
     clip.name = poseKey;
-    removeRootDrift(clip);
+    removeRootDrift(clip, FIGHTER_CLIPS[poseKey].rootTravelScale);
     clips.set(poseKey, clip);
   }
   return clips;
@@ -155,7 +155,7 @@ async function loadFbxClips(): Promise<Map<AnimPoseKey, THREE.AnimationClip>> {
       const clip = (await parseFbx(buffer)).animations.find((anim) => anim.tracks.length > 0);
       if (!clip) return null;
       clip.name = poseKey;
-      removeRootDrift(clip);
+      removeRootDrift(clip, FIGHTER_CLIPS[poseKey].rootTravelScale);
       return [poseKey, clip] as const;
     })
   );
@@ -200,7 +200,7 @@ async function loadFighterAssetsUncached(): Promise<FighterAssets | null> {
  * untouched (feet stay planted). Clips that end somewhere else (advancing dodges, pivots) get
  * that net drift removed gradually over the clip, so the loop closes without a jump.
  */
-function removeRootDrift(clip: THREE.AnimationClip): void {
+function removeRootDrift(clip: THREE.AnimationClip, travelScale = 1): void {
   for (const track of clip.tracks) {
     if (!/hips\.position$/i.test(track.name)) continue;
     const values = track.values;
@@ -211,10 +211,14 @@ function removeRootDrift(clip: THREE.AnimationClip): void {
     const driftX = values[lastIndex * 3] - values[0];
     const driftZ = values[lastIndex * 3 + 2] - values[2];
     const duration = times[lastIndex] - times[0];
+    const startX = values[0];
+    const startZ = values[2];
     for (let key = 0; key <= lastIndex; key++) {
       const progress = (times[key] - times[0]) / duration;
-      values[key * 3] -= driftX * progress;
-      values[key * 3 + 2] -= driftZ * progress;
+      const inPlaceX = values[key * 3] - driftX * progress;
+      const inPlaceZ = values[key * 3 + 2] - driftZ * progress;
+      values[key * 3] = startX + (inPlaceX - startX) * travelScale;
+      values[key * 3 + 2] = startZ + (inPlaceZ - startZ) * travelScale;
     }
   }
 }
@@ -560,6 +564,9 @@ export class MocapFighterController {
     this.stepElapsedSec += scaledDt;
     const isOnlyGuard = this.playlist.length === 1 && this.playlist[0] === "guard";
     if (isOnlyGuard) return;
+    // A single exercise (push-ups, jumping jacks...) keeps repping for the whole interval.
+    const isSingleLoopingMove = this.playlist.length === 1 && FIGHTER_CLIPS[this.playlist[0]].loop === true;
+    if (isSingleLoopingMove) return;
 
     if (!this.isStepFinished()) return;
 
@@ -577,9 +584,13 @@ export class MocapFighterController {
   private isStepFinished(): boolean {
     const spec = FIGHTER_CLIPS[this.currentKey];
     const action = this.currentAction;
-    const isLoopingStep = spec.loop === true || !action || action === this.fallbackAction;
-    if (isLoopingStep) {
+    const isGuardStep = !action || action === this.fallbackAction || this.currentKey === "guard";
+    if (isGuardStep) {
       return this.stepElapsedSec >= GUARD_STEP_SEC;
+    }
+    if (spec.loop === true) {
+      // Looping exercise inside a combo: one full rep, then move on.
+      return this.stepElapsedSec >= action.getClip().duration;
     }
     const duration = action.getClip().duration;
     return action.time >= duration - CROSSFADE_SEC;

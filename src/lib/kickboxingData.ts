@@ -1,4 +1,5 @@
 import { CurriculumUnit, MoveDefinition, WorkoutProgram } from "@/types/kickboxing";
+import { EXERCISE_MOVES } from "@/lib/fighterExercises";
 
 export const MOVES: Record<string, MoveDefinition> = {
   stance: {
@@ -232,6 +233,8 @@ export const MOVES: Record<string, MoveDefinition> = {
     ],
     commonMistake: "Stepping the foot first without rotating the hips, leaving your head stuck on the center line.",
   },
+  // Fighter-body exercises appear under the Move Lab's Conditioning filter.
+  ...EXERCISE_MOVES,
 };
 
 export const CURRICULUM_UNITS: CurriculumUnit[] = [
@@ -727,10 +730,12 @@ export const HOME_WORKOUTS: WorkoutProgram[] = [
     roundSeconds: 90,
     restSeconds: 30,
     combos: [
-      { callout: "Plank Shoulder Taps", spoken: "Plank shoulder taps!", sequence: ["plank-tap"] },
-      { callout: "Squat + Kick", spoken: "Deep squat into kick!", sequence: ["squat-kick"] },
+      { callout: "Push-Ups", spoken: "Push-ups! Full range!", sequence: ["push-up"] },
+      { callout: "Air Squats", spoken: "Squats! Drive through the heels!", sequence: ["squat-kick"] },
+      { callout: "Plank Hold", spoken: "Plank! Squeeze everything!", sequence: ["plank-tap"] },
+      { callout: "Sit-Ups", spoken: "Sit-ups! Control the way down!", sequence: ["sit-up"] },
+      { callout: "Burpees", spoken: "Burpees! Down, up, jump!", sequence: ["burpee"] },
       { callout: "1 - 2 Fast Burnout", spoken: "Fast straight punches!", sequence: ["jab", "cross"] },
-      { callout: "Knee - Knee - Check", spoken: "Double knee and check!", sequence: ["knee", "parry-check"] },
     ],
     finisherNote: "Quality reps over rush — keep hands high on every transition.",
   },

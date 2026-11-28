@@ -1,12 +1,13 @@
 // Packs the Mixamo FBX move clips into one compact JSON file the browser loads in a single request.
 //
 // Usage:
-//   node scripts/build-fighter-clips.mjs <folder-with-fbx-clips> [output-file]
+//   node scripts/build-fighter-clips.mjs <fbx-folder> [more-fbx-folders...] [output.json]
 // Example:
-//   node scripts/build-fighter-clips.mjs "C:/Users/me/Downloads/animations" public/models/fighter/clips.json
+//   node scripts/build-fighter-clips.mjs "C:/Users/me/Downloads/animations" "C:/Users/me/Downloads/animations/exercises"
+// The output defaults to public/models/fighter/clips.json.
 //
 // Each <move>.fbx becomes the clip for pose key "<move>" (e.g. jab.fbx -> "jab").
-// Keyframes that change nothing are dropped and values are rounded (rotations 4 dp, positions 2 dp),
+// Keyframes that change nothing are dropped and values are rounded (rotations 3 dp, positions 2 dp),
 // which keeps the motion visually identical while making the file far smaller.
 
 import { readFileSync, readdirSync, writeFileSync, statSync } from "node:fs";
@@ -14,13 +15,16 @@ import path from "node:path";
 import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 
-const ROTATION_DECIMALS = 4;
+const ROTATION_DECIMALS = 3;
 const POSITION_DECIMALS = 2;
 const CLIPS_FORMAT_VERSION = 1;
 
-const [inputDir, outputFile = "public/models/fighter/clips.json"] = process.argv.slice(2);
-if (!inputDir) {
-  console.error("Usage: node scripts/build-fighter-clips.mjs <folder-with-fbx-clips> [output-file]");
+const DEFAULT_OUTPUT_FILE = "public/models/fighter/clips.json";
+const args = process.argv.slice(2);
+const outputFile = args.find((arg) => arg.toLowerCase().endsWith(".json")) ?? DEFAULT_OUTPUT_FILE;
+const inputDirs = args.filter((arg) => !arg.toLowerCase().endsWith(".json"));
+if (inputDirs.length === 0) {
+  console.error("Usage: node scripts/build-fighter-clips.mjs <fbx-folder> [more-fbx-folders...] [output.json]");
   process.exit(1);
 }
 
@@ -52,12 +56,16 @@ function compactClip(clip) {
   return json;
 }
 
-const clipFiles = readdirSync(inputDir).filter((name) => name.toLowerCase().endsWith(".fbx")).sort();
+const clipFiles = inputDirs.flatMap((dir) =>
+  readdirSync(dir)
+    .filter((name) => name.toLowerCase().endsWith(".fbx"))
+    .sort()
+    .map((name) => ({ fileName: name, filePath: path.join(dir, name) }))
+);
 const clips = {};
 let sourceBytes = 0;
 
-for (const fileName of clipFiles) {
-  const filePath = path.join(inputDir, fileName);
+for (const { fileName, filePath } of clipFiles) {
   const poseKey = path.basename(fileName, path.extname(fileName));
   const clip = loadClip(filePath);
   if (!clip) {

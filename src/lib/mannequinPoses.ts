@@ -95,7 +95,7 @@ export const GUARD_JOINTS: JointAngles = {
   rearAnkX: -0.32,
 };
 
-export const POSE_OVERRIDES: Record<AnimPoseKey, Partial<JointAngles>> = {
+export const POSE_OVERRIDES: Partial<Record<AnimPoseKey, Partial<JointAngles>>> = {
   guard: {},
   jab: {
     bodyZ: 0.05,
@@ -508,11 +508,43 @@ export const POSE_OVERLAYS: Record<AnimPoseKey, OverlaySpec> = {
     centerLine: true,
     stepArc: true,
     stepLabel: "STEP IN",
-  },
+  },  "push-up": { badgeLabel: "Push-Up" },
+  "jump-push-up": { badgeLabel: "Jump Push-Up" },
+  burpee: { badgeLabel: "Burpee" },
+  "jumping-jacks": { badgeLabel: "Jumping Jacks" },
+  "jump-rope": { badgeLabel: "Jump Rope" },
+  "sit-up": { badgeLabel: "Sit-Up" },
+  "bicycle-crunch": { badgeLabel: "Bicycle Crunch" },
+  "cross-jumps": { badgeLabel: "Cross Jumps" },
+  "pistol-squat": { badgeLabel: "Pistol Squat" },
+  "boxing-warmup": { badgeLabel: "Boxing Warm-Up" },
+  "pike-walk": { badgeLabel: "Inchworm Walk" },
+  "side-jumps": { badgeLabel: "Lateral Hops" },
+};
+
+/**
+ * Exercises only have mocap clips. When the procedural mannequin is used (no mocap files),
+ * they borrow the closest hand-made pose instead.
+ */
+const PROCEDURAL_POSE_FALLBACK: Partial<Record<AnimPoseKey, AnimPoseKey>> = {
+  "push-up": "plank-tap",
+  "jump-push-up": "plank-tap",
+  burpee: "squat-kick",
+  "jumping-jacks": "guard",
+  "jump-rope": "guard",
+  "sit-up": "plank-tap",
+  "bicycle-crunch": "plank-tap",
+  "cross-jumps": "guard",
+  "pistol-squat": "squat-kick",
+  "boxing-warmup": "guard",
+  "pike-walk": "plank-tap",
+  "side-jumps": "guard",
 };
 
 export function getPoseJoints(key: AnimPoseKey): JointAngles {
-  return { ...GUARD_JOINTS, ...(POSE_OVERRIDES[key] || {}) };
+  const fallbackKey = PROCEDURAL_POSE_FALLBACK[key];
+  const overrides = POSE_OVERRIDES[key] ?? (fallbackKey ? POSE_OVERRIDES[fallbackKey] : undefined) ?? {};
+  return { ...GUARD_JOINTS, ...overrides };
 }
 
 export function lerp(a: number, b: number, t: number): number {
