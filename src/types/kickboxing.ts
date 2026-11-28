@@ -82,6 +82,43 @@ export interface WorkoutProgram {
   finisherNote: string;
 }
 
+export type SessionBlockKind = "warmup" | "technique" | "combos" | "conditioning" | "cooldown";
+
+/** One timed step inside a daily session block (a drill, a combo burst, or a rest). */
+export interface SessionInterval {
+  label: string;
+  spoken: string;
+  seconds: number;
+  sequence: AnimPoseKey[];
+  isRest?: boolean;
+  tip?: string;
+}
+
+export interface SessionBlock {
+  id: string;
+  kind: SessionBlockKind;
+  title: string;
+  subtitle: string;
+  /** Warm-up can be skipped from the overview. */
+  skippable: boolean;
+  intervals: SessionInterval[];
+}
+
+export interface DailySession {
+  date: string; // YYYY-MM-DD the session was generated for
+  lengthMinutes: number;
+  blocks: SessionBlock[];
+  /** Lesson previewed today (next one on the Learn Path), if any. */
+  newSkillTitle?: string;
+}
+
+export interface DailySessionResult {
+  workSeconds: number;
+  totalSeconds: number;
+  rounds: number;
+  completedAllBlocks: boolean;
+}
+
 export interface KickboxingProgress {
   xp: number;
   dailyXp: number;
@@ -93,4 +130,8 @@ export interface KickboxingProgress {
   roundsLogged: number;
   minutesTrained: number;
   stance: StanceMode;
+  /** Dates (YYYY-MM-DD) a daily session was finished, newest last; used for the week tracker. */
+  sessionDates: string[];
+  /** Preferred daily session length in minutes (15 / 30 / 45). */
+  sessionLengthMinutes: number;
 }

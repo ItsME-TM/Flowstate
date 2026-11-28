@@ -21,6 +21,8 @@ export const DEFAULT_KICKBOXING_PROGRESS: KickboxingProgress = {
   roundsLogged: 0,
   minutesTrained: 0,
   stance: "orthodox",
+  sessionDates: [],
+  sessionLengthMinutes: 30,
 };
 
 export function newId(prefix: string): string {

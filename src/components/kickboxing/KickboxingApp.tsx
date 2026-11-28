@@ -13,17 +13,20 @@ import {
   LayoutGrid,
   CheckSquare,
   RotateCw,
+  CalendarCheck,
 } from "lucide-react";
-import { KickboxingProgress, Lesson, StanceMode } from "@/types/kickboxing";
+import { DailySessionResult, KickboxingProgress, Lesson, StanceMode } from "@/types/kickboxing";
 import { CURRICULUM_UNITS, getBeltRank } from "@/lib/kickboxingData";
 import { DEFAULT_KICKBOXING_PROGRESS, StorageService, getFormattedDate } from "@/lib/storage";
 import { LessonModal } from "./LessonModal";
 import { WorkoutTimerView } from "./WorkoutTimerView";
 import { MoveLibraryView } from "./MoveLibraryView";
+import { DailySessionView } from "./DailySessionView";
+import { addSessionDate, getSessionXp } from "@/lib/dailySession";
 import { IOS_EASE, SPRING_BOUNCE } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 
-type DojoTab = "path" | "train" | "moves";
+type DojoTab = "today" | "path" | "train" | "moves";
 
 interface KickboxingAppProps {
   onOpenLauncher: () => void;
@@ -31,7 +34,7 @@ interface KickboxingAppProps {
 }
 
 export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingAppProps) {
-  const [tab, setTab] = useState<DojoTab>("path");
+  const [tab, setTab] = useState<DojoTab>("today");
   const [progress, setProgress] = useState<KickboxingProgress>(DEFAULT_KICKBOXING_PROGRESS);
   const [loaded, setLoaded] = useState(false);
   const [activeLesson, setActiveLesson] = useState<Lesson | null>(null);
@@ -104,6 +107,27 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
     [awardActivity]
   );
 
+  const handleSessionComplete = useCallback(
+    (result: DailySessionResult) => {
+      const earned = getSessionXp(result.workSeconds, result.completedAllBlocks);
+      const minutes = Math.max(1, Math.round(result.workSeconds / 60));
+      awardActivity((prev) => ({
+        ...prev,
+        xp: prev.xp + earned,
+        dailyXp: prev.dailyXp + earned,
+        workoutsCompleted: prev.workoutsCompleted + 1,
+        roundsLogged: prev.roundsLogged + result.rounds,
+        minutesTrained: prev.minutesTrained + minutes,
+        sessionDates: addSessionDate(prev.sessionDates, getFormattedDate(0)),
+      }));
+    },
+    [awardActivity]
+  );
+
+  const handleSessionLengthChange = useCallback((minutes: number) => {
+    setProgress((prev) => ({ ...prev, sessionLengthMinutes: minutes }));
+  }, []);
+
   const handleStanceChange = useCallback((stance: StanceMode) => {
     setProgress((prev) => ({ ...prev, stance }));
   }, []);
@@ -151,6 +175,7 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
 
           {(
             [
+              { id: "today", label: "Today's Session", icon: CalendarCheck },
               { id: "path", label: "Learn Path", icon: Compass },
               { id: "train", label: "Home Workouts", icon: Dumbbell },
               { id: "moves", label: "Move & Combo Lab", icon: BookOpen },
@@ -224,7 +249,9 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
           </button>
           <div className="min-w-0">
             <h1 className="text-sm lg:text-lg font-extrabold text-white tracking-tight truncate">
-              {tab === "path"
+              {tab === "today"
+                ? "Today's Training"
+                : tab === "path"
                 ? "Kickboxing Skill Path"
                 : tab === "train"
                 ? "Home Workouts & Timer"
@@ -386,6 +413,18 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
             </div>
           )}
 
+          {tab === "today" && (
+            <DailySessionView
+              stance={progress.stance}
+              completedLessonIds={progress.completedLessonIds}
+              sessionDates={progress.sessionDates}
+              sessionLengthMinutes={progress.sessionLengthMinutes}
+              onSessionLengthChange={handleSessionLengthChange}
+              onStanceChange={handleStanceChange}
+              onSessionComplete={handleSessionComplete}
+            />
+          )}
+
           {tab === "train" && (
             <WorkoutTimerView
               stance={progress.stance}
@@ -409,6 +448,7 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
           <nav className="flex-1 flex items-center bg-neutral-900/95 border border-neutral-800 rounded-full p-1 glass shadow-2xl">
             {(
               [
+                { id: "today", label: "Today", icon: CalendarCheck },
                 { id: "path", label: "Learn Path", icon: Compass },
                 { id: "train", label: "Workouts", icon: Dumbbell },
                 { id: "moves", label: "Move Lab", icon: BookOpen },

@@ -1,9 +1,12 @@
 import * as THREE from "three";
 import { AnimPoseKey, StanceMode } from "@/types/kickboxing";
 import {
+  FIGHTER_ASSET_CACHE_NAME,
+  FIGHTER_ASSET_CACHE_PREFIX,
   FIGHTER_CHARACTER_FILE,
   FIGHTER_CLIPS,
   FIGHTER_MODEL_BASE_PATH,
+  FIGHTER_PACKED_CLIPS_FILE,
   FighterClipSpec,
 } from "@/lib/fighterAnimationManifest";
 
@@ -69,56 +72,87 @@ export function loadFighterAssets(): Promise<FighterAssets | null> {
   return assetsPromise;
 }
 
-async function fileExists(url: string): Promise<boolean> {
+/**
+ * Fetches a model file through the browser's Cache Storage, so after the first visit the fighter
+ * loads from disk with no network. Bump FIGHTER_ASSET_CACHE_VERSION whenever the files change.
+ * Falls back to a plain fetch when Cache Storage is unavailable (private mode, http, old browsers).
+ * Returns null when the file does not exist.
+ */
+async function fetchCachedArrayBuffer(url: string): Promise<ArrayBuffer | null> {
+  let cache: Cache | null = null;
   try {
-    const response = await fetch(url, { method: "HEAD" });
-    return response.ok;
+    if (typeof caches !== "undefined") {
+      cache = await caches.open(FIGHTER_ASSET_CACHE_NAME);
+      const cached = await cache.match(url);
+      if (cached) return await cached.arrayBuffer();
+    }
   } catch {
-    return false;
+    cache = null;
   }
-}
 
-interface LoadedFile {
-  scene: THREE.Object3D;
-  animations: THREE.AnimationClip[];
-}
-
-async function loadAnimatedFile(url: string): Promise<LoadedFile> {
-  if (url.toLowerCase().endsWith(".fbx")) {
-    const { FBXLoader } = await import("three/examples/jsm/loaders/FBXLoader.js");
-    const group = await new FBXLoader().loadAsync(url);
-    return { scene: group, animations: group.animations };
+  const response = await fetch(url);
+  if (!response.ok) return null;
+  if (cache) {
+    try {
+      await cache.put(url, response.clone());
+    } catch {
+      // Storage full or blocked: the fighter still works, it just reloads next visit.
+    }
   }
-  const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
-  const gltf = await new GLTFLoader().loadAsync(url);
-  return { scene: gltf.scene, animations: gltf.animations };
+  return response.arrayBuffer();
 }
 
-async function loadFighterAssetsUncached(): Promise<FighterAssets | null> {
-  const characterUrl = `${FIGHTER_MODEL_BASE_PATH}/${FIGHTER_CHARACTER_FILE}`;
-  if (!(await fileExists(characterUrl))) {
-    console.info(
-      "[fighter] No mocap character found at public" + characterUrl + " — using procedural mannequin."
+/** Removes caches left by older asset versions so the browser never keeps stale copies. */
+async function deleteOldAssetCaches(): Promise<void> {
+  try {
+    if (typeof caches === "undefined") return;
+    const cacheNames = await caches.keys();
+    const staleNames = cacheNames.filter(
+      (name) => name.startsWith(FIGHTER_ASSET_CACHE_PREFIX) && name !== FIGHTER_ASSET_CACHE_NAME
     );
-    return null;
+    await Promise.all(staleNames.map((name) => caches.delete(name)));
+  } catch {
+    // Best effort only.
   }
+}
 
-  const character = await loadAnimatedFile(characterUrl);
-  const template = character.scene;
-  const hipsBone = findBone(template, "hips");
-  if (!hipsBone) {
-    console.warn("[fighter] Character has no Hips bone (not a humanoid rig) — using procedural mannequin.");
-    return null;
+async function parseFbx(buffer: ArrayBuffer): Promise<THREE.Group> {
+  const { FBXLoader } = await import("three/examples/jsm/loaders/FBXLoader.js");
+  return new FBXLoader().parse(buffer, "");
+}
+
+interface PackedClipsFile {
+  version: number;
+  clips: Record<string, THREE.AnimationClipJSON>;
+}
+
+/** Preferred path: all clips packed into one JSON file by scripts/build-fighter-clips.mjs. */
+async function loadPackedClips(): Promise<Map<AnimPoseKey, THREE.AnimationClip> | null> {
+  const buffer = await fetchCachedArrayBuffer(`${FIGHTER_MODEL_BASE_PATH}/${FIGHTER_PACKED_CLIPS_FILE}`);
+  if (!buffer) return null;
+
+  const packed = JSON.parse(new TextDecoder().decode(buffer)) as PackedClipsFile;
+  const clips = new Map<AnimPoseKey, THREE.AnimationClip>();
+  for (const poseKey of Object.keys(FIGHTER_CLIPS) as AnimPoseKey[]) {
+    const clipJson = packed.clips[poseKey];
+    if (!clipJson) continue;
+    const clip = THREE.AnimationClip.parse(clipJson);
+    clip.name = poseKey;
+    removeRootDrift(clip);
+    clips.set(poseKey, clip);
   }
+  return clips;
+}
 
+/** Fallback path: one FBX per move in public/models/fighter/clips/ (e.g. while adding new clips). */
+async function loadFbxClips(): Promise<Map<AnimPoseKey, THREE.AnimationClip>> {
   const clips = new Map<AnimPoseKey, THREE.AnimationClip>();
   const entries = Object.entries(FIGHTER_CLIPS) as Array<[AnimPoseKey, FighterClipSpec]>;
   const results = await Promise.allSettled(
     entries.map(async ([poseKey, spec]) => {
-      const url = `${FIGHTER_MODEL_BASE_PATH}/clips/${spec.file}`;
-      if (!(await fileExists(url))) return null;
-      const file = await loadAnimatedFile(url);
-      const clip = file.animations[0];
+      const buffer = await fetchCachedArrayBuffer(`${FIGHTER_MODEL_BASE_PATH}/clips/${spec.file}`);
+      if (!buffer) return null;
+      const clip = (await parseFbx(buffer)).animations.find((anim) => anim.tracks.length > 0);
       if (!clip) return null;
       clip.name = poseKey;
       removeRootDrift(clip);
@@ -131,9 +165,28 @@ async function loadFighterAssetsUncached(): Promise<FighterAssets | null> {
       clips.set(result.value[0], result.value[1]);
     }
   }
+  return clips;
+}
 
+async function loadFighterAssetsUncached(): Promise<FighterAssets | null> {
+  void deleteOldAssetCaches();
+
+  const characterUrl = `${FIGHTER_MODEL_BASE_PATH}/${FIGHTER_CHARACTER_FILE}`;
+  const characterBuffer = await fetchCachedArrayBuffer(characterUrl);
+  if (!characterBuffer) {
+    console.info("[fighter] No mocap character found at public" + characterUrl + " — using procedural mannequin.");
+    return null;
+  }
+
+  const template = await parseFbx(characterBuffer);
+  if (!findBone(template, "hips")) {
+    console.warn("[fighter] Character has no Hips bone (not a humanoid rig) — using procedural mannequin.");
+    return null;
+  }
+
+  const clips = (await loadPackedClips()) ?? (await loadFbxClips());
   if (clips.size === 0) {
-    console.info("[fighter] Character found but no clips in public/models/fighter/clips — using procedural mannequin.");
+    console.info("[fighter] Character found but no clips — using procedural mannequin.");
     return null;
   }
 

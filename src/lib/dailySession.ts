@@ -1,0 +1,308 @@
+import {
+  AnimPoseKey,
+  DailySession,
+  Lesson,
+  SessionBlock,
+  SessionInterval,
+} from "@/types/kickboxing";
+import { CURRICULUM_UNITS } from "@/lib/kickboxingData";
+
+/**
+ * Builds the Duolingo-style daily training session.
+ * - Same date -> same session (seeded), so reopening the app mid-day shows the same plan.
+ * - Only uses techniques from lessons the user has completed, plus a preview of the next lesson.
+ * - Length scales between 15 / 30 / 45 minutes; the warm-up can be skipped.
+ */
+
+export const SESSION_LENGTH_OPTIONS = [15, 30, 45] as const;
+
+const COMBO_ROUND_WORK_SECONDS = 120;
+const COMBO_ROUND_REST_SECONDS = 30;
+const COMBO_CALLOUT_SECONDS = 20;
+const TECHNIQUE_DRILL_SECONDS = 60;
+const TECHNIQUE_REST_SECONDS = 15;
+const CONDITIONING_WORK_SECONDS = 40;
+const CONDITIONING_REST_SECONDS = 20;
+const SESSION_DATES_KEPT = 60;
+
+interface ComboTemplate {
+  callout: string;
+  spoken: string;
+  sequence: AnimPoseKey[];
+  /** Lesson ids that must be unlocked before this combo appears. */
+  requires: string[];
+}
+
+const COMBO_POOL: ComboTemplate[] = [
+  { callout: "Jab", spoken: "Jab!", sequence: ["jab"], requires: ["u2-jab"] },
+  { callout: "Double Jab", spoken: "Double jab!", sequence: ["jab", "jab"], requires: ["u2-jab"] },
+  { callout: "1 - 2", spoken: "One, two!", sequence: ["jab", "cross"], requires: ["u2-cross"] },
+  { callout: "1 - 1 - 2", spoken: "Double jab, cross!", sequence: ["jab", "jab", "cross"], requires: ["u2-cross"] },
+  { callout: "1 - 2 - 3", spoken: "One, two, hook!", sequence: ["jab", "cross", "lead-hook"], requires: ["u2-hooks"] },
+  { callout: "1 - 2 - 3 - 2", spoken: "One, two, three, two!", sequence: ["jab", "cross", "lead-hook", "cross"], requires: ["u2-hooks"] },
+  { callout: "3 - 4", spoken: "Hook, hook!", sequence: ["lead-hook", "rear-hook"], requires: ["u2-hooks"] },
+  { callout: "1 - 2 - 5 - 2", spoken: "Jab, cross, uppercut, cross!", sequence: ["jab", "cross", "lead-uppercut", "cross"], requires: ["u2-uppercuts"] },
+  { callout: "5 - 6 - 3", spoken: "Uppercut, uppercut, hook!", sequence: ["lead-uppercut", "rear-uppercut", "lead-hook"], requires: ["u2-uppercuts", "u2-hooks"] },
+  { callout: "1 - 2 - Slip", spoken: "One, two, slip!", sequence: ["jab", "cross", "slip-right"], requires: ["u3-slip"] },
+  { callout: "Slip - 2 - 3", spoken: "Slip, cross, hook!", sequence: ["slip-left", "cross", "lead-hook"], requires: ["u3-slip", "u2-hooks"] },
+  { callout: "3 - Roll - 3", spoken: "Hook, roll, hook!", sequence: ["lead-hook", "weave", "lead-hook"], requires: ["u3-slip", "u2-hooks"] },
+  { callout: "1 - 2 - Pivot", spoken: "One, two, pivot out!", sequence: ["jab", "cross", "pivot-step"], requires: ["u3-slip-pivot"] },
+  { callout: "Check - 2", spoken: "Check, cross!", sequence: ["parry-check", "cross"], requires: ["u3-check"] },
+  { callout: "Teep - 2", spoken: "Teep, cross!", sequence: ["teep", "cross"], requires: ["u4-teep"] },
+  { callout: "1 - Teep", spoken: "Jab, teep!", sequence: ["jab", "teep"], requires: ["u4-teep"] },
+  { callout: "2 - Kick", spoken: "Cross, roundhouse!", sequence: ["cross", "roundhouse"], requires: ["u4-roundhouse"] },
+  { callout: "1 - 2 - Kick", spoken: "One, two, roundhouse kick!", sequence: ["jab", "cross", "roundhouse"], requires: ["u4-roundhouse"] },
+  { callout: "1 - 2 - Switch", spoken: "One, two, switch kick!", sequence: ["jab", "cross", "switch-kick"], requires: ["u4-switch-knee"] },
+  { callout: "Check - 2 - Knee", spoken: "Check, cross, knee!", sequence: ["parry-check", "cross", "knee"], requires: ["u4-switch-knee", "u3-check"] },
+  { callout: "1 - 2 - 3 - Kick", spoken: "One, two, hook, kick!", sequence: ["jab", "cross", "lead-hook", "roundhouse"], requires: ["u5-dutch"] },
+  { callout: "Slip - 2 - 3 - Kick", spoken: "Slip, cross, hook, kick!", sequence: ["slip-right", "cross", "lead-hook", "roundhouse"], requires: ["u5-counter"] },
+];
+
+// Beginners (nothing unlocked yet) still get a real session built from the basics.
+const STARTER_COMBOS: ComboTemplate[] = [
+  { callout: "Guard Bounce", spoken: "Hands up, bounce on your toes!", sequence: ["guard"], requires: [] },
+  { callout: "Jab", spoken: "Jab!", sequence: ["jab"], requires: [] },
+  { callout: "1 - 2", spoken: "One, two!", sequence: ["jab", "cross"], requires: [] },
+];
+
+const WARMUP_INTERVALS: SessionInterval[] = [
+  { label: "Bounce in guard", spoken: "Warm up. Bounce on your toes, hands up.", seconds: 60, sequence: ["guard"], tip: "Light on the balls of your feet." },
+  { label: "Hip turns", spoken: "Hip turns. Let the hips lead.", seconds: 45, sequence: ["hip-turn"], tip: "Rotate from the hips, not the shoulders." },
+  { label: "Pivot steps", spoken: "Pivot steps on the front foot.", seconds: 45, sequence: ["pivot-step"], tip: "Front foot stays planted, rear foot swings." },
+  { label: "Easy slips", spoken: "Easy slips, left and right.", seconds: 45, sequence: ["slip-left", "slip-right"], tip: "Small head movement, eyes forward." },
+  { label: "Air squats", spoken: "Air squats. Nice and slow.", seconds: 45, sequence: ["squat-kick"], tip: "Chest up, knees over toes." },
+  { label: "Easy one-twos", spoken: "Easy one twos. Fifty percent power.", seconds: 60, sequence: ["jab", "cross"], tip: "Snap back to guard every time." },
+];
+
+const COOLDOWN_INTERVALS: SessionInterval[] = [
+  { label: "Walk it out", spoken: "Cool down. Shake out your arms, slow your breathing.", seconds: 40, sequence: ["guard"], tip: "In through the nose, out through the mouth." },
+  { label: "Shoulder stretch", spoken: "Pull each arm across your chest.", seconds: 40, sequence: ["guard"], tip: "20 seconds each arm." },
+  { label: "Hip and quad stretch", spoken: "Hold your ankle behind you, then switch.", seconds: 40, sequence: ["guard"], tip: "20 seconds each leg, stand tall." },
+];
+
+// ---------------------------------------------------------------------------
+// Seeded random (same date -> same session)
+// ---------------------------------------------------------------------------
+
+function hashText(text: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function createSeededRandom(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffled<T>(items: T[], random: () => number): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const swapIndex = Math.floor(random() * (i + 1));
+    [copy[i], copy[swapIndex]] = [copy[swapIndex], copy[i]];
+  }
+  return copy;
+}
+
+// ---------------------------------------------------------------------------
+// Block builders
+// ---------------------------------------------------------------------------
+
+function scaleWarmup(lengthMinutes: number): SessionInterval[] {
+  if (lengthMinutes > 15) return WARMUP_INTERVALS;
+  // Short session: keep the most important half of the warm-up.
+  return [WARMUP_INTERVALS[0], WARMUP_INTERVALS[1], WARMUP_INTERVALS[5]];
+}
+
+function buildTechniqueBlock(focusLessons: Lesson[], lengthMinutes: number): SessionBlock {
+  const drillsPerLesson = lengthMinutes >= 45 ? 3 : lengthMinutes >= 30 ? 2 : 1;
+  const intervals: SessionInterval[] = [];
+
+  for (const lesson of focusLessons) {
+    for (let set = 1; set <= drillsPerLesson; set++) {
+      intervals.push({
+        label: `${lesson.title} · set ${set}`,
+        spoken: set === 1 ? `Technique. ${lesson.title}.` : `Again. ${lesson.title}.`,
+        seconds: TECHNIQUE_DRILL_SECONDS,
+        sequence: lesson.sequence,
+        tip: lesson.drillPrompt,
+      });
+      intervals.push({
+        label: "Reset your stance",
+        spoken: "Reset.",
+        seconds: TECHNIQUE_REST_SECONDS,
+        sequence: ["guard"],
+        isRest: true,
+      });
+    }
+  }
+  intervals.pop(); // no rest needed right before the next block
+
+  return {
+    id: "technique",
+    kind: "technique",
+    title: "Technique Focus",
+    subtitle: focusLessons.map((lesson) => lesson.title).join(" + "),
+    skippable: false,
+    intervals,
+  };
+}
+
+function buildComboBlock(combos: ComboTemplate[], rounds: number, random: () => number): SessionBlock {
+  const calloutsPerRound = Math.floor(COMBO_ROUND_WORK_SECONDS / COMBO_CALLOUT_SECONDS);
+  const intervals: SessionInterval[] = [];
+
+  for (let round = 1; round <= rounds; round++) {
+    const roundCombos = shuffled(combos, random);
+    for (let callout = 0; callout < calloutsPerRound; callout++) {
+      const combo = roundCombos[callout % roundCombos.length];
+      intervals.push({
+        label: `Round ${round} · ${combo.callout}`,
+        spoken: callout === 0 ? `Round ${round}. ${combo.spoken}` : combo.spoken,
+        seconds: COMBO_CALLOUT_SECONDS,
+        sequence: combo.sequence,
+      });
+    }
+    if (round < rounds) {
+      intervals.push({
+        label: "Rest",
+        spoken: "Rest. Deep breaths.",
+        seconds: COMBO_ROUND_REST_SECONDS,
+        sequence: ["guard"],
+        isRest: true,
+      });
+    }
+  }
+
+  return {
+    id: "combos",
+    kind: "combos",
+    title: "Combo Rounds",
+    subtitle: `${rounds} × 2 min rounds · new combo every ${COMBO_CALLOUT_SECONDS}s`,
+    skippable: false,
+    intervals,
+  };
+}
+
+function buildConditioningBlock(lengthMinutes: number): SessionBlock {
+  const sets = lengthMinutes >= 45 ? 2 : 1;
+  const exercises: Array<Omit<SessionInterval, "seconds">> = [
+    { label: "Squats", spoken: "Squats! Drive through your heels.", sequence: ["squat-kick"], tip: "Full depth, chest up." },
+    { label: "Plank hold", spoken: "Plank! Tight core.", sequence: ["plank-tap"], tip: "Straight line from head to heels." },
+    { label: "Fast 1-2 burnout", spoken: "Fast one twos! Don't stop!", sequence: ["jab", "cross"], tip: "Speed over power, hands back to chin." },
+  ];
+
+  const intervals: SessionInterval[] = [];
+  for (let set = 0; set < sets; set++) {
+    for (const exercise of exercises) {
+      intervals.push({ ...exercise, seconds: CONDITIONING_WORK_SECONDS });
+      intervals.push({ label: "Rest", spoken: "Rest.", seconds: CONDITIONING_REST_SECONDS, sequence: ["guard"], isRest: true });
+    }
+  }
+  intervals.pop();
+
+  return {
+    id: "conditioning",
+    kind: "conditioning",
+    title: "Fighter Conditioning",
+    subtitle: "Squats, plank and a punch burnout",
+    skippable: false,
+    intervals,
+  };
+}
+
+function sumSeconds(intervals: SessionInterval[]): number {
+  return intervals.reduce((total, interval) => total + interval.seconds, 0);
+}
+
+export function getBlockSeconds(block: SessionBlock): number {
+  return sumSeconds(block.intervals);
+}
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
+export function buildDailySession(
+  date: string,
+  completedLessonIds: string[],
+  lengthMinutes: number
+): DailySession {
+  const random = createSeededRandom(hashText(`${date}:${lengthMinutes}`));
+  const allLessons = CURRICULUM_UNITS.flatMap((unit) => unit.lessons);
+  const completedLessons = allLessons.filter((lesson) => completedLessonIds.includes(lesson.id));
+  const nextLesson = allLessons.find((lesson) => !completedLessonIds.includes(lesson.id));
+
+  // Today's skills = everything learned + a preview of the next lesson (Duolingo-style "new word").
+  const unlockedIds = new Set(completedLessonIds);
+  if (nextLesson) unlockedIds.add(nextLesson.id);
+
+  const unlockedCombos = COMBO_POOL.filter((combo) => combo.requires.every((id) => unlockedIds.has(id)));
+  const comboChoices = unlockedCombos.length >= 3 ? unlockedCombos : [...STARTER_COMBOS, ...unlockedCombos];
+
+  // Technique: the newest skill plus one older skill chosen for review (spaced repetition).
+  const focusLessons: Lesson[] = [];
+  if (nextLesson) focusLessons.push(nextLesson);
+  const reviewPool = completedLessons.filter((lesson) => lesson.id !== nextLesson?.id);
+  if (reviewPool.length > 0) {
+    focusLessons.push(reviewPool[Math.floor(random() * reviewPool.length)]);
+  }
+  if (focusLessons.length === 0) focusLessons.push(allLessons[allLessons.length - 1]);
+
+  const warmupBlock: SessionBlock = {
+    id: "warmup",
+    kind: "warmup",
+    title: "Warm-up",
+    subtitle: "Bounce, hips, pivots, slips, squats",
+    skippable: true,
+    intervals: scaleWarmup(lengthMinutes),
+  };
+  const techniqueBlock = buildTechniqueBlock(focusLessons, lengthMinutes);
+  const conditioningBlock = buildConditioningBlock(lengthMinutes);
+  const cooldownBlock: SessionBlock = {
+    id: "cooldown",
+    kind: "cooldown",
+    title: "Cool-down",
+    subtitle: "Breathe and stretch",
+    skippable: false,
+    intervals: lengthMinutes > 15 ? COOLDOWN_INTERVALS : COOLDOWN_INTERVALS.slice(0, 2),
+  };
+
+  // Combo rounds fill whatever time is left in the chosen length.
+  const fixedSeconds =
+    getBlockSeconds(warmupBlock) +
+    getBlockSeconds(techniqueBlock) +
+    getBlockSeconds(conditioningBlock) +
+    getBlockSeconds(cooldownBlock);
+  const roundSeconds = COMBO_ROUND_WORK_SECONDS + COMBO_ROUND_REST_SECONDS;
+  const rounds = Math.max(1, Math.round((lengthMinutes * 60 - fixedSeconds) / roundSeconds));
+  const comboBlock = buildComboBlock(comboChoices, rounds, random);
+
+  return {
+    date,
+    lengthMinutes,
+    blocks: [warmupBlock, techniqueBlock, comboBlock, conditioningBlock, cooldownBlock],
+    newSkillTitle: nextLesson?.title,
+  };
+}
+
+/** XP for a session: 2 XP per minute actually worked, +20 bonus for finishing every block. */
+export function getSessionXp(workSeconds: number, completedAllBlocks: boolean): number {
+  const minutesWorked = Math.floor(workSeconds / 60);
+  return minutesWorked * 2 + (completedAllBlocks ? 20 : 0);
+}
+
+/** Adds today to the session history (deduplicated, newest last, capped). */
+export function addSessionDate(sessionDates: string[], date: string): string[] {
+  const withoutToday = sessionDates.filter((existing) => existing !== date);
+  return [...withoutToday, date].slice(-SESSION_DATES_KEPT);
+}

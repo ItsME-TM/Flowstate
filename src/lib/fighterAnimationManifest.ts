@@ -17,6 +17,14 @@ import { AnimPoseKey } from "@/types/kickboxing";
 
 export const FIGHTER_MODEL_BASE_PATH = "/models/fighter";
 export const FIGHTER_CHARACTER_FILE = "character.fbx";
+/** All clips packed into one file by `node scripts/build-fighter-clips.mjs <fbx-folder>`. */
+export const FIGHTER_PACKED_CLIPS_FILE = "clips.json";
+
+// Model files are stored in the browser's Cache Storage after the first visit.
+// Bump the version whenever character.fbx or clips.json change, so browsers fetch the new files.
+export const FIGHTER_ASSET_CACHE_PREFIX = "flowstate-fighter-";
+export const FIGHTER_ASSET_CACHE_VERSION = 1;
+export const FIGHTER_ASSET_CACHE_NAME = `${FIGHTER_ASSET_CACHE_PREFIX}v${FIGHTER_ASSET_CACHE_VERSION}`;
 
 export interface FighterClipSpec {
   /** File inside public/models/fighter/clips/ (.fbx, .glb or .gltf). */
