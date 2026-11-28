@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { motion, AnimatePresence, useDragControls } from "framer-motion";
 import {
   Play,
   Pause,
@@ -46,12 +46,16 @@ export function FocusTimerDrawer({
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [ambientMode, setAmbientMode] = useState<AmbientMode>("off");
   const ambientCtxRef = useRef<{ ctx: AudioContext; stop: () => void } | null>(null);
+  const dragControls = useDragControls();
 
   // Play chime sound using Web Audio API
-  const playChime = () => {
+  const playChime = useCallback(() => {
     if (!soundEnabled || typeof window === "undefined") return;
     try {
-      const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const audioCtx = new AudioCtx();
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = "sine";
@@ -66,14 +70,19 @@ export function FocusTimerDrawer({
     } catch (e) {
       console.warn("Audio playback not supported", e);
     }
-  };
+  }, [soundEnabled]);
+
+  const hasSession = Boolean(session);
+  const sessionTaskId = session?.taskId;
+  const sessionPaused = session?.isPaused;
+  const sessionRemaining = session?.remainingSeconds;
 
   // Trigger chime when timer completes
   useEffect(() => {
-    if (session && session.remainingSeconds === 0) {
+    if (hasSession && sessionRemaining === 0) {
       playChime();
     }
-  }, [session?.remainingSeconds]);
+  }, [hasSession, sessionRemaining, playChime]);
 
   // Synthesize offline ambient soundscapes via Web Audio API
   useEffect(() => {
@@ -89,7 +98,7 @@ export function FocusTimerDrawer({
       }
     };
 
-    const shouldPlay = !!session && !session.isPaused && ambientMode !== "off";
+    const shouldPlay = hasSession && !sessionPaused && ambientMode !== "off";
     if (!shouldPlay || typeof window === "undefined") {
       cleanup();
       return cleanup;
@@ -139,7 +148,7 @@ export function FocusTimerDrawer({
     }
 
     return cleanup;
-  }, [ambientMode, session?.taskId, session?.isPaused]);
+  }, [ambientMode, hasSession, sessionTaskId, sessionPaused]);
 
   const totalSeconds = session ? session.targetDurationMinutes * 60 : 1500;
   const progressRatio = session && totalSeconds > 0 ? (totalSeconds - session.remainingSeconds) / totalSeconds : 0;
@@ -248,13 +257,15 @@ export function FocusTimerDrawer({
             className="absolute inset-0 bg-black pointer-events-auto backdrop-blur-md"
           />
 
-          {/* Focus Timer Sheet with iOS spring physics & swipe down to minimize */}
+          {/* Focus Timer Sheet with iOS spring physics & handle drag to minimize */}
           <motion.div
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
             transition={SPRING_SHEET}
             drag={!isFullScreen ? "y" : false}
+            dragControls={dragControls}
+            dragListener={false}
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 0.45 }}
             onDragEnd={(_, info) => {
@@ -262,17 +273,27 @@ export function FocusTimerDrawer({
                 onMinimize(true);
               }
             }}
-            className={`pointer-events-auto w-full mx-auto relative glass border-t border-neutral-800 shadow-2xl flex flex-col items-center transition-all duration-400 gpu-accelerated ${
+            className={`pointer-events-auto w-full mx-auto relative glass border-t border-neutral-800 shadow-2xl flex flex-col items-center transition-all duration-400 ${
               isFullScreen
                 ? "h-full max-w-full justify-center p-8 bg-neutral-950"
                 : "rounded-t-3xl max-w-lg p-6 bg-neutral-900/95 pb-10"
             }`}
           >
             {!isFullScreen && (
-              <div className="w-10 h-1 rounded-full bg-neutral-700 mb-3 sm:hidden" />
+              <div
+                onPointerDown={(e) => dragControls.start(e)}
+                className="w-full flex justify-center pb-3 -mt-2 touch-none cursor-grab sm:hidden"
+              >
+                <span className="w-10 h-1 rounded-full bg-neutral-700" />
+              </div>
             )}
             {/* Top Sheet Drag/Action Bar */}
-            <div className="w-full flex items-center justify-between mb-4">
+            <div
+              onPointerDown={(e) => {
+                if (!isFullScreen) dragControls.start(e);
+              }}
+              className="w-full flex items-center justify-between mb-4 touch-none"
+            >
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-red-500">
                 <motion.span
                   animate={{ scale: [1, 1.35, 1], opacity: [0.6, 1, 0.6] }}

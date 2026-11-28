@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import React, { useState } from "react";
+import { motion, AnimatePresence, useDragControls } from "framer-motion";
 import {
   X,
   Plus,
@@ -62,15 +62,7 @@ function AddTaskSheetContent({
   const [showMore, setShowMore] = useState(Boolean(prefill?.dueTime));
   const [recurrence, setRecurrence] = useState<Recurrence | undefined>(undefined);
   const [showRepeat, setShowRepeat] = useState(false);
-
-  // Lock the page behind the sheet so only the sheet itself can scroll
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, []);
+  const dragControls = useDragControls();
 
   // Keep the sheet inside the visible area when the keyboard opens (iOS & Android)
   const vvStyle = useVisualViewportStyle(true);
@@ -143,6 +135,8 @@ function AddTaskSheetContent({
             exit={{ y: "100%", opacity: 0 }}
             transition={SPRING_SHEET}
             drag="y"
+            dragControls={dragControls}
+            dragListener={false}
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 0.45 }}
             onDragEnd={(_, info) => {
@@ -151,15 +145,20 @@ function AddTaskSheetContent({
               }
             }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg flex flex-col rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 shadow-2xl max-h-full min-w-0 overflow-hidden gpu-accelerated"
+            className="w-full max-w-lg flex flex-col rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 shadow-2xl max-h-full min-w-0 overflow-hidden"
           >
-            {/* Grab handle (mobile) */}
-            <div className="sm:hidden flex justify-center pt-2">
-              <span className="w-10 h-1 rounded-full bg-neutral-700" />
-            </div>
+            {/* Grab handle + Header drag zone (does not block inner scrolling) */}
+            <div
+              onPointerDown={(e) => dragControls.start(e)}
+              className="touch-none flex-shrink-0"
+            >
+              {/* Grab handle (mobile) */}
+              <div className="sm:hidden flex justify-center pt-2">
+                <span className="w-10 h-1 rounded-full bg-neutral-700" />
+              </div>
 
-            {/* Header (fixed) */}
-            <div className="flex items-center justify-between gap-2 px-4 sm:px-6 pt-3 pb-2 flex-shrink-0">
+              {/* Header (fixed) */}
+              <div className="flex items-center justify-between gap-2 px-4 sm:px-6 pt-3 pb-2">
               <h2 className="text-base font-bold text-white tracking-tight truncate">New task</h2>
 
               <div className="flex items-center gap-1.5 flex-shrink-0">
@@ -185,6 +184,7 @@ function AddTaskSheetContent({
                 >
                   <X className="w-4 h-4" />
                 </button>
+              </div>
               </div>
             </div>
 

@@ -77,7 +77,10 @@ function FlowStateApp() {
   const [currentDate, setCurrentDate] = useState<number>(3);
 
   useEffect(() => {
-    setCurrentDate(new Date().getDate());
+    const frame = window.requestAnimationFrame(() => {
+      setCurrentDate(new Date().getDate());
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, []);
 
   // Global keyboard shortcuts (Cmd/Ctrl+K, N, 1-4, Esc)
@@ -164,12 +167,12 @@ function FlowStateApp() {
   return (
     <div
       style={{ height: "var(--app-h, 100dvh)" }}
-      className="absolute top-0 left-0 w-full [transform:translateZ(0)] flex bg-neutral-950 text-white selection:bg-red-500/30 selection:text-white overflow-hidden">
+      className="relative w-full flex bg-neutral-950 text-white selection:bg-red-500/30 selection:text-white overflow-hidden">
       {/* Desktop persistent sidebar + mobile drawer */}
       <DesktopSidebar />
       <MobileSidebarDrawer />
 
-      <div className="flex-1 min-w-0 flex flex-col h-full">
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col h-full">
       {/* Top Bar with View Mode Switcher */}
       <TopBar
         viewMode={viewMode}
@@ -179,7 +182,7 @@ function FlowStateApp() {
       />
 
       {/* Main View Area with Smooth Non-Blocking Transitions */}
-      <main className="flex-1 flex flex-col min-h-0 min-w-0 relative">
+      <main className="flex-1 flex flex-col min-h-0 min-w-0 relative overflow-hidden">
         <AnimatePresence initial={false}>
           {activeTab === "today" && (
             <motion.div
@@ -187,7 +190,7 @@ function FlowStateApp() {
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               transition={TAB_TRANSITION}
-              className="flex-1 flex flex-col min-h-0"
+              className="flex-1 flex flex-col min-h-0 overflow-hidden"
             >
               {viewMode === "list" ? (
                 <TodayView
@@ -223,7 +226,7 @@ function FlowStateApp() {
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               transition={TAB_TRANSITION}
-              className="flex-1 flex flex-col min-h-0"
+              className="flex-1 flex flex-col min-h-0 overflow-hidden"
             >
               <UpcomingView
                 tasks={tasks}
@@ -243,7 +246,7 @@ function FlowStateApp() {
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               transition={TAB_TRANSITION}
-              className="flex-1 flex flex-col min-h-0 min-w-0"
+              className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden"
             >
               {activeTab === "database" ? <DatabaseView /> : <PageView />}
             </motion.div>
@@ -255,7 +258,7 @@ function FlowStateApp() {
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               transition={TAB_TRANSITION}
-              className="flex-1 flex flex-col min-h-0"
+              className="flex-1 flex flex-col min-h-0 overflow-hidden"
             >
               <BrowseView
                 projects={projects}

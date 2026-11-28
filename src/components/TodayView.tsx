@@ -104,7 +104,8 @@ export const TodayView = React.memo(function TodayView({
   }, []);
 
   return (
-    <div className="flex-1 overflow-y-auto pb-32 px-4 pt-1 max-w-2xl mx-auto w-full">
+    <div className="flex-1 min-h-0 w-full overflow-y-auto overscroll-y-contain">
+      <div className="pb-32 px-4 pt-1 max-w-2xl mx-auto w-full">
       {/* Today Main Header */}
       <motion.div
         initial={{ opacity: 0, y: 18 }}
@@ -287,7 +288,7 @@ export const TodayView = React.memo(function TodayView({
 
         {todayActiveTasks.length > 0 ? (
           <div className="bg-neutral-900/30 rounded-2xl border border-neutral-800/80 overflow-hidden">
-            <AnimatePresence mode="popLayout" initial={false}>
+            <AnimatePresence initial={false}>
               {todayActiveTasks.map((task) => (
                 <TaskItem
                   key={task.id}
@@ -366,6 +367,7 @@ export const TodayView = React.memo(function TodayView({
           </AnimatePresence>
         </div>
       )}
+      </div>
     </div>
   );
 });

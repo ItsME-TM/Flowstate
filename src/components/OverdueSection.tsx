@@ -44,7 +44,7 @@ export function OverdueSection({
   };
 
   return (
-    <motion.div layout className="relative mb-6">
+    <div className="relative mb-6">
       {/* Section Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 py-2.5 px-3 sm:px-4 bg-neutral-900/40 rounded-xl border border-red-500/10 backdrop-blur-sm">
         <div className="flex items-center gap-2">
@@ -151,6 +151,6 @@ export function OverdueSection({
           </motion.div>
         )}
       </AnimatePresence>
-    </motion.div>
+    </div>
   );
 }

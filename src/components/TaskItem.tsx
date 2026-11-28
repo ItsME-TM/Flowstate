@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef } from "react";
+import React from "react";
 import {
   Calendar,
   Clock,
@@ -11,7 +11,7 @@ import {
   Flag,
   Repeat,
 } from "lucide-react";
-import { motion, useMotionValue, useTransform, PanInfo } from "framer-motion";
+import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { Task, Project } from "@/types/flowstate";
 import { formatFriendlyDate, isDateOverdue } from "@/lib/storage";
@@ -38,20 +38,6 @@ export const TaskItem = React.memo(function TaskItem({
   const isOverdue = !task.isCompleted && isDateOverdue(task.dueDate);
   const completedSubtasks = task.subtasks?.filter((s) => s.isCompleted).length || 0;
   const totalSubtasks = task.subtasks?.length || 0;
-  const dragX = useMotionValue(0);
-  const didSwipeRef = useRef(false);
-  const completeBgOpacity = useTransform(dragX, [0, 72], [0, 1]);
-  const deleteBgOpacity = useTransform(dragX, [-72, 0], [1, 0]);
-
-  const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
-    if (info.offset.x > 80) {
-      didSwipeRef.current = true;
-      onToggle();
-    } else if (info.offset.x < -80 && onDelete) {
-      didSwipeRef.current = true;
-      onDelete();
-    }
-  };
 
   const priorityColor = {
     1: "text-red-500 fill-red-500/20",
@@ -61,84 +47,50 @@ export const TaskItem = React.memo(function TaskItem({
   }[task.priority || 4];
 
   return (
-    <div className="relative overflow-hidden border-b border-neutral-800/80 last:border-b-0">
-      {/* Swipe reveal backgrounds */}
-      <motion.div
-        style={{ opacity: completeBgOpacity }}
-        className="absolute inset-y-0 left-0 w-28 bg-emerald-500/20 flex items-center pl-4 pointer-events-none"
-      >
-        <Check className="w-4 h-4 text-emerald-400 stroke-[2.5]" />
-      </motion.div>
-      {onDelete && (
-        <motion.div
-          style={{ opacity: deleteBgOpacity }}
-          className="absolute inset-y-0 right-0 w-28 bg-red-500/20 flex items-center justify-end pr-4 pointer-events-none"
-        >
-          <Trash2 className="w-4 h-4 text-red-400" />
-        </motion.div>
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, transition: { duration: 0.14 } }}
+      transition={{ duration: 0.2, ease: IOS_EASE }}
+      onClick={onPress}
+      className={cn(
+        "group relative flex items-start gap-2.5 sm:gap-3 px-3 sm:px-4 py-3.5 border-b border-neutral-800/80 last:border-b-0 bg-neutral-950/20 transition-colors duration-200 cursor-pointer select-none",
+        "hover:bg-neutral-900/50 active:bg-neutral-900/75",
+        task.isCompleted && "opacity-60 bg-neutral-950/40"
       )}
-
-      <motion.div
-        layout
-        style={{ x: dragX }}
-        drag="x"
-        dragConstraints={{ left: 0, right: 0 }}
-        dragElastic={{ left: onDelete ? 0.35 : 0.05, right: 0.35 }}
-        dragSnapToOrigin
-        onDragEnd={handleDragEnd}
-        initial={{ opacity: 0, y: 10, scale: 0.985 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.95, height: 0 }}
-        whileTap={{ scale: 0.99 }}
-        transition={{ duration: 0.24, ease: IOS_EASE }}
-        onClick={() => {
-          if (didSwipeRef.current) {
-            didSwipeRef.current = false;
-            return;
-          }
-          onPress();
-        }}
-        className={cn(
-          "group relative flex items-start gap-3 sm:gap-3.5 px-3 sm:px-4 py-3.5 bg-neutral-950/20 transition-colors duration-200 cursor-pointer select-none gpu-accelerated",
-          "hover:bg-neutral-900/50 active:bg-neutral-900/80",
-          task.isCompleted && "opacity-60 bg-neutral-950/40"
-        )}
-      >
-      {/* Checkbox button with gentle bouncy spring */}
-      <motion.button
+    >
+      {/* Generous tap target around the checkbox so completing a task never misses */}
+      <button
         type="button"
-        whileTap={{ scale: 0.8 }}
-        transition={SPRING_BOUNCE}
+        onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
           onToggle();
         }}
-        className={cn(
-          "w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 mt-0.5 transition-all duration-300",
-          task.isCompleted
-            ? "bg-neutral-700 border-neutral-700 text-white"
-            : isOverdue
-            ? "border-red-500/80 hover:border-red-400 hover:bg-red-500/10"
-            : task.priority === 1
-            ? "border-red-500 hover:bg-red-500/10"
-            : task.priority === 2
-            ? "border-amber-500 hover:bg-amber-500/10"
-            : "border-neutral-500 hover:border-neutral-300 hover:bg-neutral-500/10"
-        )}
+        className="w-10 h-10 -m-2.5 flex items-center justify-center flex-shrink-0 rounded-full active:scale-90 transition-transform"
         aria-label={task.isCompleted ? "Mark incomplete" : "Mark complete"}
       >
-        {task.isCompleted ? (
-          <motion.div
-            initial={{ scale: 0, rotate: -20 }}
-            animate={{ scale: 1, rotate: 0 }}
-            transition={{ type: "spring", damping: 20, stiffness: 300 }}
-          >
+        <span
+          className={cn(
+            "w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors duration-200",
+            task.isCompleted
+              ? "bg-neutral-700 border-neutral-700 text-white"
+              : isOverdue
+              ? "border-red-500/80 hover:border-red-400 hover:bg-red-500/10"
+              : task.priority === 1
+              ? "border-red-500 hover:bg-red-500/10"
+              : task.priority === 2
+              ? "border-amber-500 hover:bg-amber-500/10"
+              : "border-neutral-500 hover:border-neutral-300 hover:bg-neutral-500/10"
+          )}
+        >
+          {task.isCompleted ? (
             <Check className="w-3 h-3 stroke-[3]" />
-          </motion.div>
-        ) : isOverdue ? (
-          <div className="w-1.5 h-1.5 rounded-full bg-red-500" />
-        ) : null}
-      </motion.button>
+          ) : isOverdue ? (
+            <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+          ) : null}
+        </span>
+      </button>
 
       {/* Main Content */}
       <div className="flex-1 min-w-0">
@@ -267,7 +219,6 @@ export const TaskItem = React.memo(function TaskItem({
           </motion.button>
         )}
       </div>
-      </motion.div>
-    </div>
+    </motion.div>
   );
 });

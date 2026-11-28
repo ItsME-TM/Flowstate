@@ -94,7 +94,8 @@ export const UpcomingView = React.memo(function UpcomingView({
   );
 
   return (
-    <div className="flex-1 overflow-y-auto pb-32 px-4 pt-1 max-w-2xl mx-auto w-full">
+    <div className="flex-1 min-h-0 w-full overflow-y-auto overscroll-y-contain">
+      <div className="pb-32 px-4 pt-1 max-w-2xl mx-auto w-full">
       {/* Header */}
       <motion.div
         initial={{ opacity: 0, y: 15 }}
@@ -195,7 +196,7 @@ export const UpcomingView = React.memo(function UpcomingView({
 
           {displayedTasks.length > 0 ? (
             <div className="bg-neutral-900/40 rounded-2xl border border-neutral-800 overflow-hidden">
-              <AnimatePresence mode="popLayout" initial={false}>
+              <AnimatePresence initial={false}>
                 {displayedTasks.map((task) => (
                   <TaskItem
                     key={task.id}
@@ -238,7 +239,7 @@ export const UpcomingView = React.memo(function UpcomingView({
 
             {tomorrowTasks.length > 0 ? (
               <div className="bg-neutral-900/30 rounded-2xl border border-neutral-800/80 overflow-hidden">
-                <AnimatePresence mode="popLayout" initial={false}>
+                <AnimatePresence initial={false}>
                   {tomorrowTasks.map((task) => (
                     <TaskItem
                       key={task.id}
@@ -273,7 +274,7 @@ export const UpcomingView = React.memo(function UpcomingView({
               </div>
 
               <div className="bg-neutral-900/30 rounded-2xl border border-neutral-800/80 overflow-hidden">
-                <AnimatePresence mode="popLayout" initial={false}>
+                <AnimatePresence initial={false}>
                   {thisWeekTasks.map((task) => (
                     <TaskItem
                       key={task.id}
@@ -304,7 +305,7 @@ export const UpcomingView = React.memo(function UpcomingView({
               </div>
 
               <div className="bg-neutral-900/30 rounded-2xl border border-neutral-800/80 overflow-hidden">
-                <AnimatePresence mode="popLayout" initial={false}>
+                <AnimatePresence initial={false}>
                   {laterTasks.map((task) => (
                     <TaskItem
                       key={task.id}
@@ -322,6 +323,7 @@ export const UpcomingView = React.memo(function UpcomingView({
           )}
         </div>
       )}
+      </div>
     </div>
   );
 });
