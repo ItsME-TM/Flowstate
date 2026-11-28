@@ -186,7 +186,8 @@ function FlowStateApp() {
 
   return (
     <div
-      className="fixed inset-0 w-full flex bg-neutral-950 text-white selection:bg-red-500/30 selection:text-white overflow-hidden">
+      style={{ height: "var(--app-h, 100dvh)" }}
+      className="fixed top-0 inset-x-0 w-full flex bg-neutral-950 text-white selection:bg-red-500/30 selection:text-white overflow-hidden">
       {/* Desktop persistent sidebar + mobile drawer */}
       <DesktopSidebar />
       <MobileSidebarDrawer />

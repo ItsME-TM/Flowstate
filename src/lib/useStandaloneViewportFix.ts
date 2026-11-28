@@ -11,11 +11,35 @@ import { useEffect } from "react";
 export function useStandaloneViewportFix() {
   useEffect(() => {
     const root = document.documentElement;
+    const isIOS = "standalone" in navigator; // only iOS Safari defines navigator.standalone
+    // The short-viewport bug is roughly the status-bar height; anything bigger is the keyboard, not the bug
+    const MAX_VIEWPORT_GAP_PX = 160;
+
+    const getFullScreenHeight = (innerHeight: number) => {
+      if (!isIOS) return innerHeight;
+
+      const isStandalone =
+        (navigator as Navigator & { standalone?: boolean }).standalone === true ||
+        window.matchMedia("(display-mode: standalone)").matches;
+      if (!isStandalone) return innerHeight;
+
+      const isPortrait = window.innerHeight >= window.innerWidth;
+      const longSide = Math.max(window.screen.width, window.screen.height);
+      const shortSide = Math.min(window.screen.width, window.screen.height);
+      const screenHeight = isPortrait ? longSide : shortSide;
+
+      const gap = screenHeight - innerHeight;
+      if (gap > 0 && gap < MAX_VIEWPORT_GAP_PX) return screenHeight;
+      return innerHeight;
+    };
 
     const apply = () => {
-      // Always follow the true visible viewport height so the bottom never overflows off-screen
-      const height = window.innerHeight;
+      // iOS home-screen apps can report a viewport shorter than the screen, leaving a black strip
+      // at the bottom. Grow the shell to the real screen height in that case.
+      const height = getFullScreenHeight(window.innerHeight);
       root.style.setProperty("--app-h", height + "px");
+      // Fixed elements anchor to the short viewport, so bottom-docked UI uses this to drop into the gap
+      root.style.setProperty("--app-bottom-gap", height - window.innerHeight + "px");
     };
 
     const settle = () => {
