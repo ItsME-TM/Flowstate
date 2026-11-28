@@ -29,8 +29,18 @@
 
 html {
   height: 100%;
+  background: #0a0a0a;
   -webkit-tap-highlight-color: transparent;
   scroll-behavior: smooth;
+}
+
+/* iOS 26 home-screen bug (WebKit 301108): with viewport-fit=cover + black-translucent, a document
+   that is only 100% tall gets a viewport short by the status bar, leaving an unpainted black strip
+   at the bottom. Making the document taller than that makes iOS use the full screen. */
+@media (display-mode: standalone) {
+  html {
+    min-height: calc(100% + env(safe-area-inset-top, 0px));
+  }
 }
 
 body {
