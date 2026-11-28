@@ -1,13 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  FolderKanban,
   Flame,
   Clock,
   CheckCircle2,
-  Filter,
   Plus,
   Download,
   Upload,
@@ -16,25 +14,30 @@ import {
   ChevronRight,
   TrendingUp,
   X,
-  Target,
+  Pencil,
+  FileSpreadsheet,
+  History,
 } from "lucide-react";
-import { Task, Project, ActivityLog, SmartFilterType } from "@/types/flowstate";
+import { Task, Project, ActivityLog, SmartFilterType, ActivityActionType } from "@/types/flowstate";
 import { Star } from "lucide-react";
 import { TaskItem } from "./TaskItem";
 import { useFlowState } from "@/context/FlowStateContext";
-import { IOS_EASE, modalVariants, SPRING_BOUNCE } from "@/lib/animations";
+import { IOS_EASE, modalVariants } from "@/lib/animations";
+import { computeDailyStreak, computeWeeklyActivity } from "@/lib/analytics";
 
 interface BrowseViewProps {
   projects: Project[];
   tasks: Task[];
   activityLogs: ActivityLog[];
   onAddProject: (name: string, color: string, targetWeeklyHours: number) => void;
+  onUpdateProject?: (id: string, updates: Partial<Project>) => void;
   onDeleteProject: (id: string) => void;
   onTaskToggle: (id: string) => void;
   onTaskPress: (id: string) => void;
   onStartFocus: (id: string) => void;
   onDeleteTask: (id: string) => void;
   onExportBackup: () => void;
+  onExportCsv?: () => void;
   onImportBackup: (json: string) => boolean;
   onResetAll: () => void;
 }
@@ -54,12 +57,14 @@ export function BrowseView({
   tasks,
   activityLogs,
   onAddProject,
+  onUpdateProject,
   onDeleteProject,
   onTaskToggle,
   onTaskPress,
   onStartFocus,
   onDeleteTask,
   onExportBackup,
+  onExportCsv,
   onImportBackup,
   onResetAll,
 }: BrowseViewProps) {
@@ -71,9 +76,13 @@ export function BrowseView({
   } | null>(null);
 
   const [newProjectModalOpen, setNewProjectModalOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [newProjName, setNewProjName] = useState("");
   const [newProjColor, setNewProjColor] = useState(PRESET_COLORS[0]);
   const [newProjTargetHours, setNewProjTargetHours] = useState(10);
+
+  const [historyModalOpen, setHistoryModalOpen] = useState(false);
+  const [historyFilter, setHistoryFilter] = useState<"ALL" | ActivityActionType>("ALL");
 
   const [importJsonText, setImportJsonText] = useState("");
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -89,12 +98,47 @@ export function BrowseView({
     0
   );
   const totalHoursSpent = (totalMinutesSpent / 60).toFixed(1);
+  const streakDays = useMemo(() => computeDailyStreak(tasks, activityLogs), [tasks, activityLogs]);
+  const weeklyActivity = useMemo(() => computeWeeklyActivity(tasks, activityLogs), [tasks, activityLogs]);
+  const maxWeeklyScore = useMemo(
+    () =>
+      Math.max(
+        1,
+        ...weeklyActivity.map((d) => d.focusMinutes > 0 ? d.focusMinutes : d.completedCount * 15)
+      ),
+    [weeklyActivity]
+  );
 
-  // Handle project creation
-  const handleCreateProject = (e: React.FormEvent) => {
+  // Handle project creation / editing
+  const openCreateProject = () => {
+    setEditingProject(null);
+    setNewProjName("");
+    setNewProjColor(PRESET_COLORS[0]);
+    setNewProjTargetHours(10);
+    setNewProjectModalOpen(true);
+  };
+
+  const openEditProject = (proj: Project) => {
+    setEditingProject(proj);
+    setNewProjName(proj.name);
+    setNewProjColor(proj.color);
+    setNewProjTargetHours(proj.targetWeeklyHours || 0);
+    setNewProjectModalOpen(true);
+  };
+
+  const handleSaveProject = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newProjName.trim()) return;
-    onAddProject(newProjName, newProjColor, Number(newProjTargetHours) || 0);
+    if (editingProject && onUpdateProject) {
+      onUpdateProject(editingProject.id, {
+        name: newProjName.trim(),
+        color: newProjColor,
+        targetWeeklyHours: Number(newProjTargetHours) || 0,
+      });
+    } else {
+      onAddProject(newProjName, newProjColor, Number(newProjTargetHours) || 0);
+    }
+    setEditingProject(null);
     setNewProjName("");
     setNewProjTargetHours(10);
     setNewProjectModalOpen(false);
@@ -175,8 +219,10 @@ export function BrowseView({
               <Flame className="w-4 h-4 fill-current" />
               <span>Streak</span>
             </div>
-            <p className="text-xl font-bold text-white font-mono">5 Days</p>
-            <p className="text-[10px] text-neutral-500 mt-0.5">Consistency streak</p>
+            <p className="text-xl font-bold text-white font-mono">
+              {streakDays} {streakDays === 1 ? "Day" : "Days"}
+            </p>
+            <p className="text-[10px] text-neutral-500 mt-0.5">Active daily streak</p>
           </div>
 
           {/* Card 2: Logged Hours */}
@@ -209,6 +255,39 @@ export function BrowseView({
             <p className="text-[10px] text-neutral-500 mt-0.5">Finished tasks</p>
           </div>
         </div>
+
+        {/* 7-Day Activity Bar Chart */}
+        <div className="mt-3 p-3.5 rounded-2xl bg-neutral-900/50 border border-neutral-800/80 glass">
+          <div className="flex items-center justify-between text-[11px] mb-2.5">
+            <span className="text-neutral-300 font-semibold">Last 7 Days Momentum</span>
+            <span className="text-neutral-500 font-mono">
+              {weeklyActivity.reduce((s, d) => s + d.completedCount, 0)} done •{" "}
+              {weeklyActivity.reduce((s, d) => s + d.focusMinutes, 0)}m focus
+            </span>
+          </div>
+          <div className="grid grid-cols-7 gap-2 items-end h-16">
+            {weeklyActivity.map((day) => {
+              const score = day.focusMinutes > 0 ? day.focusMinutes : day.completedCount * 15;
+              const pct = score > 0 ? Math.max(14, Math.round((score / maxWeeklyScore) * 100)) : 6;
+              return (
+                <div key={day.dateKey} className="flex flex-col items-center gap-1 h-full justify-end">
+                  <div className="w-full flex-1 flex items-end justify-center">
+                    <div
+                      title={`${day.label}: ${day.completedCount} tasks, ${day.focusMinutes}m focus`}
+                      className={`w-full max-w-[22px] rounded-t-md transition-all ${
+                        score > 0
+                          ? "bg-gradient-to-t from-red-600 to-amber-400"
+                          : "bg-neutral-800/70"
+                      }`}
+                      style={{ height: `${pct}%` }}
+                    />
+                  </div>
+                  <span className="text-[10px] font-mono text-neutral-500">{day.label}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {/* 2. Projects Section */}
@@ -219,7 +298,7 @@ export function BrowseView({
           </h2>
           <button
             type="button"
-            onClick={() => setNewProjectModalOpen(true)}
+            onClick={openCreateProject}
             className="flex items-center gap-1 text-xs text-red-400 hover:text-red-300 font-medium"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -235,7 +314,12 @@ export function BrowseView({
               (sum, t) => sum + (t.actualMinutesSpent || 0),
               0
             );
-            const spentHours = (spentMins / 60).toFixed(1);
+            const spentHoursNum = spentMins / 60;
+            const spentHours = spentHoursNum.toFixed(1);
+            const goalPct =
+              proj.targetWeeklyHours > 0
+                ? Math.min(100, Math.round((spentHoursNum / proj.targetWeeklyHours) * 100))
+                : 0;
 
             return (
               <div
@@ -247,14 +331,14 @@ export function BrowseView({
                     projectId: proj.id,
                   })
                 }
-                className="group p-3.5 rounded-2xl bg-neutral-900/40 border border-neutral-800/80 hover:border-neutral-700 transition-all cursor-pointer flex items-center justify-between glass"
+                className="group p-3.5 rounded-2xl bg-neutral-900/40 border border-neutral-800/80 hover:border-neutral-700 transition-all cursor-pointer flex items-center justify-between gap-2 glass"
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-3 min-w-0 flex-1">
                   <div
                     className="w-3.5 h-3.5 rounded-full flex-shrink-0 shadow-sm"
                     style={{ backgroundColor: proj.color }}
                   />
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-white truncate">
                       {proj.name}
                     </p>
@@ -264,10 +348,32 @@ export function BrowseView({
                         <span>• Goal: {spentHours}/{proj.targetWeeklyHours}h weekly</span>
                       )}
                     </p>
+                    {proj.targetWeeklyHours > 0 && (
+                      <div className="mt-1.5 h-1.5 w-full max-w-[200px] rounded-full bg-neutral-800 overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{ width: `${goalPct}%`, backgroundColor: proj.color }}
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
+                <div className="flex items-center gap-1 sm:gap-1.5 flex-shrink-0">
+                  {onUpdateProject && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openEditProject(proj);
+                      }}
+                      className="sm:opacity-0 sm:group-hover:opacity-100 p-1.5 rounded-full text-neutral-500 hover:text-white hover:bg-neutral-800 transition-all"
+                      title="Edit project"
+                      aria-label="Edit project"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={(e) => {
@@ -392,9 +498,21 @@ export function BrowseView({
 
       {/* 4. Recent Activity Log */}
       <div className="mb-6">
-        <h2 className="text-xs font-semibold text-neutral-400 uppercase tracking-wider mb-2.5 px-1">
-          Recent Activity Log
-        </h2>
+        <div className="flex items-center justify-between mb-2.5 px-1">
+          <h2 className="text-xs font-semibold text-neutral-400 uppercase tracking-wider">
+            Recent Activity Log
+          </h2>
+          {activityLogs.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setHistoryModalOpen(true)}
+              className="flex items-center gap-1 text-xs text-red-400 hover:text-red-300 font-medium"
+            >
+              <History className="w-3.5 h-3.5" />
+              <span>View all ({activityLogs.length})</span>
+            </button>
+          )}
+        </div>
 
         <div className="bg-neutral-900/30 rounded-2xl border border-neutral-800 divide-y divide-neutral-800 overflow-hidden">
           {activityLogs.slice(0, 5).map((log) => (
@@ -430,15 +548,26 @@ export function BrowseView({
           Data & Local Storage
         </h2>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {/* Export JSON */}
           <button
             onClick={onExportBackup}
             className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-neutral-900 border border-neutral-800 hover:border-neutral-700 text-xs font-medium text-white transition-all"
           >
             <Download className="w-3.5 h-3.5 text-red-500" />
-            <span>Export Backup</span>
+            <span>Export JSON</span>
           </button>
+
+          {/* Export CSV */}
+          {onExportCsv && (
+            <button
+              onClick={onExportCsv}
+              className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-neutral-900 border border-neutral-800 hover:border-neutral-700 text-xs font-medium text-white transition-all"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Export CSV</span>
+            </button>
+          )}
 
           {/* Import JSON */}
           <button
@@ -446,7 +575,7 @@ export function BrowseView({
             className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-neutral-900 border border-neutral-800 hover:border-neutral-700 text-xs font-medium text-white transition-all"
           >
             <Upload className="w-3.5 h-3.5 text-blue-400" />
-            <span>Import Backup</span>
+            <span>Import JSON</span>
           </button>
 
           {/* Reset Demo Data */}
@@ -465,7 +594,7 @@ export function BrowseView({
       </div>
 
       {/* Modals */}
-      {/* 1. New Project Modal */}
+      {/* 1. Create / Edit Project Modal */}
       <AnimatePresence>
         {newProjectModalOpen && (
           <motion.div
@@ -485,7 +614,9 @@ export function BrowseView({
               className="w-full max-w-sm rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-6 pb-[max(1rem,env(safe-area-inset-bottom))] glass shadow-2xl gpu-accelerated"
             >
               <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-bold text-white">Create Project</h3>
+                <h3 className="text-lg font-bold text-white">
+                  {editingProject ? "Edit Project" : "Create Project"}
+                </h3>
                 <button
                   onClick={() => setNewProjectModalOpen(false)}
                   className="p-1 text-neutral-400 hover:text-white"
@@ -494,7 +625,7 @@ export function BrowseView({
                 </button>
               </div>
 
-              <form onSubmit={handleCreateProject} className="space-y-4">
+              <form onSubmit={handleSaveProject} className="space-y-4">
                 <div>
                   <label className="text-xs text-neutral-400 font-medium block mb-1">
                     Project Name
@@ -534,7 +665,7 @@ export function BrowseView({
                   </label>
                   <input
                     type="number"
-                    min="1"
+                    min="0"
                     max="80"
                     value={newProjTargetHours}
                     onChange={(e) => setNewProjTargetHours(Number(e.target.value))}
@@ -678,6 +809,95 @@ export function BrowseView({
                   </button>
                 </div>
               </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* 4. Full Activity History Modal */}
+      <AnimatePresence>
+        {historyModalOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25, ease: IOS_EASE }}
+            className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm"
+            onClick={() => setHistoryModalOpen(false)}
+          >
+            <motion.div
+              variants={modalVariants}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] glass shadow-2xl max-h-[85dvh] flex flex-col"
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
+                <h3 className="text-base font-bold text-white">Activity History</h3>
+                <button
+                  type="button"
+                  onClick={() => setHistoryModalOpen(false)}
+                  className="p-1 text-neutral-400 hover:text-white"
+                  aria-label="Close history"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-2.5 border-b border-neutral-800/80">
+                {(["ALL", "COMPLETED", "FOCUS_SESSION", "RESCHEDULED", "CREATED", "DELETED"] as const).map(
+                  (action) => (
+                    <button
+                      key={action}
+                      type="button"
+                      onClick={() => setHistoryFilter(action)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                        historyFilter === action
+                          ? "bg-red-500 text-white"
+                          : "bg-neutral-800 text-neutral-400 hover:text-white"
+                      }`}
+                    >
+                      {action === "ALL" ? "All" : action.replace("_", " ")}
+                    </button>
+                  )
+                )}
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-neutral-800/70">
+                {activityLogs
+                  .filter((l) => historyFilter === "ALL" || l.actionType === historyFilter)
+                  .map((log) => (
+                    <div key={log.id} className="py-3 flex items-center justify-between gap-3 text-xs">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-white font-medium truncate">{log.taskTitle}</p>
+                        <p className="text-[11px] text-neutral-500 mt-0.5">
+                          <span className="font-mono text-neutral-300">{log.actionType}</span>
+                          {log.metadata?.minutesSpent ? (
+                            <span className="text-emerald-400 ml-1.5">
+                              ({log.metadata.minutesSpent}m logged)
+                            </span>
+                          ) : null}
+                          {log.metadata?.newDueDate ? (
+                            <span className="text-amber-400 ml-1.5">
+                              → {log.metadata.newDueDate}
+                            </span>
+                          ) : null}
+                        </p>
+                      </div>
+                      <span className="text-[10px] text-neutral-500 font-mono flex-shrink-0">
+                        {new Date(log.createdAt).toLocaleDateString(undefined, {
+                          month: "short",
+                          day: "numeric",
+                        })}{" "}
+                        {new Date(log.createdAt).toLocaleTimeString([], {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                    </div>
+                  ))}
+              </div>
             </motion.div>
           </motion.div>
         )}

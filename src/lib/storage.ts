@@ -377,6 +377,50 @@ export class StorageService {
     return JSON.stringify(backup, null, 2);
   }
 
+  static exportTasksCsv(): string {
+    const tasks = this.getTasks();
+    const projects = new Map(this.getProjects().map((p) => [p.id, p.name]));
+    const escape = (val: string | number | boolean | undefined) => {
+      const str = String(val ?? "");
+      return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+    };
+    const header = [
+      "ID",
+      "Title",
+      "Project",
+      "Priority",
+      "Status",
+      "Due Date",
+      "Due Time",
+      "Planned Minutes",
+      "Actual Minutes",
+      "Tags",
+      "Completed",
+      "Created At",
+    ].join(",");
+
+    const rows = tasks.map((t) =>
+      [
+        t.id,
+        t.title,
+        projects.get(t.projectId) || "Inbox",
+        `P${t.priority || 4}`,
+        getTaskStatus(t),
+        t.dueDate || "",
+        t.dueTime || "",
+        t.durationMinutes || 0,
+        t.actualMinutesSpent || 0,
+        (t.tags || []).join(" "),
+        t.isCompleted ? "Yes" : "No",
+        t.createdAt,
+      ]
+        .map(escape)
+        .join(",")
+    );
+
+    return [header, ...rows].join("\n");
+  }
+
   static importBackup(jsonString: string): boolean {
     try {
       const parsed = JSON.parse(jsonString);

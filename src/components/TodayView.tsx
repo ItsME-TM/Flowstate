@@ -52,6 +52,7 @@ export const TodayView = React.memo(function TodayView({
   const [isOverdueExpanded, setIsOverdueExpanded] = useState(true);
   const [showCompleted, setShowCompleted] = useState(false);
   const [quickTitle, setQuickTitle] = useState("");
+  const [quickFilter, setQuickFilter] = useState<"all" | "p1" | "quick" | "deep" | string>("all");
 
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
 
@@ -70,6 +71,17 @@ export const TodayView = React.memo(function TodayView({
         )
         .sort((a, b) => (a.priority || 4) - (b.priority || 4)),
     [tasks]
+  );
+  const filteredTodayActiveTasks = useMemo(() => {
+    if (quickFilter === "all") return todayActiveTasks;
+    if (quickFilter === "p1") return todayActiveTasks.filter((t) => t.priority === 1);
+    if (quickFilter === "quick") return todayActiveTasks.filter((t) => (t.durationMinutes || 25) <= 15);
+    if (quickFilter === "deep") return todayActiveTasks.filter((t) => (t.durationMinutes || 25) >= 45);
+    return todayActiveTasks.filter((t) => t.projectId === quickFilter);
+  }, [todayActiveTasks, quickFilter]);
+  const todayActiveProjectIds = useMemo(
+    () => Array.from(new Set(todayActiveTasks.map((t) => t.projectId))),
+    [todayActiveTasks]
   );
   const todayCompletedTasks = useMemo(
     () => tasks.filter((t) => t.isCompleted && (isDateToday(t.dueDate) || !t.dueDate)),
@@ -201,16 +213,66 @@ export const TodayView = React.memo(function TodayView({
         onDeleteTask={onDeleteTask}
       />
 
-      {/* Active Today Tasks */}
+        {/* Active Today Tasks */}
       <div className="mb-6">
         <div className="flex items-center justify-between py-2 px-1 mb-1">
           <h2 className="font-semibold text-white text-[15px] tracking-tight">
             Today&apos;s Focus
           </h2>
           <span className="text-xs text-neutral-500">
-            {todayActiveTasks.length} active
+            {filteredTodayActiveTasks.length}
+            {quickFilter !== "all" ? ` of ${todayActiveTasks.length}` : ""} active
           </span>
         </div>
+
+        {/* Quick Filter Strip */}
+        {todayActiveTasks.length > 0 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2.5">
+            {(
+              [
+                { key: "all", label: "All" },
+                { key: "p1", label: "P1 Urgent" },
+                { key: "quick", label: "Quick <=15m" },
+                { key: "deep", label: "Deep >=45m" },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                onClick={() => setQuickFilter(f.key)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap flex-shrink-0 transition-colors ${
+                  quickFilter === f.key
+                    ? "bg-red-500/15 border-red-500/50 text-red-300"
+                    : "bg-neutral-900/70 border-neutral-800 text-neutral-400 hover:text-white"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+            {todayActiveProjectIds.map((pid) => {
+              const proj = projectMap.get(pid);
+              if (!proj) return null;
+              return (
+                <button
+                  key={pid}
+                  type="button"
+                  onClick={() => setQuickFilter(quickFilter === pid ? "all" : pid)}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap flex-shrink-0 transition-colors ${
+                    quickFilter === pid
+                      ? "bg-neutral-800 border-neutral-600 text-white"
+                      : "bg-neutral-900/70 border-neutral-800 text-neutral-400 hover:text-white"
+                  }`}
+                >
+                  <span
+                    className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                    style={{ backgroundColor: proj.color }}
+                  />
+                  <span>{proj.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Inline Quick-Add with Smart Parsing */}
         {onQuickAddTask && (
@@ -286,10 +348,10 @@ export const TodayView = React.memo(function TodayView({
           </form>
         )}
 
-        {todayActiveTasks.length > 0 ? (
+        {filteredTodayActiveTasks.length > 0 ? (
           <div className="bg-neutral-900/30 rounded-2xl border border-neutral-800/80 overflow-hidden">
             <AnimatePresence initial={false}>
-              {todayActiveTasks.map((task) => (
+              {filteredTodayActiveTasks.map((task) => (
                 <TaskItem
                   key={task.id}
                   task={task}
@@ -301,6 +363,17 @@ export const TodayView = React.memo(function TodayView({
                 />
               ))}
             </AnimatePresence>
+          </div>
+        ) : todayActiveTasks.length > 0 ? (
+          <div className="p-6 rounded-2xl bg-neutral-900/20 border border-neutral-800/60 text-center">
+            <p className="text-xs text-neutral-400">No active tasks match this filter.</p>
+            <button
+              type="button"
+              onClick={() => setQuickFilter("all")}
+              className="mt-2.5 px-3 py-1 rounded-full bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-medium transition-colors"
+            >
+              Show all today
+            </button>
           </div>
         ) : (
           <div className="p-8 rounded-2xl bg-neutral-900/20 border border-neutral-800/60 text-center">

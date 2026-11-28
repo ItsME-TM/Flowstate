@@ -16,12 +16,14 @@ import {
   CheckSquare,
   Repeat,
   SkipForward,
+  Bell,
 } from "lucide-react";
 import { Task, Project, Priority, Block, TaskStatus } from "@/types/flowstate";
 import { getTaskStatus } from "@/lib/storage";
 import { RecurrencePicker } from "@/components/RecurrencePicker";
 import { describeRecurrence, normalizeRecurrence, nextOccurrence } from "@/lib/recurrence";
 import { formatFriendlyDate } from "@/lib/storage";
+import { toDateTimeLocalValue } from "@/lib/analytics";
 import { BlockEditor } from "@/components/BlockEditor";
 import { PropertyEditor, PropertyModal } from "@/components/DatabaseView";
 import { useFlowState } from "@/context/FlowStateContext";
@@ -338,6 +340,19 @@ export function TaskDetailModal({
                   />
                 </div>
 
+                {/* Scheduled Time */}
+                <div>
+                  <label className="text-[11px] font-medium text-neutral-400 block mb-1">
+                    Scheduled Time
+                  </label>
+                  <input
+                    type="time"
+                    value={task.dueTime || ""}
+                    onChange={(e) => onUpdate(task.id, { dueTime: e.target.value || undefined })}
+                    className="block w-full min-w-0 max-w-full appearance-none bg-neutral-900 border border-neutral-700/80 rounded-xl px-2.5 py-1.5 text-xs text-white outline-none font-mono focus:border-red-500"
+                  />
+                </div>
+
                 {/* Duration Minutes */}
                 <div>
                   <label className="text-[11px] font-medium text-neutral-400 block mb-1">
@@ -411,6 +426,65 @@ export function TaskDetailModal({
                     ))}
                   </select>
                 </div>
+              </div>
+
+              {/* Reminder */}
+              <div className="p-3 rounded-2xl bg-neutral-950/40 border border-neutral-800/80 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-[11px] font-semibold text-neutral-400">
+                    <Bell className="w-3.5 h-3.5" /> Reminder
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {[
+                      { label: "+15m", mins: 15 },
+                      { label: "+1h", mins: 60 },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => {
+                          if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
+                            void Notification.requestPermission();
+                          }
+                          onUpdate(task.id, {
+                            reminderAt: new Date(Date.now() + preset.mins * 60_000).toISOString(),
+                          });
+                        }}
+                        className="px-2 py-0.5 rounded-full bg-neutral-800 hover:bg-neutral-700 text-[10px] font-semibold text-neutral-300 transition-colors"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                    {task.reminderAt && (
+                      <button
+                        type="button"
+                        onClick={() => onUpdate(task.id, { reminderAt: undefined })}
+                        className="px-2 py-0.5 rounded-full bg-neutral-800 hover:text-red-400 text-[10px] font-semibold text-neutral-400 transition-colors"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <input
+                  type="datetime-local"
+                  value={toDateTimeLocalValue(task.reminderAt)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (!val) {
+                      onUpdate(task.id, { reminderAt: undefined });
+                      return;
+                    }
+                    if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
+                      void Notification.requestPermission();
+                    }
+                    const d = new Date(val);
+                    if (!Number.isNaN(d.getTime())) {
+                      onUpdate(task.id, { reminderAt: d.toISOString() });
+                    }
+                  }}
+                  className="block w-full min-w-0 max-w-full appearance-none bg-neutral-900 border border-neutral-700/80 rounded-xl px-2.5 py-1.5 text-xs text-white outline-none font-mono focus:border-red-500"
+                />
               </div>
 
               {/* Repeat */}

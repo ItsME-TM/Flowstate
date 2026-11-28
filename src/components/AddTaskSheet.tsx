@@ -10,6 +10,7 @@ import {
   ChevronDown,
   Flag,
   Repeat,
+  Bell,
 } from "lucide-react";
 import { Project, Priority, Task, Recurrence } from "@/types/flowstate";
 import { getFormattedDate, formatFriendlyDate } from "@/lib/storage";
@@ -34,6 +35,7 @@ interface AddTaskSheetProps {
     dueTime?: string;
     durationMinutes?: number;
     recurrence?: Recurrence;
+    reminderAt?: string;
   }) => Task;
   onOpenRamble?: () => void;
 }
@@ -62,6 +64,7 @@ function AddTaskSheetContent({
   const [showMore, setShowMore] = useState(Boolean(prefill?.dueTime));
   const [recurrence, setRecurrence] = useState<Recurrence | undefined>(undefined);
   const [showRepeat, setShowRepeat] = useState(false);
+  const [reminderLocal, setReminderLocal] = useState("");
   const dragControls = useDragControls();
 
   // Keep the sheet inside the visible area when the keyboard opens (iOS & Android)
@@ -92,6 +95,8 @@ function AddTaskSheetContent({
     const finalDuration = parsed.durationMinutes ?? durationMinutes;
     const finalProject = parsed.projectId ?? projectId;
 
+    const reminderIso = reminderLocal ? new Date(reminderLocal).toISOString() : undefined;
+
     onAddTask({
       title: finalTitle,
       description,
@@ -101,12 +106,14 @@ function AddTaskSheetContent({
       dueTime: finalTime,
       durationMinutes: finalDuration,
       recurrence,
+      reminderAt: reminderIso && !Number.isNaN(new Date(reminderIso).getTime()) ? reminderIso : undefined,
     });
 
     // Reset fields & close
     setTitle("");
     setDescription("");
     setDueTime("");
+    setReminderLocal("");
     setShowMore(false);
     setRecurrence(undefined);
     onClose();
@@ -386,6 +393,28 @@ function AddTaskSheetContent({
                           type="time"
                           value={dueTime}
                           onChange={(e) => setDueTime(e.target.value)}
+                          className="block w-full min-w-0 max-w-full appearance-none bg-neutral-800 border border-neutral-700 rounded-xl px-3 py-2 text-xs text-white outline-none font-mono focus:border-red-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="text-[11px] font-semibold text-neutral-400 flex items-center gap-1 mb-1.5 uppercase tracking-wider">
+                          <Bell className="w-3 h-3" /> Reminder (optional)
+                        </label>
+                        <input
+                          type="datetime-local"
+                          value={reminderLocal}
+                          onChange={(e) => {
+                            setReminderLocal(e.target.value);
+                            if (
+                              e.target.value &&
+                              typeof window !== "undefined" &&
+                              "Notification" in window &&
+                              Notification.permission === "default"
+                            ) {
+                              void Notification.requestPermission();
+                            }
+                          }}
                           className="block w-full min-w-0 max-w-full appearance-none bg-neutral-800 border border-neutral-700 rounded-xl px-3 py-2 text-xs text-white outline-none font-mono focus:border-red-500"
                         />
                       </div>

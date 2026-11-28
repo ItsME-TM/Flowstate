@@ -83,6 +83,9 @@ interface FlowStateContextType {
   stopFocusSession: (markTaskComplete?: boolean) => void;
   undoToast: UndoToastItem | null;
   dismissUndoToast: () => void;
+  activeReminderTask: Task | null;
+  snoozeReminder: (taskId: string, minutes: number) => void;
+  dismissReminder: (taskId: string) => void;
   // Cloud sync (Supabase)
   cloudConfigured: boolean;
   user: User | null;
@@ -122,6 +125,7 @@ interface FlowStateContextType {
     durationMinutes?: number;
     subtasks?: Subtask[];
     recurrence?: Recurrence;
+    reminderAt?: string;
   }) => Task;
   batchAddTasks: (newTasks: Array<{
     title: string;
@@ -143,6 +147,7 @@ interface FlowStateContextType {
   deleteProject: (id: string) => void;
   resetAllData: () => void;
   exportBackup: () => string;
+  exportCsvBackup: () => string;
   importBackup: (json: string) => boolean;
 }
 
@@ -193,6 +198,10 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
   // Undo Toast state
   const [undoToast, setUndoToast] = useState<UndoToastItem | null>(null);
   const undoTimerRef = useRef<number | null>(null);
+
+  // Reminder Banner state
+  const [activeReminderTask, setActiveReminderTask] = useState<Task | null>(null);
+  const notifiedRemindersRef = useRef<Set<string>>(new Set());
 
   const dismissUndoToast = useCallback(() => {
     if (undoTimerRef.current) {
@@ -481,6 +490,7 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       durationMinutes?: number;
       subtasks?: Subtask[];
       recurrence?: Recurrence;
+      reminderAt?: string;
     }): Task => {
       const requestedDate = data.dueDate || getFormattedDate(0);
       const recurrence = normalizeRecurrence(data.recurrence, requestedDate);
@@ -497,6 +507,7 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
         durationMinutes: data.durationMinutes || 25,
         actualMinutesSpent: 0,
         subtasks: data.subtasks || [],
+        reminderAt: data.reminderAt,
         recurrence,
         createdAt: new Date().toISOString(),
       };
@@ -955,6 +966,58 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
     return StorageService.exportBackup();
   }, []);
 
+  const exportCsvBackup = useCallback(() => {
+    return StorageService.exportTasksCsv();
+  }, []);
+
+  const dismissReminder = useCallback((taskId: string) => {
+    setTasks((prev) =>
+      prev.map((t) => (t.id === taskId ? { ...t, reminderAt: undefined } : t))
+    );
+    setActiveReminderTask((cur) => (cur?.id === taskId ? null : cur));
+  }, []);
+
+  const snoozeReminder = useCallback((taskId: string, minutes: number) => {
+    const nextIso = new Date(Date.now() + minutes * 60_000).toISOString();
+    setTasks((prev) =>
+      prev.map((t) => (t.id === taskId ? { ...t, reminderAt: nextIso } : t))
+    );
+    setActiveReminderTask((cur) => (cur?.id === taskId ? null : cur));
+  }, []);
+
+  // Poll for due task reminders every 15s
+  useEffect(() => {
+    if (!isLoaded) return;
+    const checkReminders = () => {
+      const nowMs = Date.now();
+      const due = latest.current.tasks.find((t) => {
+        if (t.isCompleted || !t.reminderAt) return false;
+        const ms = new Date(t.reminderAt).getTime();
+        return !Number.isNaN(ms) && ms <= nowMs;
+      });
+      setActiveReminderTask(due || null);
+
+      if (due && typeof window !== "undefined" && "Notification" in window) {
+        const key = `${due.id}:${due.reminderAt}`;
+        if (Notification.permission === "granted" && !notifiedRemindersRef.current.has(key)) {
+          notifiedRemindersRef.current.add(key);
+          try {
+            new Notification("FlowState Reminder", { body: due.title });
+          } catch {
+            // ignore notification errors in restricted contexts
+          }
+        }
+      }
+    };
+
+    const frame = window.requestAnimationFrame(checkReminders);
+    const timer = window.setInterval(checkReminders, 15_000);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearInterval(timer);
+    };
+  }, [isLoaded, tasks]);
+
   const importBackup = useCallback((json: string) => {
     const ok = StorageService.importBackup(json);
     if (ok) {
@@ -1070,6 +1133,9 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       stopFocusSession,
       undoToast,
       dismissUndoToast,
+      activeReminderTask,
+      snoozeReminder,
+      dismissReminder,
       addTask,
       batchAddTasks,
       updateTask,
@@ -1085,6 +1151,7 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       deleteProject,
       resetAllData,
       exportBackup,
+      exportCsvBackup,
       importBackup,
     }),
     [
@@ -1138,6 +1205,9 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       stopFocusSession,
       undoToast,
       dismissUndoToast,
+      activeReminderTask,
+      snoozeReminder,
+      dismissReminder,
       addTask,
       batchAddTasks,
       updateTask,
@@ -1153,6 +1223,7 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       deleteProject,
       resetAllData,
       exportBackup,
+      exportCsvBackup,
       importBackup,
     ]
   );

@@ -18,6 +18,7 @@ import { DatabaseView } from "@/components/DatabaseView";
 import { PageView } from "@/components/PageView";
 import { AuthModal } from "@/components/AuthModal";
 import { UndoToast } from "@/components/UndoToast";
+import { ReminderBanner } from "@/components/ReminderBanner";
 import { FlowStateProvider, useFlowState } from "@/context/FlowStateContext";
 import { isDateOverdue, getFormattedDate } from "@/lib/storage";
 import { useStandaloneViewportFix } from "@/lib/useStandaloneViewportFix";
@@ -55,6 +56,9 @@ function FlowStateApp() {
     stopFocusSession,
     undoToast,
     dismissUndoToast,
+    activeReminderTask,
+    snoozeReminder,
+    dismissReminder,
     addTask,
     batchAddTasks,
     updateTask,
@@ -65,9 +69,11 @@ function FlowStateApp() {
     toggleSubtask,
     deleteSubtask,
     addProject,
+    updateProject,
     deleteProject,
     resetAllData,
     exportBackup,
+    exportCsvBackup,
     importBackup,
   } = useFlowState();
 
@@ -158,6 +164,20 @@ function FlowStateApp() {
     const a = document.createElement("a");
     a.href = url;
     a.download = `flowstate-backup-${new Date().toISOString().split("T")[0]}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  // Trigger CSV download for export
+  const handleExportCsvDownload = () => {
+    const csvStr = exportCsvBackup();
+    const blob = new Blob([csvStr], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `flowstate-tasks-${new Date().toISOString().split("T")[0]}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -265,12 +285,14 @@ function FlowStateApp() {
                 tasks={tasks}
                 activityLogs={activityLogs}
                 onAddProject={addProject}
+                onUpdateProject={updateProject}
                 onDeleteProject={deleteProject}
                 onTaskToggle={toggleTaskComplete}
                 onTaskPress={openTaskDetail}
                 onStartFocus={startFocusSession}
                 onDeleteTask={deleteTask}
                 onExportBackup={handleExportDownload}
+                onExportCsv={handleExportCsvDownload}
                 onImportBackup={importBackup}
                 onResetAll={resetAllData}
               />
@@ -353,6 +375,14 @@ function FlowStateApp() {
 
       {/* 6. Floating Undo Toast */}
       <UndoToast toast={undoToast} onDismiss={dismissUndoToast} />
+
+      {/* 7. Live Task Reminder Banner */}
+      <ReminderBanner
+        task={activeReminderTask}
+        onStartFocus={startFocusSession}
+        onSnooze={snoozeReminder}
+        onDismiss={dismissReminder}
+      />
       </div>
     </div>
   );
