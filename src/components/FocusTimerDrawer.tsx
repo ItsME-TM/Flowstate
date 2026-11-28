@@ -184,7 +184,7 @@ export function FocusTimerDrawer({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 20, scale: 0.94 }}
           transition={{ duration: 0.24, ease: IOS_EASE }}
-          className="fixed left-4 right-20 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] lg:bottom-8 z-40 sm:w-full sm:max-w-sm pointer-events-auto"
+          className="fixed left-4 right-20 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 bottom-[calc(5.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-8 z-40 sm:w-full sm:max-w-sm pointer-events-auto"
         >
           <div
             onClick={() => onMinimize(false)}
@@ -275,8 +275,8 @@ export function FocusTimerDrawer({
             }}
             className={`pointer-events-auto w-full mx-auto relative glass border-t border-neutral-800 shadow-2xl flex flex-col items-center transition-all duration-400 ${
               isFullScreen
-                ? "h-full max-w-full justify-center p-8 bg-neutral-950"
-                : "rounded-t-3xl max-w-lg p-6 bg-neutral-900/95 pb-10"
+                ? "h-full max-w-full justify-center p-8 pt-[calc(env(safe-area-inset-top,0px)+2rem)] pb-[calc(env(safe-area-inset-bottom,0px)+2rem)] bg-neutral-950"
+                : "rounded-t-3xl max-w-lg p-6 bg-neutral-900/95 pb-[calc(env(safe-area-inset-bottom,0px)+2rem)]"
             }`}
           >
             {!isFullScreen && (

@@ -16,7 +16,7 @@ interface TopBarProps {
 
 export function TopBar({ viewMode, onViewModeChange, showViewSwitch = true }: TopBarProps) {
   return (
-    <header className="flex items-center justify-between gap-2 px-4 py-3 safe-top max-w-3xl mx-auto w-full min-w-0 z-20">
+    <header className="flex-shrink-0 flex items-center justify-between gap-2 px-4 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] pb-3 max-w-3xl mx-auto w-full min-w-0 z-20">
       {/* Brand logo / title */}
       <motion.div
         initial={{ opacity: 0, x: -10 }}

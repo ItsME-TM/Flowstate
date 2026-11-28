@@ -26,7 +26,7 @@ export function UndoToast({ toast, onDismiss }: UndoToastProps) {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 16, scale: 0.96 }}
           transition={{ duration: 0.22, ease: IOS_EASE }}
-          className="fixed left-1/2 -translate-x-1/2 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] lg:bottom-8 z-40 w-[calc(100%-2rem)] max-w-sm pointer-events-auto"
+          className="fixed left-1/2 -translate-x-1/2 bottom-[calc(5.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-8 z-40 w-[calc(100%-2rem)] max-w-sm pointer-events-auto"
           role="status"
           aria-live="polite"
         >

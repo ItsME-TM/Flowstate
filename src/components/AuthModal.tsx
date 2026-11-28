@@ -73,7 +73,7 @@ export function AuthModal() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.3, ease: IOS_EASE }}
-          className="fixed inset-0 z-[70] bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center pt-[max(env(safe-area-inset-top),0.75rem)] sm:pt-0"
+          className="fixed inset-0 z-[70] bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] sm:pt-0"
           style={vvStyle}
         >
           <motion.form
@@ -165,7 +165,7 @@ export function AuthModal() {
                 </button>
               </div>
             </div>
-            <div className="h-[env(safe-area-inset-bottom)] flex-shrink-0" />
+            <div className="h-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] flex-shrink-0" />
           </motion.form>
         </motion.div>
       )}

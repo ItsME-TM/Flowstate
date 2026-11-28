@@ -611,7 +611,7 @@ export function BrowseView({
               animate="visible"
               exit="exit"
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-6 pb-[max(1rem,env(safe-area-inset-bottom))] glass shadow-2xl gpu-accelerated"
+              className="w-full max-w-sm rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-6 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] glass shadow-2xl gpu-accelerated"
             >
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-lg font-bold text-white">
@@ -711,7 +711,7 @@ export function BrowseView({
               animate="visible"
               exit="exit"
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] glass shadow-2xl max-h-[85dvh] flex flex-col gpu-accelerated"
+              className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-5 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] glass shadow-2xl max-h-[85dvh] flex flex-col gpu-accelerated"
             >
               <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
                 <h3 className="text-base font-bold text-white">
@@ -766,7 +766,7 @@ export function BrowseView({
               animate="visible"
               exit="exit"
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-6 pb-[max(1rem,env(safe-area-inset-bottom))] glass shadow-2xl gpu-accelerated"
+              className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-6 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] glass shadow-2xl gpu-accelerated"
             >
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-base font-bold text-white">Import JSON Backup</h3>
@@ -831,7 +831,7 @@ export function BrowseView({
               animate="visible"
               exit="exit"
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] glass shadow-2xl max-h-[85dvh] flex flex-col"
+              className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-5 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] glass shadow-2xl max-h-[85dvh] flex flex-col"
             >
               <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
                 <h3 className="text-base font-bold text-white">Activity History</h3>

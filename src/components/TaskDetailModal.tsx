@@ -180,7 +180,7 @@ export function TaskDetailModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.35, ease: IOS_EASE }}
-          className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-0 pt-[max(env(safe-area-inset-top),0.75rem)] sm:p-4 backdrop-blur-md"
+          className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-0 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] sm:p-4 backdrop-blur-md"
           style={vvStyle}
           onClick={onClose}
         >
@@ -649,7 +649,7 @@ export function TaskDetailModal({
             </div>
 
             {/* Footer Action: Focus Button */}
-            <div className="pt-3 border-t border-neutral-800 flex items-center gap-3 pb-[env(safe-area-inset-bottom)]">
+            <div className="pt-3 border-t border-neutral-800 flex items-center gap-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]">
               <motion.button
                 type="button"
                 whileHover={{ scale: 1.02 }}

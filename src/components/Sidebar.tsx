@@ -117,7 +117,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex items-center gap-2 px-4 pt-4 pb-3 safe-top">
+      <div className="flex items-center gap-2 px-4 pt-[calc(env(safe-area-inset-top,0px)+1rem)] pb-3">
         <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-red-600 to-red-400 flex items-center justify-center shadow-lg shadow-red-500/20 flex-shrink-0">
           <span className="text-white font-extrabold text-sm tracking-tighter">F</span>
         </div>
@@ -236,7 +236,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       {/* Account & cloud sync status */}
-      <div className="flex-shrink-0 border-t border-neutral-900 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="flex-shrink-0 border-t border-neutral-900 p-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]">
         {!cloudConfigured ? (
           <div className="flex items-center gap-2 text-[11px] text-neutral-500">
             <CloudOff className="w-4 h-4 flex-shrink-0" />
@@ -327,7 +327,7 @@ export function MobileSidebarDrawer() {
             <button
               type="button"
               onClick={() => setSidebarOpen(false)}
-              className="absolute top-3 right-3 p-2 rounded-full text-neutral-400 hover:bg-neutral-900 z-10"
+              className="absolute top-[calc(env(safe-area-inset-top,0px)+0.75rem)] right-3 p-2 rounded-full text-neutral-400 hover:bg-neutral-900 z-10"
               aria-label="Close menu"
             >
               <X className="w-4 h-4" />

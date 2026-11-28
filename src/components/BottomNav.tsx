@@ -57,7 +57,7 @@ export function BottomNav({
       <motion.button
         type="button"
         onClick={onAddTask}
-        className="fixed right-4 sm:right-6 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] lg:bottom-8 lg:right-8 z-40 w-14 h-14 rounded-full bg-red-500 shadow-2xl flex items-center justify-center text-white focus:outline-none gpu-accelerated"
+        className="fixed right-4 sm:right-6 bottom-[calc(5.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-8 lg:right-8 z-40 w-14 h-14 rounded-full bg-red-500 shadow-2xl flex items-center justify-center text-white focus:outline-none gpu-accelerated"
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.92 }}
         transition={SPRING_BOUNCE}
@@ -68,7 +68,7 @@ export function BottomNav({
       </motion.button>
 
       {/* Bottom nav: phones & tablets only (desktop uses the sidebar) */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pointer-events-none">
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 px-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] pointer-events-none">
         <div className="max-w-lg mx-auto flex items-center gap-2 pointer-events-auto">
           <motion.nav
             initial={{ opacity: 0, y: 35 }}

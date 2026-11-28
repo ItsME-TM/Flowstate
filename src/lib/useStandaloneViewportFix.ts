@@ -11,25 +11,10 @@ import { useEffect } from "react";
 export function useStandaloneViewportFix() {
   useEffect(() => {
     const root = document.documentElement;
-    const isIOS = "standalone" in navigator; // only iOS Safari defines navigator.standalone
 
     const apply = () => {
-      const inner = window.innerHeight;
-      let height = inner;
-
-      if (isIOS) {
-        const isStandalone =
-          (navigator as Navigator & { standalone?: boolean }).standalone === true ||
-          window.matchMedia("(display-mode: standalone)").matches;
-        const portrait = window.innerHeight >= window.innerWidth;
-        const longSide = Math.max(window.screen.width, window.screen.height);
-        const shortSide = Math.min(window.screen.width, window.screen.height);
-        const target = portrait ? longSide : shortSide;
-        // Only ever grow to the real screen height, and only by a plausible amount
-        if (isStandalone && target > inner && target - inner < 160) {
-          height = target;
-        }
-      }
+      // Always follow the true visible viewport height so the bottom never overflows off-screen
+      const height = window.innerHeight;
       root.style.setProperty("--app-h", height + "px");
     };
 

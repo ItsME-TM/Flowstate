@@ -28,7 +28,7 @@ export function ReminderBanner({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -20, scale: 0.96 }}
           transition={{ duration: 0.24, ease: IOS_EASE }}
-          className="fixed top-[max(0.75rem,env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-1.5rem)] max-w-md pointer-events-auto"
+          className="fixed top-[calc(env(safe-area-inset-top,0px)+0.75rem)] left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-1.5rem)] max-w-md pointer-events-auto"
           role="alert"
         >
           <div className="p-3.5 rounded-2xl bg-neutral-900/95 border border-red-500/40 glass shadow-2xl">

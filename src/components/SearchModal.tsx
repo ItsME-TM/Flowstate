@@ -110,7 +110,7 @@ export function SearchModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.35, ease: IOS_EASE }}
-          className="fixed inset-0 z-50 bg-black/70 flex items-start justify-center p-4 pt-16 sm:pt-20 backdrop-blur-md"
+          className="fixed inset-0 z-50 bg-black/70 flex items-start justify-center p-4 pt-[calc(env(safe-area-inset-top,0px)+1rem)] sm:pt-20 backdrop-blur-md"
           onClick={onClose}
         >
           <motion.div
@@ -119,7 +119,7 @@ export function SearchModal({
             animate="visible"
             exit="exit"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] glass shadow-2xl flex flex-col max-h-[80dvh] gpu-accelerated"
+            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-5 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] glass shadow-2xl flex flex-col max-h-[80dvh] gpu-accelerated"
           >
             {/* Search Input Bar */}
             <div className="relative flex items-center mb-3">

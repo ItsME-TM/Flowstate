@@ -34,12 +34,12 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full overflow-hidden antialiased`}>
       <head>
         <link rel="apple-touch-icon" href="/icon-192.png" />
         <link rel="mask-icon" href="/icon-192.png" color="#121212" />
       </head>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="h-full overflow-hidden flex flex-col bg-[#0a0a0a]">{children}</body>
     </html>
   );
 }

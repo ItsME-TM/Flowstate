@@ -784,7 +784,7 @@ export function PropertyModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl"
+        className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-5 pb-[calc(env(safe-area-inset-bottom,0px)+1.25rem)] shadow-2xl"
       >
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-sm font-bold text-white">New property</h3>

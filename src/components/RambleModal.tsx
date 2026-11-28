@@ -243,7 +243,7 @@ export function RambleModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.35, ease: IOS_EASE }}
-          className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-0 pt-[max(env(safe-area-inset-top),0.75rem)] sm:p-4 backdrop-blur-md"
+          className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-0 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] sm:p-4 backdrop-blur-md"
           style={vvStyle}
           onClick={onClose}
         >
@@ -253,7 +253,7 @@ export function RambleModal({
             animate="visible"
             exit="exit"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-6 pb-[max(1rem,env(safe-area-inset-bottom))] glass shadow-2xl flex flex-col max-h-full gpu-accelerated"
+            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-6 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] glass shadow-2xl flex flex-col max-h-full gpu-accelerated"
           >
             {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
