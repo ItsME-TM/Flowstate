@@ -65,7 +65,7 @@ export function BottomNav({
       </motion.button>
 
       {/* Bottom nav + docked Add button: phones & tablets only (never overlaps list cards) */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 px-3 pt-6 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] bg-gradient-to-t from-neutral-950 via-neutral-950/85 to-transparent pointer-events-none">
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 px-3 pt-6 pb-[max(0.5rem,calc(env(safe-area-inset-bottom,0px)-0.75rem))] bg-gradient-to-t from-neutral-950 via-neutral-950/85 to-transparent pointer-events-none">
         <div className="max-w-lg mx-auto flex items-center gap-2 pointer-events-auto">
           <motion.nav
             initial={{ opacity: 0, y: 35 }}

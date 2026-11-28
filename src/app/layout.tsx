@@ -36,6 +36,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full overflow-hidden antialiased`}>
       <head>
+        {/* Next.js only emits "mobile-web-app-capable"; iOS still needs the Apple tag to run full-screen
+            under a translucent status bar instead of inside a letterboxed web view. */}
+        <meta name="apple-mobile-web-app-capable" content="yes" />
         <link rel="apple-touch-icon" href="/icon-192.png" />
         <link rel="mask-icon" href="/icon-192.png" color="#121212" />
       </head>
