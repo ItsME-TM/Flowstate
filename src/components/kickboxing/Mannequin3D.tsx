@@ -42,13 +42,22 @@ interface CameraOrbit {
   distance: number;
 }
 
+// `distance` is a zoom factor applied to the auto-fit distance (1 = whole body just fits).
 const CAMERA_PRESETS: Record<CameraPreset, CameraOrbit> = {
-  studio: { azimuth: 0.62, elevation: 0.21, distance: 2.86 },
-  front: { azimuth: 0.06, elevation: 0.16, distance: 2.78 },
-  side: { azimuth: 1.44, elevation: 0.15, distance: 2.92 },
+  studio: { azimuth: 0.62, elevation: 0.21, distance: 1 },
+  front: { azimuth: 0.06, elevation: 0.16, distance: 0.98 },
+  side: { azimuth: 1.44, elevation: 0.15, distance: 1.02 },
 };
 
-const LOOK_TARGET_Y = 0.88;
+// Space the camera must always show: floor to raised hands / jumps (height) and kicks /
+// lateral hops (width), plus a little breathing room. Fit is recomputed for every aspect ratio,
+// so tall phone viewports and wide desktop panels both show the full fighter.
+const CAMERA_FOV_DEG = 36;
+const FRAME_HEIGHT_M = 2.35;
+const FRAME_WIDTH_M = 1.9;
+const MIN_CAMERA_DISTANCE = 2.6;
+
+const LOOK_TARGET_Y = 1.0;
 // While playing, motion follows one continuous looping curve (the reference video never stops).
 // STEP_DURATION_MS is the time from one key pose to the next at 1x speed.
 const STEP_DURATION_MS = 1000;
@@ -675,6 +684,15 @@ function expandPlaybackSequence(sequence: AnimPoseKey[]): AnimPoseKey[] {
   return sequence;
 }
 
+/** Camera distance at which the whole fighter frame fits this viewport's aspect ratio. */
+function getFitCameraDistance(aspect: number): number {
+  const halfVerticalFov = THREE.MathUtils.degToRad(CAMERA_FOV_DEG) / 2;
+  const halfHorizontalFov = Math.atan(Math.tan(halfVerticalFov) * aspect);
+  const distanceForHeight = FRAME_HEIGHT_M / 2 / Math.tan(halfVerticalFov);
+  const distanceForWidth = FRAME_WIDTH_M / 2 / Math.tan(halfHorizontalFov);
+  return Math.max(MIN_CAMERA_DISTANCE, distanceForHeight, distanceForWidth);
+}
+
 export function Mannequin3D({
   sequence,
   stance,
@@ -754,7 +772,7 @@ export function Mannequin3D({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 30);
+    const camera = new THREE.PerspectiveCamera(CAMERA_FOV_DEG, width / height, 0.1, 30);
 
     // High-contrast 3-Point Warm Studio Lighting matching video
     const hemiLight = new THREE.HemisphereLight(0xf6ede4, 0x20130c, 0.72);
@@ -1307,11 +1325,12 @@ export function Mannequin3D({
       const elevation =
         currentOrbit.elevation + Math.sin(driftTime * 0.7) * CAMERA_DRIFT_ELEVATION * cameraDriftWeight;
 
+      const cameraDistance = getFitCameraDistance(camera.aspect) * currentOrbit.distance;
       const cosElev = Math.cos(elevation);
       camera.position.set(
-        Math.sin(azimuth) * cosElev * currentOrbit.distance,
-        LOOK_TARGET_Y + Math.sin(elevation) * currentOrbit.distance,
-        Math.cos(azimuth) * cosElev * currentOrbit.distance
+        Math.sin(azimuth) * cosElev * cameraDistance,
+        LOOK_TARGET_Y + Math.sin(elevation) * cameraDistance,
+        Math.cos(azimuth) * cosElev * cameraDistance
       );
       camera.lookAt(0, LOOK_TARGET_Y, 0);
 
@@ -1390,7 +1409,7 @@ export function Mannequin3D({
       <div
         className={cn(
           "w-full flex flex-col items-center justify-center bg-neutral-950 text-neutral-400 text-xs px-4 text-center",
-          compact ? "h-48" : "h-64 sm:h-72"
+          compact ? "h-80 sm:h-80" : "h-96 sm:h-[26rem]"
         )}
       >
         <p className="font-semibold text-neutral-200">{overlay.badgeLabel}</p>
@@ -1403,7 +1422,7 @@ export function Mannequin3D({
     <div
       className={cn(
         "relative w-full overflow-hidden select-none cursor-grab active:cursor-grabbing",
-        compact ? "h-48" : "h-64 sm:h-80"
+        compact ? "h-80 sm:h-80" : "h-96 sm:h-[26rem]"
       )}
       style={{
         background:
