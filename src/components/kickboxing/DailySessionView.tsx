@@ -310,8 +310,8 @@ export function DailySessionView({
     const BlockIcon = currentBlock ? BLOCK_ICONS[currentBlock.kind] : Flame;
 
     return (
-      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6 lg:items-start space-y-4 lg:space-y-0">
-        <div className="space-y-4">
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6 lg:items-start space-y-3 lg:space-y-0">
+        <div className="space-y-3">
           {/* Block progress segments */}
           <div className="flex items-center gap-1">
             {activeBlocks.map((block, index) => {
@@ -330,9 +330,10 @@ export function DailySessionView({
             })}
           </div>
 
+          {/* Compact timer card: clock beside the exercise so the 3D fighter keeps most of the screen */}
           <div
             className={cn(
-              "p-4 rounded-2xl border text-center transition-colors",
+              "px-3.5 py-3 rounded-2xl border transition-colors",
               isPrep
                 ? "bg-neutral-900 border-neutral-800"
                 : isRest
@@ -340,64 +341,67 @@ export function DailySessionView({
                 : "bg-red-950/30 border-red-500/40"
             )}
           >
-            <div className="flex items-center justify-between text-xs mb-2">
-              <span className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-neutral-300">
-                <BlockIcon className="w-3.5 h-3.5 text-amber-400" />
-                {isPrep ? "Get Ready" : currentBlock?.title}
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="flex items-center gap-1.5 min-w-0 font-bold uppercase tracking-wider text-neutral-300">
+                <BlockIcon className="w-3.5 h-3.5 flex-shrink-0 text-amber-400" />
+                <span className="truncate">{isPrep ? "Get Ready" : currentBlock?.title}</span>
               </span>
               <button
                 type="button"
                 onClick={() => setVoiceEnabled((enabled) => !enabled)}
                 className={cn(
-                  "flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold border",
+                  "flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border flex-shrink-0",
                   voiceEnabled
                     ? "bg-red-500/15 border-red-500/30 text-red-300"
                     : "bg-neutral-900 border-neutral-800 text-neutral-400"
                 )}
+                aria-label={voiceEnabled ? "Turn coach voice off" : "Turn coach voice on"}
               >
                 {voiceEnabled ? <Volume2 className="w-3 h-3" /> : <VolumeX className="w-3 h-3" />}
-                Coach {voiceEnabled ? "ON" : "OFF"}
+                Coach
               </button>
             </div>
 
-            <p className="text-5xl font-extrabold font-mono text-white tracking-tight py-1">
-              {formatClock(remainingSec)}
-            </p>
-
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={isPrep ? "prep" : intervalIndex}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.2 }}
-                className="mt-2 space-y-1"
-              >
-                <p className="text-base font-extrabold text-white">
-                  {isPrep ? playlist[0]?.label : currentInterval?.label}
-                </p>
-                {!isPrep && currentInterval?.tip && (
-                  <p className="text-xs text-amber-200/80">{currentInterval.tip}</p>
-                )}
-              </motion.div>
-            </AnimatePresence>
-
-            {nextInterval && !isPrep && (
-              <p className="mt-3 text-[11px] text-neutral-500">
-                Next: <span className="text-neutral-300 font-semibold">{nextInterval.label}</span>
+            <div className="flex items-center gap-3.5 mt-1.5">
+              <p className="text-4xl lg:text-5xl font-extrabold font-mono text-white tracking-tight leading-none flex-shrink-0">
+                {formatClock(remainingSec)}
               </p>
-            )}
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={isPrep ? "prep" : intervalIndex}
+                  initial={{ opacity: 0, x: 6 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -6 }}
+                  transition={{ duration: 0.2 }}
+                  className="min-w-0 flex-1"
+                >
+                  <p className="text-sm font-extrabold text-white leading-tight truncate">
+                    {isPrep ? playlist[0]?.label : currentInterval?.label}
+                  </p>
+                  {!isPrep && currentInterval?.tip && (
+                    <p className="text-[11px] text-amber-200/80 leading-snug line-clamp-2 mt-0.5">
+                      {currentInterval.tip}
+                    </p>
+                  )}
+                  {nextInterval && !isPrep && (
+                    <p className="text-[10px] text-neutral-500 truncate mt-0.5">
+                      Next: <span className="text-neutral-300 font-semibold">{nextInterval.label}</span>
+                    </p>
+                  )}
+                </motion.div>
+              </AnimatePresence>
+            </div>
           </div>
 
-          <div className="flex items-center justify-center gap-2.5 pt-1">
+          <div className="flex items-center gap-2">
             <motion.button
               type="button"
               whileTap={{ scale: 0.94 }}
               transition={SPRING_BOUNCE}
               onClick={() => setIsPaused((paused) => !paused)}
-              className="flex items-center gap-2 px-5 py-3 rounded-full bg-neutral-800 hover:bg-neutral-700 text-white text-sm font-bold"
+              className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-bold"
             >
-              {isPaused ? <Play className="w-4 h-4 fill-current" /> : <Pause className="w-4 h-4 fill-current" />}
+              {isPaused ? <Play className="w-3.5 h-3.5 fill-current" /> : <Pause className="w-3.5 h-3.5 fill-current" />}
               <span>{isPaused ? "Resume" : "Pause"}</span>
             </motion.button>
             {!isPrep && (
@@ -406,9 +410,9 @@ export function DailySessionView({
                 whileTap={{ scale: 0.94 }}
                 transition={SPRING_BOUNCE}
                 onClick={skipToNextBlock}
-                className="flex items-center gap-2 px-4 py-3 rounded-full bg-neutral-900 border border-neutral-800 hover:border-neutral-700 text-neutral-200 text-sm font-bold"
+                className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-neutral-900 border border-neutral-800 hover:border-neutral-700 text-neutral-200 text-xs font-bold"
               >
-                <SkipForward className="w-4 h-4" />
+                <SkipForward className="w-3.5 h-3.5" />
                 <span>Skip block</span>
               </motion.button>
             )}
@@ -417,9 +421,9 @@ export function DailySessionView({
               whileTap={{ scale: 0.94 }}
               transition={SPRING_BOUNCE}
               onClick={() => finishSession(false)}
-              className="flex items-center gap-2 px-4 py-3 rounded-full bg-red-500/15 border border-red-500/30 text-red-300 hover:bg-red-500/25 text-sm font-bold"
+              className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full bg-red-500/15 border border-red-500/30 text-red-300 hover:bg-red-500/25 text-xs font-bold"
             >
-              <Square className="w-4 h-4 fill-current" />
+              <Square className="w-3.5 h-3.5 fill-current" />
               <span>End</span>
             </motion.button>
           </div>
