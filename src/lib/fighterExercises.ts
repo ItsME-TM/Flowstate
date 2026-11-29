@@ -27,8 +27,20 @@ export const BODY_FOCUS_LABELS: Record<BodyFocus, string> = {
   cardio: "Fight Cardio",
 };
 
-// Monday-first rotation: every focus gets trained at least once a week; cardio twice.
-const WEEKLY_FOCUS: BodyFocus[] = ["upper", "legs", "core", "cardio", "upper", "legs", "cardio"];
+/** Short labels for the weekly program strip. */
+export const BODY_FOCUS_SHORT_LABELS: Record<BodyFocus, string> = {
+  upper: "Upper",
+  legs: "Legs",
+  core: "Core",
+  cardio: "Cardio",
+};
+
+/** Circuit order alternates muscle groups so no area works twice in a row. */
+export const BALANCED_CIRCUIT_ORDER: BodyFocus[] = ["upper", "legs", "core", "cardio"];
+
+// Monday-first emphasis. Every day still trains all four areas (balanced circuit) and the combo
+// rounds are cardio every day, so cardio only needs one emphasis day.
+const WEEKLY_FOCUS: BodyFocus[] = ["upper", "legs", "core", "cardio", "upper", "legs", "core"];
 
 // Sessions completed before harder exercises appear.
 const LEVEL_2_AFTER_SESSIONS = 5;
@@ -173,6 +185,13 @@ export function getBodyFocusForDate(date: string): BodyFocus {
   const weekday = new Date(year, month - 1, day).getDay();
   const mondayFirstIndex = (weekday + 6) % 7;
   return WEEKLY_FOCUS[mondayFirstIndex];
+}
+
+/** Whole days since 1970-01-01 for a YYYY-MM-DD date; used to rotate exercise variations daily. */
+export function getDayNumber(date: string): number {
+  const [year, month, day] = date.split("-").map(Number);
+  const MS_PER_DAY = 86_400_000;
+  return Math.floor(Date.UTC(year, month - 1, day) / MS_PER_DAY);
 }
 
 export function getUnlockedExerciseLevel(sessionsCompleted: number): 1 | 2 | 3 {

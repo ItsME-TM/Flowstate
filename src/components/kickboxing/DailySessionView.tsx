@@ -33,6 +33,7 @@ import {
   getSessionXp,
 } from "@/lib/dailySession";
 import { getFormattedDate } from "@/lib/storage";
+import { BODY_FOCUS_SHORT_LABELS, getBodyFocusForDate } from "@/lib/fighterExercises";
 import {
   playBoxingBell,
   playLessonCompleteChime,
@@ -448,7 +449,9 @@ export function DailySessionView({
         {/* Week streak tracker */}
         <div className="p-3.5 rounded-2xl bg-neutral-900/60 border border-neutral-800 space-y-2.5">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-neutral-300">This Week</span>
+            <span className="font-semibold text-neutral-300">
+              This Week <span className="font-normal text-neutral-500">· full body daily, focus rotates</span>
+            </span>
             <span className="font-mono font-bold text-amber-300">
               {weekDates.filter((date) => sessionDates.includes(date)).length}/7 sessions
             </span>
@@ -471,6 +474,14 @@ export function DailySessionView({
                   >
                     {done ? <Check className="w-4 h-4 stroke-[2.5]" /> : WEEK_DAY_LABELS[index]}
                   </div>
+                  <span
+                    className={cn(
+                      "text-[9px] font-semibold leading-none",
+                      isToday ? "text-red-300" : "text-neutral-500"
+                    )}
+                  >
+                    {BODY_FOCUS_SHORT_LABELS[getBodyFocusForDate(date)]}
+                  </span>
                 </div>
               );
             })}
@@ -489,7 +500,7 @@ export function DailySessionView({
               </h2>
               <p className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-300 mt-1">
                 <Dumbbell className="w-3.5 h-3.5 text-red-400" />
-                Body focus: <span className="font-semibold text-white">{session.bodyFocusLabel}</span>
+                Full body · focus: <span className="font-semibold text-white">{session.bodyFocusLabel}</span>
                 <span className="px-1.5 py-0.5 rounded bg-neutral-800 text-[10px] font-bold text-amber-300">
                   Level {session.exerciseLevel}
                 </span>

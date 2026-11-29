@@ -7,10 +7,12 @@ import {
 } from "@/types/kickboxing";
 import { CURRICULUM_UNITS } from "@/lib/kickboxingData";
 import {
+  BALANCED_CIRCUIT_ORDER,
   BODY_FOCUS_LABELS,
   BodyFocus,
   FighterExercise,
   getBodyFocusForDate,
+  getDayNumber,
   getExercisesFor,
   getUnlockedExerciseLevel,
 } from "@/lib/fighterExercises";
@@ -20,8 +22,9 @@ import {
  * - Same date -> same session (seeded), so reopening the app mid-day shows the same plan.
  * - Only uses techniques from lessons the user has completed, plus a preview of the next lesson.
  * - Length scales between 15 / 30 / 45 minutes; the warm-up can be skipped.
- * - A "Fighter Body" strength circuit rotates its focus through the week (upper / legs / core /
- *   cardio) and unlocks harder exercises as more sessions are completed.
+ * - A balanced "Fighter Body" circuit trains upper body, legs, core and cardio every day. The day's
+ *   emphasis (extra exercise) rotates through the week, variations rotate daily, and harder
+ *   exercises unlock as more sessions are completed.
  */
 
 export const SESSION_LENGTH_OPTIONS = [15, 30, 45] as const;
@@ -35,7 +38,6 @@ const CIRCUIT_WORK_SECONDS = 40;
 const CIRCUIT_WORK_SECONDS_ADVANCED = 45;
 const CIRCUIT_REST_SECONDS = 20;
 const FINISHER_SECONDS = 30;
-const SUPPORT_FOCUS_ORDER: BodyFocus[] = ["core", "cardio", "legs", "upper"];
 const SESSION_DATES_KEPT = 60;
 
 interface ComboTemplate {
@@ -206,25 +208,46 @@ function buildComboBlock(combos: ComboTemplate[], rounds: number, random: () => 
   };
 }
 
-/** Today's focus exercises first, topped up from supporting focuses so the circuit is varied. */
-function pickCircuitExercises(focus: BodyFocus, maxLevel: number, count: number): FighterExercise[] {
-  const picked = getExercisesFor(focus, maxLevel).slice(0, Math.max(2, count - 1));
-  for (const supportFocus of SUPPORT_FOCUS_ORDER) {
-    if (picked.length >= count) break;
-    if (supportFocus === focus) continue;
-    const extra = getExercisesFor(supportFocus, maxLevel).find(
-      (exercise) => !picked.some((already) => already.key === exercise.key)
-    );
-    if (extra) picked.push(extra);
+/** Picks the exercise at a rotating position so each day uses a different variation. */
+function pickRotated(pool: FighterExercise[], rotation: number): FighterExercise | undefined {
+  if (pool.length === 0) return undefined;
+  return pool[rotation % pool.length];
+}
+
+/**
+ * Balanced circuit: one exercise for every body area (upper, legs, core, cardio), plus a second
+ * exercise for today's emphasis on longer sessions.
+ */
+function pickBalancedCircuit(
+  emphasis: BodyFocus,
+  maxLevel: number,
+  dayNumber: number,
+  includeEmphasisExtra: boolean
+): FighterExercise[] {
+  const picked: FighterExercise[] = [];
+  for (const focus of BALANCED_CIRCUIT_ORDER) {
+    const exercise = pickRotated(getExercisesFor(focus, maxLevel), dayNumber);
+    if (exercise) picked.push(exercise);
   }
+  if (!includeEmphasisExtra) return picked;
+
+  const emphasisExtra = getExercisesFor(emphasis, maxLevel).find(
+    (exercise) => !picked.some((already) => already.key === exercise.key)
+  );
+  if (emphasisExtra) picked.push(emphasisExtra);
   return picked;
 }
 
-function buildFighterBodyBlock(focus: BodyFocus, maxLevel: number, lengthMinutes: number): SessionBlock {
+function buildFighterBodyBlock(
+  focus: BodyFocus,
+  maxLevel: number,
+  lengthMinutes: number,
+  dayNumber: number
+): SessionBlock {
   const circuitRounds = lengthMinutes >= 45 ? 3 : lengthMinutes >= 30 ? 2 : 1;
-  const exerciseCount = lengthMinutes > 15 ? 4 : 3;
+  const includeEmphasisExtra = lengthMinutes > 15;
   const workSeconds = maxLevel >= 2 ? CIRCUIT_WORK_SECONDS_ADVANCED : CIRCUIT_WORK_SECONDS;
-  const exercises = pickCircuitExercises(focus, maxLevel, exerciseCount);
+  const exercises = pickBalancedCircuit(focus, maxLevel, dayNumber, includeEmphasisExtra);
 
   const intervals: SessionInterval[] = [];
   for (let round = 1; round <= circuitRounds; round++) {
@@ -257,7 +280,7 @@ function buildFighterBodyBlock(focus: BodyFocus, maxLevel: number, lengthMinutes
   return {
     id: "conditioning",
     kind: "conditioning",
-    title: `Fighter Body · ${BODY_FOCUS_LABELS[focus]}`,
+    title: `Fighter Body · Full body, ${BODY_FOCUS_LABELS[focus]} focus`,
     subtitle: exercises.map((exercise) => exercise.name).join(", "),
     skippable: false,
     intervals,
@@ -314,7 +337,7 @@ export function buildDailySession(
   const techniqueBlock = buildTechniqueBlock(focusLessons, lengthMinutes);
   const bodyFocus = getBodyFocusForDate(date);
   const exerciseLevel = getUnlockedExerciseLevel(sessionsCompleted);
-  const conditioningBlock = buildFighterBodyBlock(bodyFocus, exerciseLevel, lengthMinutes);
+  const conditioningBlock = buildFighterBodyBlock(bodyFocus, exerciseLevel, lengthMinutes, getDayNumber(date));
   const cooldownBlock: SessionBlock = {
     id: "cooldown",
     kind: "cooldown",
