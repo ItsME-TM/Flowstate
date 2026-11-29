@@ -69,6 +69,13 @@ const COMBO_POOL: ComboTemplate[] = [
   { callout: "1 - 2 - Kick", spoken: "One, two, roundhouse kick!", sequence: ["jab", "cross", "roundhouse"], requires: ["u4-roundhouse"] },
   { callout: "1 - 2 - Switch", spoken: "One, two, switch kick!", sequence: ["jab", "cross", "switch-kick"], requires: ["u4-switch-knee"] },
   { callout: "Check - 2 - Knee", spoken: "Check, cross, knee!", sequence: ["parry-check", "cross", "knee"], requires: ["u4-switch-knee", "u3-check"] },
+  { callout: "Check - Low Kick", spoken: "Check, low kick!", sequence: ["shin-check", "low-kick"], requires: ["u3-check", "u7-low-kick"] },
+  { callout: "1 - Elbow", spoken: "Jab, elbow!", sequence: ["jab", "rear-elbow"], requires: ["u7-elbows"] },
+  { callout: "1 - Up Elbow", spoken: "Jab, rising elbow!", sequence: ["jab", "rising-elbow"], requires: ["u7-elbows"] },
+  { callout: "3 - Elbow", spoken: "Hook, elbow!", sequence: ["lead-hook", "rear-elbow"], requires: ["u7-elbows", "u2-hooks"] },
+  { callout: "1 - 2 - Low Kick", spoken: "One, two, low kick!", sequence: ["jab", "cross", "low-kick"], requires: ["u7-low-kick"] },
+  { callout: "Side Kick - 2", spoken: "Side kick, cross!", sequence: ["side-kick", "cross"], requires: ["u7-side-kick-sprawl"] },
+  { callout: "Sprawl - 1 - 2", spoken: "Sprawl, up, one two!", sequence: ["sprawl", "jab", "cross"], requires: ["u7-side-kick-sprawl"] },
   { callout: "1 - 2 - 3 - Kick", spoken: "One, two, hook, kick!", sequence: ["jab", "cross", "lead-hook", "roundhouse"], requires: ["u5-dutch"] },
   { callout: "Slip - 2 - 3 - Kick", spoken: "Slip, cross, hook, kick!", sequence: ["slip-right", "cross", "lead-hook", "roundhouse"], requires: ["u5-counter"] },
 ];
@@ -83,6 +90,8 @@ const STARTER_COMBOS: ComboTemplate[] = [
 const WARMUP_INTERVALS: SessionInterval[] = [
   { label: "Jumping jacks", spoken: "Warm up. Jumping jacks, nice and light.", seconds: 45, sequence: ["jumping-jacks"], tip: "Land softly on the balls of your feet." },
   { label: "Boxing warm-up", spoken: "Loosen up. Shoulders, arms and hips.", seconds: 60, sequence: ["boxing-warmup"], tip: "Big relaxed circles, get the blood moving." },
+  { label: "High knees", spoken: "High knees. Get the legs going.", seconds: 30, sequence: ["high-knees"], tip: "Quick feet, knees to hip height." },
+  { label: "Shadow boxing", spoken: "Easy shadow boxing. Move and breathe.", seconds: 45, sequence: ["shadow-boxing"], tip: "Light and loose, no power yet." },
   { label: "Hip turns", spoken: "Hip turns. Let the hips lead.", seconds: 45, sequence: ["hip-turn"], tip: "Rotate from the hips, not the shoulders." },
   { label: "Pivot steps", spoken: "Pivot steps on the front foot.", seconds: 45, sequence: ["pivot-step"], tip: "Front foot stays planted, rear foot swings." },
   { label: "Easy slips", spoken: "Easy slips, left and right.", seconds: 45, sequence: ["slip-left", "slip-right"], tip: "Small head movement, eyes forward." },
@@ -330,7 +339,7 @@ export function buildDailySession(
     id: "warmup",
     kind: "warmup",
     title: "Warm-up",
-    subtitle: "Jumping jacks, mobility, hips, pivots, slips",
+    subtitle: "Jumping jacks, mobility, high knees, shadow boxing, hips, pivots, slips",
     skippable: true,
     intervals: scaleWarmup(lengthMinutes),
   };

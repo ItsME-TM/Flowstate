@@ -520,6 +520,20 @@ export const POSE_OVERLAYS: Record<AnimPoseKey, OverlaySpec> = {
   "boxing-warmup": { badgeLabel: "Boxing Warm-Up" },
   "pike-walk": { badgeLabel: "Inchworm Walk" },
   "side-jumps": { badgeLabel: "Lateral Hops" },
+  "rear-elbow": { badgeLabel: "E2 · Horizontal Elbow", strikeSide: "rear-hand" },
+  "rising-elbow": { badgeLabel: "Rising Elbow", strikeSide: "rear-hand" },
+  "low-kick": { badgeLabel: "LK · Low Kick", pivotFoot: "lead", pivotLabel: "PIVOT", strikeSide: "rear-foot" },
+  "side-kick": { badgeLabel: "Side Kick", strikeSide: "lead-foot" },
+  "shin-check": { badgeLabel: "Shin Check" },
+  sprawl: { badgeLabel: "Sprawl" },
+  "shadow-boxing": { badgeLabel: "Shadow Boxing" },
+  "high-knees": { badgeLabel: "High Knees" },
+  "jump-squat": { badgeLabel: "Jump Squat" },
+  "reverse-lunge": { badgeLabel: "Reverse Lunge" },
+  "glute-bridge": { badgeLabel: "Glute Bridge" },
+  "forearm-plank": { badgeLabel: "Forearm Plank" },
+  "russian-twist": { badgeLabel: "Russian Twist" },
+  "mountain-climbers": { badgeLabel: "Mountain Climbers" },
 };
 
 /**
@@ -539,6 +553,20 @@ const PROCEDURAL_POSE_FALLBACK: Partial<Record<AnimPoseKey, AnimPoseKey>> = {
   "boxing-warmup": "guard",
   "pike-walk": "plank-tap",
   "side-jumps": "guard",
+  "rising-elbow": "rear-uppercut",
+  "rear-elbow": "rear-hook",
+  "low-kick": "roundhouse",
+  "side-kick": "teep",
+  "shin-check": "parry-check",
+  sprawl: "squat-kick",
+  "shadow-boxing": "guard",
+  "high-knees": "knee",
+  "jump-squat": "squat-kick",
+  "reverse-lunge": "squat-kick",
+  "glute-bridge": "plank-tap",
+  "forearm-plank": "plank-tap",
+  "russian-twist": "plank-tap",
+  "mountain-climbers": "plank-tap",
 };
 
 export function getPoseJoints(key: AnimPoseKey): JointAngles {

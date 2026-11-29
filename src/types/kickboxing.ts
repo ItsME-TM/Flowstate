@@ -35,7 +35,23 @@ export type AnimPoseKey =
   | "pistol-squat"
   | "boxing-warmup"
   | "pike-walk"
-  | "side-jumps";
+  | "side-jumps"
+  // Muay Thai weapons, defense and full-combo clips
+  | "rising-elbow"
+  | "rear-elbow"
+  | "low-kick"
+  | "side-kick"
+  | "shin-check"
+  | "sprawl"
+  | "shadow-boxing"
+  // More fighter-body exercises
+  | "high-knees"
+  | "jump-squat"
+  | "reverse-lunge"
+  | "glute-bridge"
+  | "forearm-plank"
+  | "russian-twist"
+  | "mountain-climbers";
 
 export interface MoveDefinition {
   id: string;

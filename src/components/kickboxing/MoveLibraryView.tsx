@@ -14,7 +14,7 @@ interface MoveLibraryViewProps {
 
 const CATEGORIES: Array<{ id: "all" | MoveCategory; label: string }> = [
   { id: "all", label: "All" },
-  { id: "punch", label: "Punches" },
+  { id: "punch", label: "Punches & Elbows" },
   { id: "kick", label: "Kicks & Knees" },
   { id: "defense", label: "Defense" },
   { id: "conditioning", label: "Conditioning" },

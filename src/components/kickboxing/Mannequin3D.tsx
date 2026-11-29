@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { Loader2 } from "lucide-react";
 import { AnimPoseKey, StanceMode } from "@/types/kickboxing";
 import {
   FighterAnchorName,
@@ -81,6 +82,9 @@ const CAMERA_DRIFT_SPEED = 0.35;
 const CAMERA_DRIFT_BLEND_RATE = 1.5;
 
 const HIP_RING_SPIN_SPEED = 1.4;
+// If the skinned fighter has not loaded by then (slow network), show the built-in mannequin instead.
+// The skinned fighter still replaces it if it arrives later.
+const FIGHTER_LOAD_TIMEOUT_MS = 15000;
 
 // Anatomical proportions (meters, total height ~1.76m)
 const PELVIS_BASE_Y = 0.96;
@@ -706,6 +710,7 @@ export function Mannequin3D({
 }: Mannequin3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
+  const [isFighterLoading, setIsFighterLoading] = useState(true);
 
   const configRef = useRef({
     sequence,
@@ -824,23 +829,42 @@ export function Mannequin3D({
     const { rig, textures: rigTextures } = buildMannequinRig();
     scene.add(rig.rootGroup);
 
-    // Swap to the skinned motion-capture fighter once its files load (procedural rig stays as fallback).
+    // The built-in mannequin is only a fallback: keep it hidden while the skinned motion-capture
+    // fighter loads, so the user never sees one figure swap into another.
+    rig.rootGroup.visible = false;
     let mocapFighter: MocapFighterController | null = null;
+    let isFighterLoaded = false;
     let isUnmounted = false;
+
+    const showProceduralFallback = () => {
+      if (isUnmounted || mocapFighter) return;
+      isFighterLoaded = true;
+      rig.rootGroup.visible = true;
+      setIsFighterLoading(false);
+    };
+    const loadTimeoutId = window.setTimeout(showProceduralFallback, FIGHTER_LOAD_TIMEOUT_MS);
+
     createMocapFighter()
       .then((fighter) => {
-        if (!fighter) return;
+        if (!fighter) {
+          showProceduralFallback();
+          return;
+        }
         if (isUnmounted) {
           fighter.dispose();
           return;
         }
         mocapFighter = fighter;
+        isFighterLoaded = true;
         scene.add(fighter.root);
         rig.rootGroup.visible = false;
+        setIsFighterLoading(false);
       })
       .catch((error: unknown) => {
         console.warn("[fighter] could not start mocap fighter", error);
-      });
+        showProceduralFallback();
+      })
+      .finally(() => window.clearTimeout(loadTimeoutId));
 
     // OVERLAY 1: PIVOT Double Ring + Label
     const pivotGroup = new THREE.Group();
@@ -1229,8 +1253,9 @@ export function Mannequin3D({
       const frame = mocapFighter
         ? mocapFighter.update(dtSec, cfg)
         : updateProceduralFighter(dtMs, dtSec, nowMs, cfg);
-      const activeKey = frame.activeKey;
-      const isAtKeyPose = frame.isAtKeyPose;
+      // While the fighter loads, behave like guard so no technique overlays float in an empty stage.
+      const activeKey: AnimPoseKey = isFighterLoaded ? frame.activeKey : "guard";
+      const isAtKeyPose = isFighterLoaded && frame.isAtKeyPose;
       const playbackSpeed = Math.max(0.25, cfg.speed);
       if (mocapFighter) {
         mocapFighter.root.updateMatrixWorld(true);
@@ -1357,6 +1382,7 @@ export function Mannequin3D({
       // Mocap geometry/materials are shared across viewports (cached template), so detach them
       // before the scene-wide dispose below.
       isUnmounted = true;
+      window.clearTimeout(loadTimeoutId);
       mocapFighter?.dispose();
       mocapFighter = null;
 
@@ -1435,6 +1461,13 @@ export function Mannequin3D({
     >
       {/* Three.js Canvas Mount */}
       <div ref={mountRef} className="w-full h-full" />
+
+      {isFighterLoading && (
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-amber-200/70">
+          <Loader2 className="w-6 h-6 animate-spin text-orange-400" />
+          <span className="text-[11px] font-semibold tracking-wide">Loading fighter…</span>
+        </div>
+      )}
 
       {/* Subtle Bottom-Right Drag Orbit Hint */}
       <div className="pointer-events-none absolute bottom-2 right-2.5 flex items-center gap-1.5 text-[10px] font-medium text-amber-200/55">

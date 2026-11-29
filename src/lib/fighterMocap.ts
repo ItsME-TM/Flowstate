@@ -90,7 +90,9 @@ async function fetchCachedArrayBuffer(url: string): Promise<ArrayBuffer | null> 
     cache = null;
   }
 
-  const response = await fetch(url);
+  // "no-cache" makes the browser check with the server instead of reusing its HTTP-cached copy.
+  // Without it, a new cache version could store the *old* file (the server sends max-age=7 days).
+  const response = await fetch(url, { cache: "no-cache" });
   if (!response.ok) return null;
   if (cache) {
     try {
@@ -504,8 +506,7 @@ export class MocapFighterController {
     const clipMirrorSign = FIGHTER_CLIPS[this.currentKey].mirror ? -1 : 1;
     this.root.scale.x = stanceSign * clipMirrorSign;
 
-    this.frameState.activeKey = this.inRecovery ? "guard" : this.currentKey;
-    this.frameState.isAtKeyPose = this.isNearApex();
+    this.frameState.activeKey = this.inRecovery ? "guard" : this.currentKey;    this.frameState.isAtKeyPose = this.isNearApex();
     return this.frameState;
   }
 

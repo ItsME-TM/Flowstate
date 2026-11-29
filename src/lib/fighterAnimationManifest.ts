@@ -23,7 +23,7 @@ export const FIGHTER_PACKED_CLIPS_FILE = "clips.json";
 // Model files are stored in the browser's Cache Storage after the first visit.
 // Bump the version whenever character.fbx or clips.json change, so browsers fetch the new files.
 export const FIGHTER_ASSET_CACHE_PREFIX = "flowstate-fighter-";
-export const FIGHTER_ASSET_CACHE_VERSION = 2;
+export const FIGHTER_ASSET_CACHE_VERSION = 6;
 export const FIGHTER_ASSET_CACHE_NAME = `${FIGHTER_ASSET_CACHE_PREFIX}v${FIGHTER_ASSET_CACHE_VERSION}`;
 
 export interface FighterClipSpec {
@@ -82,4 +82,23 @@ export const FIGHTER_CLIPS: Record<AnimPoseKey, FighterClipSpec> = {
   "boxing-warmup": { file: "boxing-warmup.fbx", mixamoSearch: "Boxing Warm Up Exercise", loop: true },
   "pike-walk": { file: "pike-walk.fbx", mixamoSearch: "Pike Walk", loop: true, rootTravelScale: 0.5 },
   "side-jumps": { file: "side-jumps.fbx", mixamoSearch: "Sideways Jumps", loop: true, rootTravelScale: 0.3 },
+
+  // Second batch. Strikes are Mixamo mocap (the first, hand-keyed versions moved wrong).
+  // Mixamo has no lead-arm elbow, so the elbow pair is rear horizontal + rear rising elbow.
+  // Apex values measured headlessly: elbow/foot furthest out or highest, hips lowest (sprawl).
+  "rear-elbow": { file: "rear-elbow.fbx", mixamoSearch: "Illegal Elbow To The Head", apexFraction: 0.33 },
+  "rising-elbow": { file: "rising-elbow.fbx", mixamoSearch: "Illegal Elbow Uppercut", apexFraction: 0.34 },
+  "low-kick": { file: "low-kick.fbx", mixamoSearch: "Mma Low Kick", apexFraction: 0.4 },
+  "side-kick": { file: "side-kick.fbx", mixamoSearch: "Mma Side Kick", apexFraction: 0.4 },
+  // Checked by hand (stick-figure + in-app renders) and kept from the user-supplied batch:
+  "shin-check": { file: "shin-check.fbx", mixamoSearch: "Lead shin check", apexFraction: 0.37 },
+  sprawl: { file: "sprawl.fbx", mixamoSearch: "Sprawl", apexFraction: 0.39 },
+  "shadow-boxing": { file: "shadow-boxing.fbx", mixamoSearch: "Shadow boxing", loop: true },
+  "high-knees": { file: "high-knees.fbx", mixamoSearch: "High knees", loop: true },
+  "jump-squat": { file: "jump-squat.fbx", mixamoSearch: "Jump squat", loop: true },
+  "reverse-lunge": { file: "reverse-lunge.fbx", mixamoSearch: "Reverse lunge", loop: true },
+  "glute-bridge": { file: "glute-bridge.fbx", mixamoSearch: "Glute bridge", loop: true },
+  "forearm-plank": { file: "forearm-plank.fbx", mixamoSearch: "Forearm plank", loop: true },
+  "russian-twist": { file: "russian-twist.fbx", mixamoSearch: "Russian twist", loop: true },
+  "mountain-climbers": { file: "mountain-climbers.fbx", mixamoSearch: "Mountain climbers", loop: true },
 };

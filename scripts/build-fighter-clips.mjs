@@ -31,10 +31,38 @@ if (inputDirs.length === 0) {
 // FBXLoader warns about missing textures in animation-only files; those warnings are noise here.
 console.warn = () => {};
 
+// FBXLoader decides where the file ends by guessing the footer size. Some valid Mixamo exports have
+// a few extra footer padding bytes, the guess misses, and it reads garbage ("Unknown property type").
+// Cutting the file right after the last top-level node makes the guess land correctly.
+const FBX_HEADER_BYTES = 27;
+const FBX_64BIT_VERSION = 7500;
+const FBX_FOOTER_GUESS_BYTES = 176;
+
+function trimFbxFooter(arrayBuffer) {
+  const view = new DataView(arrayBuffer);
+  const version = view.getUint32(23, true);
+  const is64Bit = version >= FBX_64BIT_VERSION;
+  let offset = FBX_HEADER_BYTES;
+  while (offset < arrayBuffer.byteLength) {
+    const nodeEnd = is64Bit ? Number(view.getBigUint64(offset, true)) : view.getUint32(offset, true);
+    if (nodeEnd === 0) break; // null record = end of the node list
+    offset = nodeEnd;
+  }
+  return arrayBuffer.slice(0, offset + FBX_FOOTER_GUESS_BYTES);
+}
+
+function parseFbxGroup(arrayBuffer) {
+  try {
+    return new FBXLoader().parse(arrayBuffer, "");
+  } catch {
+    return new FBXLoader().parse(trimFbxFooter(arrayBuffer), "");
+  }
+}
+
 function loadClip(filePath) {
   const fileBuffer = readFileSync(filePath);
   const arrayBuffer = fileBuffer.buffer.slice(fileBuffer.byteOffset, fileBuffer.byteOffset + fileBuffer.byteLength);
-  const group = new FBXLoader().parse(arrayBuffer, "");
+  const group = parseFbxGroup(arrayBuffer);
   return group.animations.find((clip) => clip.tracks.length > 0) ?? null;
 }
 

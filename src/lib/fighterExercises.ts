@@ -108,6 +108,66 @@ export const FIGHTER_EXERCISES: FighterExercise[] = [
     commonMistake: "Yanking the neck with the hands.",
   },
   {
+    key: "high-knees",
+    name: "High Knees",
+    focus: "cardio",
+    level: 1,
+    muscles: "Hip flexors, calves, heart rate",
+    spoken: "High knees! Drive them up.",
+    cues: ["Knees up to hip height, quick feet.", "Pump the arms, stay on the balls of your feet."],
+    commonMistake: "Leaning back and letting the knees stay low.",
+  },
+  {
+    key: "reverse-lunge",
+    name: "Reverse Lunge",
+    focus: "legs",
+    level: 1,
+    muscles: "Quads, glutes, balance",
+    spoken: "Reverse lunges! Step back, drop the knee.",
+    cues: ["Step back, back knee just above the floor.", "Push through the front heel to stand up."],
+    commonMistake: "Front knee collapsing inward.",
+  },
+  {
+    key: "glute-bridge",
+    name: "Glute Bridge",
+    focus: "legs",
+    level: 1,
+    muscles: "Glutes, hamstrings, lower back",
+    spoken: "Glute bridges! Squeeze at the top.",
+    cues: ["Feet flat, drive the hips up through the heels.", "Squeeze the glutes for a second at the top."],
+    commonMistake: "Arching the lower back instead of using the glutes.",
+  },
+  {
+    key: "forearm-plank",
+    name: "Forearm Plank",
+    focus: "core",
+    level: 1,
+    muscles: "Deep abs, shoulders",
+    spoken: "Forearm plank! Long and tight.",
+    cues: ["Elbows under shoulders, body in one line.", "Push the floor away and breathe steadily."],
+    commonMistake: "Hips piking up to make it easier.",
+  },
+  {
+    key: "russian-twist",
+    name: "Russian Twist",
+    focus: "core",
+    level: 1,
+    muscles: "Obliques, rotation power",
+    spoken: "Russian twists! Rotate side to side.",
+    cues: ["Lean back slightly, chest up.", "Turn the shoulders, not just the hands, like a hook."],
+    commonMistake: "Rounding the back and only moving the arms.",
+  },
+  {
+    key: "shadow-boxing",
+    name: "Shadow Boxing",
+    focus: "cardio",
+    level: 1,
+    muscles: "Shoulders, footwork, heart rate",
+    spoken: "Shadow boxing! Keep punching, keep moving.",
+    cues: ["Light punches, constant movement.", "Hands back to the chin after every punch."],
+    commonMistake: "Standing still and dropping the hands.",
+  },
+  {
     key: "bicycle-crunch",
     name: "Bicycle Crunch",
     focus: "core",
@@ -156,6 +216,36 @@ export const FIGHTER_EXERCISES: FighterExercise[] = [
     spoken: "Burpees! Down, up, jump!",
     cues: ["Chest to the floor, snap the feet in, jump up.", "Land and go straight into the next rep."],
     commonMistake: "Skipping the full chest-to-floor part.",
+  },
+  {
+    key: "mountain-climbers",
+    name: "Mountain Climbers",
+    focus: "core",
+    level: 2,
+    muscles: "Abs, shoulders, heart rate",
+    spoken: "Mountain climbers! Knees to chest, fast.",
+    cues: ["Hands under shoulders, hips level.", "Drive the knees toward the chest one at a time."],
+    commonMistake: "Hips bouncing up and down.",
+  },
+  {
+    key: "jump-squat",
+    name: "Jump Squat",
+    focus: "legs",
+    level: 2,
+    muscles: "Quads, glutes, explosive power",
+    spoken: "Jump squats! Explode up, land soft.",
+    cues: ["Squat to parallel, then jump as high as you can.", "Land softly and sink straight into the next rep."],
+    commonMistake: "Landing with straight, locked knees.",
+  },
+  {
+    key: "sprawl",
+    name: "Sprawls",
+    focus: "cardio",
+    level: 2,
+    muscles: "Full body, takedown defense",
+    spoken: "Sprawls! Legs back, hips down, back up!",
+    cues: ["Shoot the legs back and drop the hips.", "Pop straight back up into your fighting stance."],
+    commonMistake: "Leaving the hips high.",
   },
   {
     key: "jump-push-up",
@@ -211,9 +301,12 @@ export function getExerciseByKey(key: AnimPoseKey): FighterExercise | undefined 
   return FIGHTER_EXERCISES.find((exercise) => exercise.key === key);
 }
 
+// These exercises already have their own Move Lab entry in kickboxingData.
+const EXERCISES_ALREADY_IN_MOVES: AnimPoseKey[] = ["plank-tap", "squat-kick", "sprawl"];
+
 /** Move Lab entries for exercises that are not already listed as moves. */
 export const EXERCISE_MOVES: Record<string, MoveDefinition> = Object.fromEntries(
-  FIGHTER_EXERCISES.filter((exercise) => exercise.key !== "plank-tap" && exercise.key !== "squat-kick").map(
+  FIGHTER_EXERCISES.filter((exercise) => !EXERCISES_ALREADY_IN_MOVES.includes(exercise.key)).map(
     (exercise) => [
       exercise.key,
       {
