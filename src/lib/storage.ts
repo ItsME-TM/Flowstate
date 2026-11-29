@@ -23,6 +23,7 @@ export const DEFAULT_KICKBOXING_PROGRESS: KickboxingProgress = {
   stance: "orthodox",
   sessionDates: [],
   sessionLengthMinutes: 30,
+  workoutLog: [],
 };
 
 export function newId(prefix: string): string {
@@ -477,6 +478,8 @@ export class StorageService {
         ...parsed,
         dailyXp: sameDay ? parsed.dailyXp ?? 0 : 0,
         streakDays: keepStreak ? parsed.streakDays ?? 0 : 0,
+        // Older saves have no workout log yet
+        workoutLog: Array.isArray(parsed.workoutLog) ? parsed.workoutLog : [],
       };
     } catch {
       return DEFAULT_KICKBOXING_PROGRESS;
@@ -486,5 +489,11 @@ export class StorageService {
   static saveKickboxingProgress(progress: KickboxingProgress): void {
     if (typeof window === "undefined") return;
     localStorage.setItem(STORAGE_KEYS.KICKBOXING, JSON.stringify(progress));
+  }
+
+  /** Remove this device's kickboxing copy (used on sign-out so the next account starts clean). */
+  static clearKickboxingProgress(): void {
+    if (typeof window === "undefined") return;
+    localStorage.removeItem(STORAGE_KEYS.KICKBOXING);
   }
 }

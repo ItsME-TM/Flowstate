@@ -44,11 +44,20 @@ import {
 import { SPRING_BOUNCE } from "@/lib/animations";
 import { FighterCanvas } from "./FighterCanvas";
 import { cn } from "@/lib/utils";
+import type { TrainingDayStats } from "@/lib/workoutLog";
+
+export interface CloudSyncNote {
+  text: string;
+  isError: boolean;
+}
 
 interface DailySessionViewProps {
   stance: StanceMode;
   completedLessonIds: string[];
   sessionDates: string[];
+  trainingDays: TrainingDayStats;
+  /** Short line about where progress is saved (device / account / error). */
+  cloudSyncNote: CloudSyncNote;
   sessionLengthMinutes: number;
   onSessionLengthChange: (minutes: number) => void;
   onStanceChange: (stance: StanceMode) => void;
@@ -96,6 +105,8 @@ export function DailySessionView({
   stance,
   completedLessonIds,
   sessionDates,
+  trainingDays,
+  cloudSyncNote,
   sessionLengthMinutes,
   onSessionLengthChange,
   onStanceChange,
@@ -485,6 +496,21 @@ export function DailySessionView({
                 </div>
               );
             })}
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-1 text-[11px]">
+            <span className="text-neutral-400">
+              <span className="font-mono font-bold text-white">{trainingDays.totalDays}</span> days trained ·{" "}
+              <span className="font-mono font-bold text-white">{trainingDays.daysThisMonth}</span> this month
+            </span>
+            <span
+              className={cn(
+                "truncate text-right",
+                cloudSyncNote.isError ? "text-red-400" : "text-neutral-500"
+              )}
+              title={cloudSyncNote.text}
+            >
+              {cloudSyncNote.text}
+            </span>
           </div>
         </div>
 

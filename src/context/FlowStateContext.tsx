@@ -1061,6 +1061,7 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
     if (supabase) await supabase.auth.signOut();
     // Don't leave this account's data on the device for the next person
     resetAllData();
+    StorageService.clearKickboxingProgress();
     setSyncStatus("off");
   }, [flushToCloud, resetAllData]);
 

@@ -167,4 +167,23 @@ export interface KickboxingProgress {
   sessionDates: string[];
   /** Preferred daily session length in minutes (15 / 30 / 45). */
   sessionLengthMinutes: number;
+  /** Every finished activity, oldest first. Kept forever (synced to the workout_logs table). */
+  workoutLog: WorkoutLogEntry[];
+}
+
+export type WorkoutKind = "daily-session" | "timer" | "lesson";
+
+/** One finished activity. Mirrors a row of the Supabase workout_logs table. */
+export interface WorkoutLogEntry {
+  id: string;
+  /** Local calendar day (YYYY-MM-DD) the activity was done. */
+  performedOn: string;
+  kind: WorkoutKind;
+  minutes: number;
+  rounds: number;
+  xp: number;
+  /** ISO timestamp of when it was finished. */
+  createdAt: string;
+  /** Extra info for future features (e.g. lesson id, completed all blocks). */
+  details: Record<string, string | number | boolean>;
 }

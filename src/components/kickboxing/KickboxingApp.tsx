@@ -21,12 +21,27 @@ import { DEFAULT_KICKBOXING_PROGRESS, StorageService, getFormattedDate } from "@
 import { LessonModal } from "./LessonModal";
 import { WorkoutTimerView } from "./WorkoutTimerView";
 import { MoveLibraryView } from "./MoveLibraryView";
-import { DailySessionView } from "./DailySessionView";
+import { CloudSyncNote, DailySessionView } from "./DailySessionView";
 import { addSessionDate, getSessionXp } from "@/lib/dailySession";
+import { backfillWorkoutLog, createWorkoutLogEntry, getTrainingDayStats } from "@/lib/workoutLog";
+import { useKickboxingCloudSync } from "./useKickboxingCloudSync";
 import { IOS_EASE, SPRING_BOUNCE } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 
 type DojoTab = "today" | "path" | "train" | "moves";
+
+interface CloudSyncState {
+  isSignedIn: boolean;
+  isCloudReady: boolean;
+  syncError: string | null;
+}
+
+function getCloudSyncNote(cloudSync: CloudSyncState): CloudSyncNote {
+  if (!cloudSync.isSignedIn) return { text: "Saved on this device · sign in to back it up", isError: false };
+  if (cloudSync.syncError) return { text: `Cloud sync failed: ${cloudSync.syncError}`, isError: true };
+  if (!cloudSync.isCloudReady) return { text: "Syncing…", isError: false };
+  return { text: "Synced to your account", isError: false };
+}
 
 interface KickboxingAppProps {
   onOpenLauncher: () => void;
@@ -41,7 +56,8 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
-      setProgress(StorageService.getKickboxingProgress());
+      const saved = StorageService.getKickboxingProgress();
+      setProgress({ ...saved, workoutLog: backfillWorkoutLog(saved) });
       setLoaded(true);
     });
     return () => window.cancelAnimationFrame(frame);
@@ -52,6 +68,8 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
       StorageService.saveKickboxingProgress(progress);
     }
   }, [progress, loaded]);
+
+  const cloudSync = useKickboxingCloudSync(progress, setProgress, loaded);
 
   const awardActivity = useCallback(
     (updater: (prev: KickboxingProgress) => KickboxingProgress) => {
@@ -86,6 +104,16 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
           completedLessonIds: alreadyDone
             ? prev.completedLessonIds
             : [...prev.completedLessonIds, lesson.id],
+          workoutLog: [
+            ...prev.workoutLog,
+            createWorkoutLogEntry({
+              kind: "lesson",
+              minutes: 0,
+              rounds: 0,
+              xp: earned,
+              details: { lessonId: lesson.id },
+            }),
+          ],
         };
       });
     },
@@ -102,6 +130,10 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
         workoutsCompleted: prev.workoutsCompleted + 1,
         roundsLogged: prev.roundsLogged + rounds,
         minutesTrained: prev.minutesTrained + minutes,
+        workoutLog: [
+          ...prev.workoutLog,
+          createWorkoutLogEntry({ kind: "timer", minutes, rounds, xp: earned }),
+        ],
       }));
     },
     [awardActivity]
@@ -119,6 +151,16 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
         roundsLogged: prev.roundsLogged + result.rounds,
         minutesTrained: prev.minutesTrained + minutes,
         sessionDates: addSessionDate(prev.sessionDates, getFormattedDate(0)),
+        workoutLog: [
+          ...prev.workoutLog,
+          createWorkoutLogEntry({
+            kind: "daily-session",
+            minutes,
+            rounds: result.rounds,
+            xp: earned,
+            details: { completedAllBlocks: result.completedAllBlocks },
+          }),
+        ],
       }));
     },
     [awardActivity]
@@ -133,6 +175,7 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
   }, []);
 
   const belt = getBeltRank(progress.xp);
+  const trainingDays = getTrainingDayStats(progress.workoutLog);
   const dailyPct = Math.min(100, Math.round((progress.dailyXp / (progress.dailyGoalXp || 60)) * 100));
   const allLessons = CURRICULUM_UNITS.flatMap((u) => u.lessons);
   const nextRecommendedId =
@@ -418,6 +461,8 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
               stance={progress.stance}
               completedLessonIds={progress.completedLessonIds}
               sessionDates={progress.sessionDates}
+              trainingDays={trainingDays}
+              cloudSyncNote={getCloudSyncNote(cloudSync)}
               sessionLengthMinutes={progress.sessionLengthMinutes}
               onSessionLengthChange={handleSessionLengthChange}
               onStanceChange={handleStanceChange}

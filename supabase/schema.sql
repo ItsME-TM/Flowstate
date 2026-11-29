@@ -57,3 +57,59 @@ begin
     execute format('create policy "%1$s_delete_own" on public.%1$I for delete to authenticated using (auth.uid() = user_id)', t);
   end loop;
 end $$;
+
+-- Table privileges for signed-in users. Newer Supabase projects don't grant these automatically to tables
+-- created in the SQL editor, which shows up in the app as "permission denied for table tasks".
+-- RLS above still limits each user to their own rows; anon (signed-out) gets no access.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete
+  on table public.tasks, public.projects, public.pages, public.property_defs, public.activity_logs
+  to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Kickboxing Dojo
+-- ---------------------------------------------------------------------------
+
+-- One row per user: XP, streak, finished lessons, settings (the app's progress object without its log).
+create table if not exists public.kickboxing_progress (
+  user_id    uuid primary key default auth.uid() references auth.users(id) on delete cascade,
+  data       jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+-- One row per finished activity, kept forever. Real columns so history/charts can be queried directly.
+-- kind: 'daily-session' | 'timer' | 'lesson'. details holds extra info (lesson id, completed all blocks, ...).
+create table if not exists public.workout_logs (
+  user_id      uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  id           text not null,
+  performed_on date not null,
+  kind         text not null,
+  minutes      integer not null default 0,
+  rounds       integer not null default 0,
+  xp           integer not null default 0,
+  details      jsonb not null default '{}'::jsonb,
+  created_at   timestamptz not null default now(),
+  primary key (user_id, id)
+);
+
+create index if not exists workout_logs_user_day_idx on public.workout_logs (user_id, performed_on);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['kickboxing_progress','workout_logs'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop policy if exists "%1$s_select_own" on public.%1$I', t);
+    execute format('drop policy if exists "%1$s_insert_own" on public.%1$I', t);
+    execute format('drop policy if exists "%1$s_update_own" on public.%1$I', t);
+    execute format('drop policy if exists "%1$s_delete_own" on public.%1$I', t);
+    execute format('create policy "%1$s_select_own" on public.%1$I for select to authenticated using (auth.uid() = user_id)', t);
+    execute format('create policy "%1$s_insert_own" on public.%1$I for insert to authenticated with check (auth.uid() = user_id)', t);
+    execute format('create policy "%1$s_update_own" on public.%1$I for update to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id)', t);
+    execute format('create policy "%1$s_delete_own" on public.%1$I for delete to authenticated using (auth.uid() = user_id)', t);
+  end loop;
+end $$;
+
+grant select, insert, update, delete
+  on table public.kickboxing_progress, public.workout_logs
+  to authenticated;
