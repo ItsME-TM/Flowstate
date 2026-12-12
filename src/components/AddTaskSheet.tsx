@@ -204,6 +204,11 @@ function AddTaskSheetContent({
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
+                name="task-title"
+                autoComplete="off"
+                enterKeyHint="done"
+                data-1p-ignore
+                data-lpignore="true"
                 placeholder="What do you want to accomplish? (e.g. Call Alex tomorrow 3pm p1)"
                 className="w-full bg-neutral-950/70 border border-neutral-800 rounded-2xl px-4 py-3 text-base text-white placeholder-neutral-500 outline-none focus:border-red-500 font-medium transition-colors select-text"
                 autoFocus

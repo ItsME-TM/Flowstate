@@ -148,7 +148,10 @@ export function SearchModal({
                   }
                 }}
                 placeholder="Search tasks, projects, priorities (e.g. 'stocks', 'p1')..."
-                className="w-full bg-neutral-950 border border-neutral-700/80 rounded-2xl pl-12 pr-10 py-3.5 text-sm text-white placeholder-neutral-500 outline-none focus:border-red-500 font-medium transition-colors"
+                name="task-search"
+                autoComplete="off"
+                enterKeyHint="search"
+                className="w-full bg-neutral-950 border border-neutral-700/80 rounded-2xl pl-12 pr-10 py-3.5 text-base sm:text-sm text-white placeholder-neutral-500 outline-none focus:border-red-500 font-medium transition-colors"
                 autoFocus
               />
               {query ? (

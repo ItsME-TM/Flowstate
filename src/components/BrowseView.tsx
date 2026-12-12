@@ -26,6 +26,7 @@ import { useFlowState } from "@/context/FlowStateContext";
 import { IOS_EASE, modalVariants } from "@/lib/animations";
 import { computeDailyStreak, computeWeeklyActivity } from "@/lib/analytics";
 import { TelegramCard } from "@/components/TelegramCard";
+import { useVisualViewportStyle, scrollFocusedIntoView, shouldAutoFocus } from "@/lib/useVisualViewport";
 
 interface BrowseViewProps {
   projects: Project[];
@@ -89,6 +90,10 @@ export function BrowseView({
 
   const [importJsonText, setImportJsonText] = useState("");
   const [importModalOpen, setImportModalOpen] = useState(false);
+
+  // Keep the bottom sheets above the on-screen keyboard (iOS Safari overlays it instead of resizing)
+  const projectVvStyle = useVisualViewportStyle(newProjectModalOpen);
+  const importVvStyle = useVisualViewportStyle(importModalOpen);
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
 
   // Stats calculation
@@ -617,7 +622,8 @@ export function BrowseView({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.35, ease: IOS_EASE }}
-            className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] sm:p-4 backdrop-blur-sm"
+            style={projectVvStyle}
             onClick={() => setNewProjectModalOpen(false)}
           >
             <motion.div
@@ -626,7 +632,8 @@ export function BrowseView({
               animate="visible"
               exit="exit"
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-6 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] glass shadow-2xl gpu-accelerated"
+              onFocusCapture={scrollFocusedIntoView}
+              className="w-full max-w-sm rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-6 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] glass shadow-2xl max-h-full overflow-y-auto overscroll-contain gpu-accelerated"
             >
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-lg font-bold text-white">
@@ -642,16 +649,23 @@ export function BrowseView({
 
               <form onSubmit={handleSaveProject} className="space-y-4">
                 <div>
-                  <label className="text-xs text-neutral-400 font-medium block mb-1">
+                  <label htmlFor="project-title" className="text-xs text-neutral-400 font-medium block mb-1">
                     Project Name
                   </label>
                   <input
                     type="text"
+                    id="project-title"
+                    name="project-title"
+                    autoComplete="off"
+                    autoCapitalize="words"
+                    enterKeyHint="done"
+                    data-1p-ignore
+                    data-lpignore="true"
                     value={newProjName}
                     onChange={(e) => setNewProjName(e.target.value)}
                     placeholder="e.g. Mobile App Redesign"
-                    className="w-full bg-neutral-800 border border-neutral-700 rounded-xl px-3.5 py-2.5 text-white placeholder-neutral-500 text-sm outline-none focus:border-red-500"
-                    autoFocus
+                    className="w-full bg-neutral-800 border border-neutral-700 rounded-xl px-3.5 py-2.5 text-white placeholder-neutral-500 text-base sm:text-sm outline-none focus:border-red-500"
+                    autoFocus={shouldAutoFocus()}
                   />
                 </div>
 
@@ -659,13 +673,14 @@ export function BrowseView({
                   <label className="text-xs text-neutral-400 font-medium block mb-1.5">
                     Accent Color
                   </label>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     {PRESET_COLORS.map((c) => (
                       <button
                         key={c}
                         type="button"
                         onClick={() => setNewProjColor(c)}
-                        className={`w-7 h-7 rounded-full transition-transform ${
+                        aria-label={`Accent color ${c}`}
+                        className={`w-8 h-8 rounded-full transition-transform ${
                           newProjColor === c ? "scale-110 ring-2 ring-white" : ""
                         }`}
                         style={{ backgroundColor: c }}
@@ -682,9 +697,12 @@ export function BrowseView({
                     type="number"
                     min="0"
                     max="80"
+                    name="project-weekly-hours"
+                    inputMode="numeric"
+                    autoComplete="off"
                     value={newProjTargetHours}
                     onChange={(e) => setNewProjTargetHours(Number(e.target.value))}
-                    className="w-full bg-neutral-800 border border-neutral-700 rounded-xl px-3.5 py-2.5 text-white text-sm outline-none focus:border-red-500 font-mono"
+                    className="w-full bg-neutral-800 border border-neutral-700 rounded-xl px-3.5 py-2.5 text-white text-base sm:text-sm outline-none focus:border-red-500 font-mono"
                   />
                 </div>
 
@@ -789,7 +807,8 @@ export function BrowseView({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.35, ease: IOS_EASE }}
-            className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] sm:p-4 backdrop-blur-sm"
+            style={importVvStyle}
             onClick={() => setImportModalOpen(false)}
           >
             <motion.div
@@ -798,7 +817,8 @@ export function BrowseView({
               animate="visible"
               exit="exit"
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-6 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] glass shadow-2xl gpu-accelerated"
+              onFocusCapture={scrollFocusedIntoView}
+              className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-4 sm:p-6 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] glass shadow-2xl max-h-full overflow-y-auto overscroll-contain gpu-accelerated"
             >
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-base font-bold text-white">Import JSON Backup</h3>
@@ -816,7 +836,12 @@ export function BrowseView({
                   value={importJsonText}
                   onChange={(e) => setImportJsonText(e.target.value)}
                   placeholder="Paste your exported JSON data here..."
-                  className="w-full bg-neutral-800 border border-neutral-700 rounded-xl p-3 text-xs text-white placeholder-neutral-500 font-mono outline-none focus:border-red-500"
+                  name="import-json"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  className="w-full bg-neutral-800 border border-neutral-700 rounded-xl p-3 text-base sm:text-xs text-white placeholder-neutral-500 font-mono outline-none focus:border-red-500"
                 />
 
                 {importFeedback && (
