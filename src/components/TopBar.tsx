@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { LayoutList, Calendar, Search, LayoutGrid, Plus } from "lucide-react";
+import { LayoutList, Calendar, Search, LayoutGrid, Plus, Settings } from "lucide-react";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { ViewMode } from "@/types/flowstate";
@@ -20,6 +20,7 @@ interface TopBarProps {
 export function TopBar({
   viewMode,
   onViewModeChange,
+  onOpenSettings,
   onSearch,
   onAddTask,
   onOpenLauncher,
@@ -142,6 +143,20 @@ export function TopBar({
           aria-label="Search"
         >
           <Search className="w-4 h-4" />
+        </motion.button>
+      )}
+
+      {onOpenSettings && (
+        <motion.button
+          type="button"
+          onClick={onOpenSettings}
+          whileTap={{ scale: 0.92 }}
+          transition={SPRING_BOUNCE}
+          className="w-9 h-9 rounded-full bg-neutral-900/90 border border-neutral-800/90 glass flex items-center justify-center text-neutral-300 hover:text-white transition-colors"
+          aria-label="Settings"
+          title="Settings"
+        >
+          <Settings className="w-4 h-4" />
         </motion.button>
       )}
       </div>

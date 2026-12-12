@@ -19,6 +19,7 @@ import {
   RefreshCw,
   Flame,
   LayoutGrid,
+  Settings,
 } from "lucide-react";
 import { useFlowState } from "@/context/FlowStateContext";
 import { cn } from "@/lib/utils";
@@ -108,6 +109,7 @@ function SidebarContent({
     setAuthOpen,
     signOut,
     syncNow,
+    setSettingsOpen,
   } = useFlowState();
 
   const go = (tab: NavTab) => {
@@ -212,6 +214,17 @@ function SidebarContent({
             </button>
           );
         })}
+        <button
+          type="button"
+          onClick={() => {
+            setSettingsOpen(true);
+            onNavigate?.();
+          }}
+          className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-neutral-400 hover:bg-neutral-900 hover:text-white transition-colors"
+        >
+          <Settings className="w-4 h-4 flex-shrink-0" />
+          <span className="truncate">Settings</span>
+        </button>
 
         {(favPages.length > 0 || favProjects.length > 0) && (
           <>

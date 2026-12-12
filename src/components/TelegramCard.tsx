@@ -91,135 +91,130 @@ export function TelegramCard() {
   const linked = !!status?.linked;
 
   return (
-    <div className="border-t border-neutral-800/80 pt-4">
-      <h2 className="text-xs font-semibold text-neutral-400 uppercase tracking-wider mb-2.5 px-1">
-        Telegram
-      </h2>
-      <div className="p-3.5 rounded-2xl bg-neutral-900 border border-neutral-800 space-y-3">
-        <div className="flex items-start gap-3">
-          <div className="w-8 h-8 rounded-full bg-sky-500/15 border border-sky-500/30 flex items-center justify-center flex-shrink-0 text-sky-400">
-            <Send className="w-4 h-4" />
+    <div className="p-3.5 rounded-2xl bg-neutral-900 border border-neutral-800 space-y-3">
+      <div className="flex items-start gap-3">
+        <div className="w-8 h-8 rounded-full bg-sky-500/15 border border-sky-500/30 flex items-center justify-center flex-shrink-0 text-sky-400">
+          <Send className="w-4 h-4" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-white flex items-center gap-1.5">
+            Telegram reminders
+            {linked && status?.enabled && <CheckCircle2 className="w-4 h-4 text-emerald-400" />}
+          </p>
+          <p className="text-xs text-neutral-400 mt-0.5">
+            {!user
+              ? "Sign in to get reminders on Telegram."
+              : linked
+                ? status?.enabled
+                  ? "Connected. You get a message about tasks due soon in projects with Telegram reminders on."
+                  : "Connected, but reminders are paused."
+                : "Get a Telegram message before due dates in projects with Telegram reminders switched on."}
+          </p>
+        </div>
+      </div>
+
+      {user && !linked && (
+        <div className="space-y-2">
+          {!link ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={connect}
+              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-60 text-white text-xs font-semibold transition-colors"
+            >
+              {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+              Connect Telegram
+            </button>
+          ) : (
+            <>
+              <a
+                href={link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-semibold transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                Open Telegram and tap Start
+              </a>
+              <p className="text-[11px] text-neutral-500 flex items-center gap-1.5">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                Waiting for Telegram… this can take up to a minute after you tap Start.
+              </p>
+            </>
+          )}
+        </div>
+      )}
+
+      {user && linked && status && (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <label className="text-xs text-neutral-400 flex-1">Daily message at</label>
+            <select
+              value={status.send_hour ?? 8}
+              disabled={busy}
+              onChange={(e) =>
+                run(async () => {
+                  await updateTelegramSettings({ sendHour: Number(e.target.value) });
+                  await refresh();
+                })
+              }
+              className="bg-neutral-800 border border-neutral-700 rounded-lg px-2 py-1.5 text-white text-xs outline-none focus:border-sky-500"
+            >
+              {HOURS.map((h) => (
+                <option key={h} value={h}>
+                  {hourLabel(h)}
+                </option>
+              ))}
+            </select>
           </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-white flex items-center gap-1.5">
-              Telegram reminders
-              {linked && status?.enabled && <CheckCircle2 className="w-4 h-4 text-emerald-400" />}
-            </p>
-            <p className="text-xs text-neutral-400 mt-0.5">
-              {!user
-                ? "Sign in to get reminders on Telegram."
-                : linked
-                  ? status?.enabled
-                    ? "Connected. You get a message about tasks due soon in projects with Telegram reminders on."
-                    : "Connected, but reminders are paused."
-                  : "Get a Telegram message before due dates in projects with Telegram reminders switched on."}
-            </p>
+          {status.timezone && (
+            <p className="text-[11px] text-neutral-500">Time zone: {status.timezone}</p>
+          )}
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              disabled={busy || !status.enabled}
+              onClick={() =>
+                run(async () => {
+                  await sendTelegramTest();
+                  setNote("Test sent. Check Telegram.");
+                })
+              }
+              className="py-2 rounded-xl bg-neutral-800 border border-neutral-700 hover:border-sky-500/50 disabled:opacity-50 text-xs font-medium text-white"
+            >
+              Send test
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await updateTelegramSettings({ enabled: !status.enabled });
+                  await refresh();
+                })
+              }
+              className="py-2 rounded-xl bg-neutral-800 border border-neutral-700 hover:border-neutral-600 disabled:opacity-50 text-xs font-medium text-white"
+            >
+              {status.enabled ? "Pause" : "Resume"}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await unlinkTelegram();
+                  await refresh();
+                })
+              }
+              className="py-2 rounded-xl bg-neutral-800 border border-neutral-700 hover:border-red-500/40 disabled:opacity-50 text-xs font-medium text-neutral-400 hover:text-red-400"
+            >
+              Disconnect
+            </button>
           </div>
         </div>
+      )}
 
-        {user && !linked && (
-          <div className="space-y-2">
-            {!link ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={connect}
-                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-60 text-white text-xs font-semibold transition-colors"
-              >
-                {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                Connect Telegram
-              </button>
-            ) : (
-              <>
-                <a
-                  href={link}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-semibold transition-colors"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  Open Telegram and tap Start
-                </a>
-                <p className="text-[11px] text-neutral-500 flex items-center gap-1.5">
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                  Waiting for Telegram… this can take up to a minute after you tap Start.
-                </p>
-              </>
-            )}
-          </div>
-        )}
-
-        {user && linked && status && (
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <label className="text-xs text-neutral-400 flex-1">Daily message at</label>
-              <select
-                value={status.send_hour ?? 8}
-                disabled={busy}
-                onChange={(e) =>
-                  run(async () => {
-                    await updateTelegramSettings({ sendHour: Number(e.target.value) });
-                    await refresh();
-                  })
-                }
-                className="bg-neutral-800 border border-neutral-700 rounded-lg px-2 py-1.5 text-white text-xs outline-none focus:border-sky-500"
-              >
-                {HOURS.map((h) => (
-                  <option key={h} value={h}>
-                    {hourLabel(h)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {status.timezone && (
-              <p className="text-[11px] text-neutral-500">Time zone: {status.timezone}</p>
-            )}
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                disabled={busy || !status.enabled}
-                onClick={() =>
-                  run(async () => {
-                    await sendTelegramTest();
-                    setNote("Test sent. Check Telegram.");
-                  })
-                }
-                className="py-2 rounded-xl bg-neutral-800 border border-neutral-700 hover:border-sky-500/50 disabled:opacity-50 text-xs font-medium text-white"
-              >
-                Send test
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  run(async () => {
-                    await updateTelegramSettings({ enabled: !status.enabled });
-                    await refresh();
-                  })
-                }
-                className="py-2 rounded-xl bg-neutral-800 border border-neutral-700 hover:border-neutral-600 disabled:opacity-50 text-xs font-medium text-white"
-              >
-                {status.enabled ? "Pause" : "Resume"}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  run(async () => {
-                    await unlinkTelegram();
-                    await refresh();
-                  })
-                }
-                className="py-2 rounded-xl bg-neutral-800 border border-neutral-700 hover:border-red-500/40 disabled:opacity-50 text-xs font-medium text-neutral-400 hover:text-red-400"
-              >
-                Disconnect
-              </button>
-            </div>
-          </div>
-        )}
-
-        {note && <p className="text-[11px] text-neutral-400">{note}</p>}
-      </div>
+      {note && <p className="text-[11px] text-neutral-400">{note}</p>}
     </div>
   );
 }
