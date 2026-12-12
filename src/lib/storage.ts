@@ -1,4 +1,4 @@
-import { Task, Project, ActivityLog, Priority, Page, PropertyDef, Block, TaskStatus } from "@/types/flowstate";
+import { Task, Project, ActivityLog, Page, PropertyDef, Block, TaskStatus } from "@/types/flowstate";
 import type { KickboxingProgress } from "@/types/kickboxing";
 
 const STORAGE_KEYS = {
@@ -8,6 +8,8 @@ const STORAGE_KEYS = {
   PAGES: "flowstate_pages_v1",
   PROPERTIES: "flowstate_properties_v1",
   KICKBOXING: "flowstate_kickboxing_v1",
+  /** Supabase user id whose data the cache above holds (unset = data made offline, not yet synced). */
+  OWNER: "flowstate_cache_owner_v1",
 };
 
 export const DEFAULT_KICKBOXING_PROGRESS: KickboxingProgress = {
@@ -61,6 +63,7 @@ export const DEFAULT_PROPERTIES: PropertyDef[] = [
   { id: "prop-area", name: "Area", type: "select", options: ["Work", "Personal", "Learning"] },
 ];
 
+// A new account starts empty: just the Inbox, no sample tasks, so nobody sees someone else's-looking data.
 export const DEFAULT_PROJECTS: Project[] = [
   {
     id: "proj-inbox",
@@ -69,33 +72,6 @@ export const DEFAULT_PROJECTS: Project[] = [
     color: "#8E8E93",
     isInbox: true,
     targetWeeklyHours: 0,
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: "proj-deepwork",
-    userId: "user-default",
-    name: "Engineering & Code",
-    color: "#E44332",
-    isInbox: false,
-    targetWeeklyHours: 18,
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: "proj-finance",
-    userId: "user-default",
-    name: "Strategy & Finance",
-    color: "#10B981",
-    isInbox: false,
-    targetWeeklyHours: 6,
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: "proj-health",
-    userId: "user-default",
-    name: "Health & Vitality",
-    color: "#3B82F6",
-    isInbox: false,
-    targetWeeklyHours: 7,
     createdAt: new Date().toISOString(),
   },
 ];
@@ -140,128 +116,9 @@ export function formatFriendlyDate(dueDate?: string): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-export const DEFAULT_TASKS: Task[] = [
-  {
-    id: "task-1",
-    userId: "user-default",
-    projectId: "proj-inbox",
-    title: "Analyze the stocks already bought",
-    description: "Review quarterly portfolio asset allocation and profit targets.",
-    isCompleted: false,
-    priority: 1,
-    dueDate: getFormattedDate(-2), // 2 days overdue
-    dueTime: "11:30",
-    durationMinutes: 45,
-    actualMinutesSpent: 0,
-    subtasks: [
-      { id: "sub-1-1", title: "Export trade statements", isCompleted: true },
-      { id: "sub-1-2", title: "Calculate risk-adjusted yield", isCompleted: false },
-    ],
-    createdAt: new Date(Date.now() - 86400000 * 2).toISOString(),
-  },
-  {
-    id: "task-2",
-    userId: "user-default",
-    projectId: "proj-finance",
-    title: "Review quarterly budget & projections",
-    description: "Align operational expenditures with runway model for next quarter.",
-    isCompleted: false,
-    priority: 2,
-    dueDate: getFormattedDate(0), // Today
-    dueTime: "10:00",
-    durationMinutes: 30,
-    actualMinutesSpent: 15,
-    subtasks: [
-      { id: "sub-2-1", title: "Audit recurring SaaS subscriptions", isCompleted: true },
-      { id: "sub-2-2", title: "Update runway spreadsheet", isCompleted: false },
-    ],
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: "task-3",
-    userId: "user-default",
-    projectId: "proj-deepwork",
-    title: "Architect FlowState offline sync & timer engine",
-    description: "Ensure local-first fast performance, smooth animations, and sound feedback.",
-    isCompleted: false,
-    priority: 1,
-    dueDate: getFormattedDate(0), // Today
-    dueTime: "14:00",
-    durationMinutes: 50,
-    actualMinutesSpent: 0,
-    subtasks: [
-      { id: "sub-3-1", title: "Build Pomodoro timer countdown ring", isCompleted: false },
-      { id: "sub-3-2", title: "Integrate Web Speech Ramble modal", isCompleted: false },
-      { id: "sub-3-3", title: "Time-blocked calendar timeline", isCompleted: false },
-    ],
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: "task-4",
-    userId: "user-default",
-    projectId: "proj-health",
-    title: "30-min HIIT cardio & mobility session",
-    description: "Maintain peak energy and mental clarity.",
-    isCompleted: false,
-    priority: 3,
-    dueDate: getFormattedDate(0), // Today
-    dueTime: "17:30",
-    durationMinutes: 30,
-    actualMinutesSpent: 0,
-    subtasks: [],
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: "task-5",
-    userId: "user-default",
-    projectId: "proj-finance",
-    title: "Prepare Q4 strategy pitch & key metrics",
-    description: "Consolidate active KPI dashboards and customer growth velocity.",
-    isCompleted: false,
-    priority: 1,
-    dueDate: getFormattedDate(1), // Tomorrow
-    dueTime: "09:00",
-    durationMinutes: 60,
-    actualMinutesSpent: 0,
-    subtasks: [],
-    createdAt: new Date().toISOString(),
-  },
-  {
-    id: "task-6",
-    userId: "user-default",
-    projectId: "proj-deepwork",
-    title: "Refactor core UI components to Tailwind glassmorphism",
-    description: "Ensure pixel-perfect alignment with iOS dark mode guidelines.",
-    isCompleted: false,
-    priority: 2,
-    dueDate: getFormattedDate(3),
-    dueTime: "15:00",
-    durationMinutes: 40,
-    actualMinutesSpent: 0,
-    subtasks: [],
-    createdAt: new Date().toISOString(),
-  },
-];
+export const DEFAULT_TASKS: Task[] = [];
 
-export const DEFAULT_LOGS: ActivityLog[] = [
-  {
-    id: "log-1",
-    userId: "user-default",
-    taskId: "task-0",
-    taskTitle: "Initialize FlowState iOS Dark Shell",
-    actionType: "COMPLETED",
-    createdAt: new Date(Date.now() - 3600000 * 4).toISOString(),
-  },
-  {
-    id: "log-2",
-    userId: "user-default",
-    taskId: "task-2",
-    taskTitle: "Review quarterly budget & projections",
-    actionType: "FOCUS_SESSION",
-    metadata: { minutesSpent: 15, note: "Initial audit of SaaS expenses" },
-    createdAt: new Date(Date.now() - 3600000 * 2).toISOString(),
-  },
-];
+export const DEFAULT_LOGS: ActivityLog[] = [];
 
 export class StorageService {
   static getProjects(): Project[] {
@@ -495,5 +352,36 @@ export class StorageService {
   static clearKickboxingProgress(): void {
     if (typeof window === "undefined") return;
     localStorage.removeItem(STORAGE_KEYS.KICKBOXING);
+  }
+
+  /** Which account this device's cached data belongs to, if any. */
+  static getCacheOwner(): string | null {
+    if (typeof window === "undefined") return null;
+    try {
+      return localStorage.getItem(STORAGE_KEYS.OWNER);
+    } catch {
+      return null;
+    }
+  }
+
+  static setCacheOwner(userId: string): void {
+    if (typeof window === "undefined") return;
+    try {
+      localStorage.setItem(STORAGE_KEYS.OWNER, userId);
+    } catch {
+      /* storage blocked: not critical */
+    }
+  }
+
+  /** Remove every account's data from this device (tasks, pages, Dojo progress and the owner tag). */
+  static clearAllLocalData(): void {
+    if (typeof window === "undefined") return;
+    Object.values(STORAGE_KEYS).forEach((key) => {
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        /* ignore */
+      }
+    });
   }
 }

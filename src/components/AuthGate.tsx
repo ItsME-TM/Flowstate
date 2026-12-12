@@ -19,7 +19,8 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   if (!cloudConfigured) return <>{children}</>;
   if (!authReady) return <AuthSplash />;
   if (!user && !offlineMode) return <AuthScreen />;
-  return <>{children}</>;
+  // A different account (e.g. signed in from another tab) gets a fresh app, never the previous one's state.
+  return <React.Fragment key={user?.id ?? "offline"}>{children}</React.Fragment>;
 }
 
 function AuthSplash() {
