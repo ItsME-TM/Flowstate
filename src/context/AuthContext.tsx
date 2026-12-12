@@ -70,6 +70,18 @@ function writeLocal(key: string, value: string) {
   }
 }
 
+/**
+ * The device cache (tasks, pages, Dojo progress) is shared by everyone who uses this browser.
+ * Before a signed-in account is shown, make sure the cache is theirs: if another account left
+ * data here, wipe it so it is neither shown to nor uploaded into the new account.
+ * Data made offline before any sign-in (no owner yet) is kept and joins the first account.
+ */
+function claimLocalCache(userId: string) {
+  const owner = StorageService.getCacheOwner();
+  if (owner && owner !== userId) StorageService.clearAllLocalData();
+  StorageService.setCacheOwner(userId);
+}
+
 function friendlyAuthError(message: string): string {
   const lower = message.toLowerCase();
   if (lower.includes("invalid login credentials")) return "Wrong email or password.";
@@ -103,7 +115,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .getSession()
       .then(({ data }) => {
         if (cancelled) return;
-        setUser(data.session?.user ?? null);
+        const sessionUser = data.session?.user ?? null;
+        if (sessionUser) claimLocalCache(sessionUser.id);
+        setUser(sessionUser);
       })
       .catch((error) => console.error("Reading the saved session failed:", error))
       .finally(() => {
@@ -112,6 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       const nextUser = session?.user ?? null;
+      if (nextUser) claimLocalCache(nextUser.id);
       // Keep the same object while the account doesn't change, so token refreshes don't
       // restart every effect that depends on the user.
       setUser((previous) => (previous?.id === nextUser?.id && previous ? previous : nextUser));
@@ -174,8 +189,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
     if (supabase) await supabase.auth.signOut();
-    // Don't leave this account's training data on the device for the next person.
-    StorageService.clearKickboxingProgress();
+    // Don't leave this account's tasks, pages or training data on the device for the next person.
+    StorageService.clearAllLocalData();
     setUser(null);
   }, []);
 
