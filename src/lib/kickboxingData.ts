@@ -892,6 +892,27 @@ export const HOME_WORKOUTS: WorkoutProgram[] = [
     ],
     finisherNote: "Quality reps over rush — keep hands high on every transition.",
   },
+  {
+    id: "wo-calisthenics-fight",
+    title: "Calisthenics Fight Circuit",
+    subtitle: "Bodyweight strength moves mixed with strike bursts: push, squat, jump, punch",
+    focusTag: "Calisthenics",
+    equipment: "No Equipment",
+    rounds: 5,
+    roundSeconds: 120,
+    restSeconds: 40,
+    combos: [
+      { callout: "Diamond Push-Ups", spoken: "Diamond push-ups! Elbows tight!", sequence: ["push-up"] },
+      { callout: "1 - 2 - 3", spoken: "Up! One, two, hook!", sequence: ["jab", "cross", "lead-hook"] },
+      { callout: "Split Squats / Lunges", spoken: "Lunges! Back knee to the floor!", sequence: ["reverse-lunge"] },
+      { callout: "Teep - 2", spoken: "Teep, cross!", sequence: ["teep", "cross"] },
+      { callout: "V-Ups", spoken: "V ups! Hands meet feet!", sequence: ["sit-up"] },
+      { callout: "Skater Jumps", spoken: "Skater jumps! Side to side!", sequence: ["side-jumps"] },
+      { callout: "Pike Push-Ups", spoken: "Pike push-ups! Hips high!", sequence: ["pike-walk"] },
+      { callout: "1 - 2 - Kick", spoken: "One, two, roundhouse!", sequence: ["jab", "cross", "roundhouse"] },
+    ],
+    finisherNote: "Last 20 seconds: squat thrusts into fast 1-2s, as many as you can.",
+  },
 ];
 
 export function getBeltRank(xp: number): { name: string; color: string; nextXp: number } {

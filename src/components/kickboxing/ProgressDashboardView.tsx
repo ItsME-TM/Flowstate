@@ -396,8 +396,8 @@ function WeeklyChart({
 }) {
   const [hovered, setHovered] = useState<number | null>(null);
   const values = weeks.map((week) => (metric === "calories" ? week.calories : week.minutes));
-  const max = Math.max(1, ...values);
-  const niceMax = niceCeil(max);
+  const max = Math.max(0, ...values);
+  const niceMax = max > 0 ? niceCeil(max) : 10;
   const unit = metric === "calories" ? "kcal" : "min";
   const active = hovered !== null ? weeks[hovered] : weeks[weeks.length - 1];
   const activeIndex = hovered ?? weeks.length - 1;

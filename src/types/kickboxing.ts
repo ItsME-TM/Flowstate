@@ -98,7 +98,7 @@ export interface WorkoutProgram {
   id: string;
   title: string;
   subtitle: string;
-  focusTag: "Cardio HIIT" | "Technique" | "Strength & Core" | "Full Body";
+  focusTag: "Cardio HIIT" | "Technique" | "Strength & Core" | "Full Body" | "Calisthenics";
   equipment: "No Equipment";
   rounds: number;
   roundSeconds: number;
