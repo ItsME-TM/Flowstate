@@ -59,6 +59,8 @@ interface FlowStateContextType {
   setActiveFilter: (filter: SmartFilterType) => void;
   searchOpen: boolean;
   setSearchOpen: (open: boolean) => void;
+  settingsOpen: boolean;
+  setSettingsOpen: (open: boolean) => void;
   addTaskOpen: boolean;
   setAddTaskOpen: (open: boolean) => void;
   addTaskPrefill: { dueDate?: string; dueTime?: string } | null;
@@ -182,6 +184,7 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [activeFilter, setActiveFilter] = useState<SmartFilterType>("all");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [addTaskOpen, setAddTaskOpenState] = useState(false);
   const [addTaskPrefill, setAddTaskPrefill] = useState<{ dueDate?: string; dueTime?: string } | null>(null);
   const [rambleOpen, setRambleOpen] = useState(false);
@@ -1090,6 +1093,8 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       setActiveFilter,
       searchOpen,
       setSearchOpen,
+      settingsOpen,
+      setSettingsOpen,
       addTaskOpen,
       setAddTaskOpen,
       addTaskPrefill,
@@ -1167,6 +1172,7 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       viewMode,
       activeFilter,
       searchOpen,
+      settingsOpen,
       addTaskOpen,
       setAddTaskOpen,
       addTaskPrefill,

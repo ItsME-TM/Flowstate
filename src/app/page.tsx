@@ -20,6 +20,7 @@ import { PageView } from "@/components/PageView";
 import { UndoToast } from "@/components/UndoToast";
 import { ReminderBanner } from "@/components/ReminderBanner";
 import { AppLauncher } from "@/components/AppLauncher";
+import { SettingsSheet } from "@/components/SettingsSheet";
 import { KickboxingApp } from "@/components/kickboxing/KickboxingApp";
 import { FlowStateProvider, useFlowState } from "@/context/FlowStateContext";
 import { isDateOverdue, getFormattedDate } from "@/lib/storage";
@@ -37,6 +38,8 @@ function FlowStateApp() {
     setViewMode,
     searchOpen,
     setSearchOpen,
+    settingsOpen,
+    setSettingsOpen,
     setSidebarOpen,
     addTaskOpen,
     setAddTaskOpen,
@@ -73,10 +76,6 @@ function FlowStateApp() {
     addProject,
     updateProject,
     deleteProject,
-    resetAllData,
-    exportBackup,
-    exportCsvBackup,
-    importBackup,
   } = useFlowState();
 
   // Fix iOS home-screen apps reporting a too-short viewport (black bar at the bottom)
@@ -115,7 +114,8 @@ function FlowStateApp() {
       }
 
       if (e.key === "Escape") {
-        if (searchOpen) setSearchOpen(false);
+        if (settingsOpen) setSettingsOpen(false);
+        else if (searchOpen) setSearchOpen(false);
         else if (addTaskOpen) setAddTaskOpen(false);
         else if (rambleOpen) setRambleOpen(false);
         else if (selectedTaskIdForDetail) closeTaskDetail();
@@ -123,7 +123,7 @@ function FlowStateApp() {
         return;
       }
 
-      if (isTyping || searchOpen || addTaskOpen || rambleOpen || selectedTaskIdForDetail) {
+      if (isTyping || settingsOpen || searchOpen || addTaskOpen || rambleOpen || selectedTaskIdForDetail) {
         return;
       }
 
@@ -145,6 +145,8 @@ function FlowStateApp() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
     appMode,
+    settingsOpen,
+    setSettingsOpen,
     searchOpen,
     addTaskOpen,
     rambleOpen,
@@ -166,34 +168,6 @@ function FlowStateApp() {
   const selectedTask = selectedTaskIdForDetail
     ? tasks.find((t) => t.id === selectedTaskIdForDetail) || null
     : null;
-
-  // Trigger JSON download for export
-  const handleExportDownload = () => {
-    const jsonStr = exportBackup();
-    const blob = new Blob([jsonStr], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `flowstate-backup-${new Date().toISOString().split("T")[0]}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
-
-  // Trigger CSV download for export
-  const handleExportCsvDownload = () => {
-    const csvStr = exportCsvBackup();
-    const blob = new Blob([csvStr], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `flowstate-tasks-${new Date().toISOString().split("T")[0]}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
 
   if (appMode === "launcher") {
     return (
@@ -233,7 +207,7 @@ function FlowStateApp() {
       <TopBar
         viewMode={viewMode}
         onViewModeChange={setViewMode}
-        onOpenSettings={() => setActiveTab("browse")}
+        onOpenSettings={() => setSettingsOpen(true)}
         onSearch={() => setSearchOpen(true)}
         onAddTask={() => setAddTaskOpen(true)}
         onOpenLauncher={() => setAppMode("launcher")}
@@ -330,10 +304,6 @@ function FlowStateApp() {
                 onTaskPress={openTaskDetail}
                 onStartFocus={startFocusSession}
                 onDeleteTask={deleteTask}
-                onExportBackup={handleExportDownload}
-                onExportCsv={handleExportCsvDownload}
-                onImportBackup={importBackup}
-                onResetAll={resetAllData}
               />
             </motion.div>
           )}
@@ -409,7 +379,10 @@ function FlowStateApp() {
         onStop={stopFocusSession}
       />
 
-      {/* 6. Floating Undo Toast */}
+      {/* 6. Settings (account, Telegram, data) */}
+      <SettingsSheet />
+
+      {/* 7. Floating Undo Toast */}
       <UndoToast toast={undoToast} onDismiss={dismissUndoToast} />
 
       {/* 7. Live Task Reminder Banner */}
