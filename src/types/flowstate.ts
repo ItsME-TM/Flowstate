@@ -92,6 +92,7 @@ export interface Project {
   targetWeeklyHours: number;
   icon?: string; // emoji
   isFavorite?: boolean;
+  telegramReminders?: boolean; // send Telegram reminders for this project's due dates (see supabase/telegram_reminders.sql)
   createdAt: string;
 }
 

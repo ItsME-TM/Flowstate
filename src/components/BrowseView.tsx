@@ -17,6 +17,7 @@ import {
   Pencil,
   FileSpreadsheet,
   History,
+  Send,
 } from "lucide-react";
 import { Task, Project, ActivityLog, SmartFilterType, ActivityActionType } from "@/types/flowstate";
 import { Star } from "lucide-react";
@@ -29,7 +30,7 @@ interface BrowseViewProps {
   projects: Project[];
   tasks: Task[];
   activityLogs: ActivityLog[];
-  onAddProject: (name: string, color: string, targetWeeklyHours: number) => void;
+  onAddProject: (name: string, color: string, targetWeeklyHours: number, extra?: Partial<Project>) => void;
   onUpdateProject?: (id: string, updates: Partial<Project>) => void;
   onDeleteProject: (id: string) => void;
   onTaskToggle: (id: string) => void;
@@ -80,6 +81,7 @@ export function BrowseView({
   const [newProjName, setNewProjName] = useState("");
   const [newProjColor, setNewProjColor] = useState(PRESET_COLORS[0]);
   const [newProjTargetHours, setNewProjTargetHours] = useState(10);
+  const [newProjTelegram, setNewProjTelegram] = useState(false);
 
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [historyFilter, setHistoryFilter] = useState<"ALL" | ActivityActionType>("ALL");
@@ -115,6 +117,7 @@ export function BrowseView({
     setNewProjName("");
     setNewProjColor(PRESET_COLORS[0]);
     setNewProjTargetHours(10);
+    setNewProjTelegram(false);
     setNewProjectModalOpen(true);
   };
 
@@ -123,6 +126,7 @@ export function BrowseView({
     setNewProjName(proj.name);
     setNewProjColor(proj.color);
     setNewProjTargetHours(proj.targetWeeklyHours || 0);
+    setNewProjTelegram(!!proj.telegramReminders);
     setNewProjectModalOpen(true);
   };
 
@@ -134,9 +138,12 @@ export function BrowseView({
         name: newProjName.trim(),
         color: newProjColor,
         targetWeeklyHours: Number(newProjTargetHours) || 0,
+        telegramReminders: newProjTelegram,
       });
     } else {
-      onAddProject(newProjName, newProjColor, Number(newProjTargetHours) || 0);
+      onAddProject(newProjName, newProjColor, Number(newProjTargetHours) || 0, {
+        telegramReminders: newProjTelegram,
+      });
     }
     setEditingProject(null);
     setNewProjName("");
@@ -346,6 +353,11 @@ export function BrowseView({
                       <span>{activeCount} active tasks</span>
                       {proj.targetWeeklyHours > 0 && (
                         <span>• Goal: {spentHours}/{proj.targetWeeklyHours}h weekly</span>
+                      )}
+                      {proj.telegramReminders && (
+                        <span className="inline-flex items-center gap-1 text-sky-400">
+                          • <Send className="w-3 h-3" /> Telegram
+                        </span>
                       )}
                     </p>
                     {proj.targetWeeklyHours > 0 && (
@@ -672,6 +684,23 @@ export function BrowseView({
                     className="w-full bg-neutral-800 border border-neutral-700 rounded-xl px-3.5 py-2.5 text-white text-sm outline-none focus:border-red-500 font-mono"
                   />
                 </div>
+
+                <label className="flex items-start gap-3 p-3 rounded-xl bg-neutral-800/60 border border-neutral-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newProjTelegram}
+                    onChange={(e) => setNewProjTelegram(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-sky-500"
+                  />
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                      <Send className="w-3.5 h-3.5 text-sky-400" /> Telegram reminders
+                    </span>
+                    <span className="block text-[11px] text-neutral-400 mt-0.5">
+                      Message me on Telegram before tasks here are due (30, 14, 7, 3, 1 days and on the day), and daily once overdue.
+                    </span>
+                  </span>
+                </label>
 
                 <div className="flex items-center gap-2 pt-2">
                   <button
