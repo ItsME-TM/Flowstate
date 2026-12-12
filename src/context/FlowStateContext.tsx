@@ -33,7 +33,8 @@ import {
 import { nextOccurrence, normalizeRecurrence, firstMatchingDate } from "@/lib/recurrence";
 import type { UndoToastItem } from "@/components/UndoToast";
 import type { User } from "@supabase/supabase-js";
-import { supabase, isCloudConfigured } from "@/lib/supabase";
+import { supabase } from "@/lib/supabase";
+import { useAuth, type AuthResult } from "@/context/AuthContext";
 import {
   pullTable,
   pushTable,
@@ -42,10 +43,7 @@ import {
   serializeAll,
 } from "@/lib/cloudSync";
 
-export interface AuthResult {
-  ok: boolean;
-  message?: string;
-}
+export type { AuthResult } from "@/context/AuthContext";
 
 export type SyncStatus = "off" | "syncing" | "synced" | "error";
 
@@ -164,12 +162,11 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // Cloud sync state
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(!isCloudConfigured);
+  const auth = useAuth();
+  const { user, authReady, cloudConfigured, registerSignOutHandler } = auth;
   const [cloudUserId, setCloudUserId] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("off");
   const [syncError, setSyncError] = useState<string | null>(null);
-  const [authOpen, setAuthOpen] = useState(false);
   const pushTimer = useRef<number | null>(null);
   const dirtyRef = useRef(false);
   const userRef = useRef<User | null>(null);
@@ -290,19 +287,6 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
     userRef.current = user;
     latest.current = { tasks, projects, pages, propertyDefs, activityLogs };
   });
-
-  // Track the Supabase auth session
-  useEffect(() => {
-    if (!supabase) return;
-    supabase.auth.getSession().then(({ data }) => {
-      setUser(data.session?.user ?? null);
-      setAuthReady(true);
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
-    });
-    return () => sub.subscription.unsubscribe();
-  }, []);
 
   // Download from the cloud. If the account already has data it wins; otherwise local data gets uploaded.
   const loadFromCloud = useCallback(async () => {
@@ -1031,39 +1015,32 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
     return false;
   }, []);
 
-  const signIn = useCallback(async (email: string, password: string): Promise<AuthResult> => {
-    if (!supabase) return { ok: false, message: "Cloud sync is not configured." };
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    return error ? { ok: false, message: error.message } : { ok: true };
-  }, []);
+  const signIn = auth.signIn;
+  const signUp = auth.signUp;
+  const signOut = auth.signOut;
+  const authOpen = !user && !auth.offlineMode;
+  const { requestSignIn } = auth;
+  const setAuthOpen = useCallback(
+    (open: boolean) => {
+      if (open) requestSignIn();
+    },
+    [requestSignIn]
+  );
 
-  const signUp = useCallback(async (email: string, password: string): Promise<AuthResult> => {
-    if (!supabase) return { ok: false, message: "Cloud sync is not configured." };
-    const { data, error } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
-      // Send the confirmation link back to the site the user signed up on (must be allowed in Supabase)
-      options: { emailRedirectTo: window.location.origin },
-    });
-    if (error) return { ok: false, message: error.message };
-    if (!data.session) {
-      return { ok: true, message: "Account created. Check your email to confirm it, then sign in." };
-    }
-    return { ok: true };
-  }, []);
-
-  const signOut = useCallback(async () => {
-    if (pushTimer.current) window.clearTimeout(pushTimer.current);
-    if (dirtyRef.current) await flushToCloud();
-    setCloudUserId(null);
-    resetCloudSnapshots();
-    dirtyRef.current = false;
-    if (supabase) await supabase.auth.signOut();
-    // Don't leave this account's data on the device for the next person
-    resetAllData();
-    StorageService.clearKickboxingProgress();
-    setSyncStatus("off");
-  }, [flushToCloud, resetAllData]);
+  // Before sign-out: upload pending edits, then clear this account's tasks from the device.
+  useEffect(
+    () =>
+      registerSignOutHandler(async () => {
+        if (pushTimer.current) window.clearTimeout(pushTimer.current);
+        if (dirtyRef.current) await flushToCloud();
+        setCloudUserId(null);
+        resetCloudSnapshots();
+        dirtyRef.current = false;
+        resetAllData();
+        setSyncStatus("off");
+      }),
+    [registerSignOutHandler, flushToCloud, resetAllData]
+  );
 
   const openTaskDetail = useCallback((id: string) => {
     setSelectedTaskIdForDetail(id);
@@ -1084,7 +1061,7 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       openPage,
       sidebarOpen,
       setSidebarOpen,
-      cloudConfigured: isCloudConfigured,
+      cloudConfigured,
       user,
       authReady,
       syncStatus: !user ? "off" : !cloudReady && syncStatus !== "error" ? "syncing" : syncStatus,
@@ -1164,12 +1141,14 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       activePageId,
       openPage,
       sidebarOpen,
+      cloudConfigured,
       user,
       authReady,
       cloudReady,
       syncStatus,
       syncError,
       authOpen,
+      setAuthOpen,
       signIn,
       signUp,
       signOut,

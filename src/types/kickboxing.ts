@@ -1,6 +1,6 @@
 export type StanceMode = "orthodox" | "southpaw";
 
-export type MoveCategory = "stance" | "punch" | "defense" | "kick" | "conditioning";
+export type MoveCategory = "stance" | "punch" | "defense" | "kick" | "conditioning" | "calisthenics";
 
 export type AnimPoseKey =
   | "guard"
@@ -98,7 +98,7 @@ export interface WorkoutProgram {
   id: string;
   title: string;
   subtitle: string;
-  focusTag: "Cardio HIIT" | "Technique" | "Strength & Core" | "Full Body";
+  focusTag: "Cardio HIIT" | "Technique" | "Strength & Core" | "Full Body" | "Calisthenics";
   equipment: "No Equipment";
   rounds: number;
   roundSeconds: number;
@@ -121,6 +121,8 @@ export interface SessionInterval {
   sequence: AnimPoseKey[];
   isRest?: boolean;
   tip?: string;
+  /** Effort (MET) for calorie estimates; defaults to the block's typical effort. */
+  met?: number;
 }
 
 export interface SessionBlock {
@@ -150,6 +152,8 @@ export interface DailySessionResult {
   totalSeconds: number;
   rounds: number;
   completedAllBlocks: boolean;
+  /** Sum of MET x seconds actually trained (rests included), for the calorie estimate. */
+  metSeconds: number;
 }
 
 export interface KickboxingProgress {
@@ -169,6 +173,10 @@ export interface KickboxingProgress {
   sessionLengthMinutes: number;
   /** Every finished activity, oldest first. Kept forever (synced to the workout_logs table). */
   workoutLog: WorkoutLogEntry[];
+  /** Body weight for calorie estimates (kg). Unset = 70 kg default. */
+  bodyWeightKg?: number;
+  /** Weekly training goal in sessions (days with a finished workout). */
+  weeklyGoalSessions?: number;
 }
 
 export type WorkoutKind = "daily-session" | "timer" | "lesson";
@@ -182,6 +190,8 @@ export interface WorkoutLogEntry {
   minutes: number;
   rounds: number;
   xp: number;
+  /** Estimated calories burned. Missing on entries logged before calories were tracked. */
+  calories?: number;
   /** ISO timestamp of when it was finished. */
   createdAt: string;
   /** Extra info for future features (e.g. lesson id, completed all blocks). */

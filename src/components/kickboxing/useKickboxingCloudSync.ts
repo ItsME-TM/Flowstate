@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { KickboxingProgress } from "@/types/kickboxing";
-import { useFlowState } from "@/context/FlowStateContext";
+import { useAuth } from "@/context/AuthContext";
 import {
   mergeKickboxingProgress,
   pullKickboxingProgress,
@@ -28,7 +28,7 @@ export function useKickboxingCloudSync(
   setProgress: React.Dispatch<React.SetStateAction<KickboxingProgress>>,
   isLoaded: boolean
 ) {
-  const { user } = useFlowState();
+  const { user, registerSignOutHandler } = useAuth();
   const userId = user?.id ?? null;
   const [syncedUserId, setSyncedUserId] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -103,6 +103,16 @@ export function useKickboxingCloudSync(
       flushPendingPush();
     };
   }, [isCloudReady, userId]);
+
+  // Upload a just-finished workout before the account signs out.
+  useEffect(() => {
+    if (!isCloudReady || !userId) return;
+    return registerSignOutHandler(async () => {
+      if (!hasPendingPush.current) return;
+      hasPendingPush.current = false;
+      await pushKickboxingProgress(progressRef.current, userId);
+    });
+  }, [isCloudReady, userId, registerSignOutHandler]);
 
   return { isSignedIn: userId !== null, isCloudReady, syncError };
 }

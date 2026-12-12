@@ -9,6 +9,7 @@ import { CURRICULUM_UNITS } from "@/lib/kickboxingData";
 import {
   BALANCED_CIRCUIT_ORDER,
   BODY_FOCUS_LABELS,
+  BUNDLED_EXERCISES,
   BodyFocus,
   FighterExercise,
   getBodyFocusForDate,
@@ -231,18 +232,26 @@ function pickBalancedCircuit(
   emphasis: BodyFocus,
   maxLevel: number,
   dayNumber: number,
-  includeEmphasisExtra: boolean
+  includeEmphasisExtra: boolean,
+  catalog: FighterExercise[]
 ): FighterExercise[] {
   const picked: FighterExercise[] = [];
   for (const focus of BALANCED_CIRCUIT_ORDER) {
-    const exercise = pickRotated(getExercisesFor(focus, maxLevel), dayNumber);
+    const exercise = pickRotated(getExercisesFor(focus, maxLevel, catalog), dayNumber);
     if (exercise) picked.push(exercise);
   }
   if (!includeEmphasisExtra) return picked;
 
-  const emphasisExtra = getExercisesFor(emphasis, maxLevel).find(
-    (exercise) => !picked.some((already) => already.key === exercise.key)
-  );
+  // The emphasis extra is a different style from today's pick for that area, so every session
+  // mixes kickboxing conditioning with a calisthenics strength move.
+  const emphasisPool = getExercisesFor(emphasis, maxLevel, catalog);
+  const alreadyPicked = (exercise: FighterExercise) => picked.some((already) => already.id === exercise.id);
+  const emphasisPick = picked.find((exercise) => exercise.focus === emphasis);
+  const emphasisExtra =
+    pickRotated(
+      emphasisPool.filter((exercise) => !alreadyPicked(exercise) && exercise.style !== emphasisPick?.style),
+      dayNumber
+    ) ?? emphasisPool.find((exercise) => !alreadyPicked(exercise));
   if (emphasisExtra) picked.push(emphasisExtra);
   return picked;
 }
@@ -251,12 +260,13 @@ function buildFighterBodyBlock(
   focus: BodyFocus,
   maxLevel: number,
   lengthMinutes: number,
-  dayNumber: number
+  dayNumber: number,
+  catalog: FighterExercise[]
 ): SessionBlock {
   const circuitRounds = lengthMinutes >= 45 ? 3 : lengthMinutes >= 30 ? 2 : 1;
   const includeEmphasisExtra = lengthMinutes > 15;
   const workSeconds = maxLevel >= 2 ? CIRCUIT_WORK_SECONDS_ADVANCED : CIRCUIT_WORK_SECONDS;
-  const exercises = pickBalancedCircuit(focus, maxLevel, dayNumber, includeEmphasisExtra);
+  const exercises = pickBalancedCircuit(focus, maxLevel, dayNumber, includeEmphasisExtra, catalog);
 
   const intervals: SessionInterval[] = [];
   for (let round = 1; round <= circuitRounds; round++) {
@@ -265,8 +275,9 @@ function buildFighterBodyBlock(
         label: circuitRounds > 1 ? `${exercise.name} · round ${round}` : exercise.name,
         spoken: exercise.spoken,
         seconds: workSeconds,
-        sequence: [exercise.key],
+        sequence: [exercise.animKey],
         tip: exercise.cues[0],
+        met: exercise.met,
       });
       intervals.push({
         label: "Rest",
@@ -312,7 +323,8 @@ export function buildDailySession(
   date: string,
   completedLessonIds: string[],
   lengthMinutes: number,
-  sessionsCompleted = 0
+  sessionsCompleted = 0,
+  catalog: FighterExercise[] = BUNDLED_EXERCISES
 ): DailySession {
   const random = createSeededRandom(hashText(`${date}:${lengthMinutes}`));
   const allLessons = CURRICULUM_UNITS.flatMap((unit) => unit.lessons);
@@ -346,7 +358,13 @@ export function buildDailySession(
   const techniqueBlock = buildTechniqueBlock(focusLessons, lengthMinutes);
   const bodyFocus = getBodyFocusForDate(date);
   const exerciseLevel = getUnlockedExerciseLevel(sessionsCompleted);
-  const conditioningBlock = buildFighterBodyBlock(bodyFocus, exerciseLevel, lengthMinutes, getDayNumber(date));
+  const conditioningBlock = buildFighterBodyBlock(
+    bodyFocus,
+    exerciseLevel,
+    lengthMinutes,
+    getDayNumber(date),
+    catalog
+  );
   const cooldownBlock: SessionBlock = {
     id: "cooldown",
     kind: "cooldown",

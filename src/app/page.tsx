@@ -17,7 +17,6 @@ import { SearchModal } from "@/components/SearchModal";
 import { DesktopSidebar, MobileSidebarDrawer } from "@/components/Sidebar";
 import { DatabaseView } from "@/components/DatabaseView";
 import { PageView } from "@/components/PageView";
-import { AuthModal } from "@/components/AuthModal";
 import { UndoToast } from "@/components/UndoToast";
 import { ReminderBanner } from "@/components/ReminderBanner";
 import { AppLauncher } from "@/components/AppLauncher";
@@ -350,8 +349,6 @@ function FlowStateApp() {
         currentDate={currentDate}
         hasOverdue={hasOverdue}
       />
-
-      <AuthModal />
 
       {/* Modals & Drawers */}
       {/* 1. Quick Add Task Sheet */}

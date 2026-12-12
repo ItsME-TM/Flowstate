@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { Providers } from "./providers";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -42,7 +43,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="apple-touch-icon" href="/icon-192.png" />
         <link rel="mask-icon" href="/icon-192.png" color="#121212" />
       </head>
-      <body className="h-full overflow-hidden flex flex-col bg-[#0a0a0a]">{children}</body>
+      <body className="h-full overflow-hidden flex flex-col bg-[#0a0a0a]">
+        <Providers>{children}</Providers>
+      </body>
     </html>
   );
 }

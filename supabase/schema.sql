@@ -113,3 +113,37 @@ end $$;
 grant select, insert, update, delete
   on table public.kickboxing_progress, public.workout_logs
   to authenticated;
+-- ---------------------------------------------------------------------------
+-- Exercise library (shared by every user, read-only from the app)
+-- ---------------------------------------------------------------------------
+-- Add or edit rows here (Table editor) and the app picks them up on next launch, no deploy needed.
+-- anim_key must be one of the app's fighter clips (see src/lib/fighterAnimationManifest.ts);
+-- an unknown key plays the guard idle. met = effort used for calorie estimates.
+
+create table if not exists public.exercises (
+  id             text primary key,
+  name           text not null,
+  style          text not null default 'conditioning' check (style in ('conditioning', 'calisthenics')),
+  focus          text not null check (focus in ('upper', 'legs', 'core', 'cardio')),
+  level          smallint not null check (level between 1 and 3),
+  anim_key       text not null,
+  met            numeric(4,1) not null default 3.8 check (met > 0),
+  muscles        text not null default '',
+  spoken         text not null default '',
+  cues           text[] not null default '{}',
+  common_mistake text not null default '',
+  sort_order     integer not null default 0,
+  is_active      boolean not null default true,
+  updated_at     timestamptz not null default now()
+);
+
+alter table public.exercises enable row level security;
+drop policy if exists "exercises_read_active" on public.exercises;
+create policy "exercises_read_active" on public.exercises
+  for select to anon, authenticated using (is_active);
+grant select on table public.exercises to anon, authenticated;
+
+-- Calories burned per workout (estimate). Null = logged before calories were tracked.
+alter table public.workout_logs add column if not exists calories integer check (calories >= 0);
+
+-- Seed / update the exercise library: run supabase/exercises_seed.sql after this file.

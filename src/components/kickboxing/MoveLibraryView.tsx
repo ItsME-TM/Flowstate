@@ -1,13 +1,16 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { AnimPoseKey, MoveCategory, StanceMode } from "@/types/kickboxing";
 import { MOVES } from "@/lib/kickboxingData";
+import { EXERCISE_MOVES, FighterExercise, buildExerciseMoves } from "@/lib/fighterExercises";
 import { FighterCanvas } from "./FighterCanvas";
 import { cn } from "@/lib/utils";
 
 interface MoveLibraryViewProps {
+  /** Live exercise library from the database (conditioning + calisthenics). */
+  exerciseCatalog: FighterExercise[];
   stance: StanceMode;
   onStanceChange: (s: StanceMode) => void;
 }
@@ -18,9 +21,10 @@ const CATEGORIES: Array<{ id: "all" | MoveCategory; label: string }> = [
   { id: "kick", label: "Kicks & Knees" },
   { id: "defense", label: "Defense" },
   { id: "conditioning", label: "Conditioning" },
+  { id: "calisthenics", label: "Calisthenics" },
 ];
 
-export function MoveLibraryView({ stance, onStanceChange }: MoveLibraryViewProps) {
+export function MoveLibraryView({ exerciseCatalog, stance, onStanceChange }: MoveLibraryViewProps) {
   const [category, setCategory] = useState<"all" | MoveCategory>("all");
   const [comboBuilder, setComboBuilder] = useState<Array<{ name: string; animKey: AnimPoseKey }>>([
     { name: "1 Jab", animKey: "jab" },
@@ -28,7 +32,13 @@ export function MoveLibraryView({ stance, onStanceChange }: MoveLibraryViewProps
     { name: "RK Kick", animKey: "roundhouse" },
   ]);
 
-  const moveList = Object.values(MOVES).filter(
+  const allMoves = useMemo(() => {
+    // Techniques stay in code; exercises come from the live library so new rows show up here.
+    const techniques = Object.values(MOVES).filter((move) => !(move.id in EXERCISE_MOVES));
+    return [...techniques, ...Object.values(buildExerciseMoves(exerciseCatalog))];
+  }, [exerciseCatalog]);
+
+  const moveList = allMoves.filter(
     (m) => category === "all" || m.category === category
   );
 

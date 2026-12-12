@@ -14,6 +14,7 @@ import {
   CheckSquare,
   RotateCw,
   CalendarCheck,
+  BarChart3,
 } from "lucide-react";
 import { DailySessionResult, KickboxingProgress, Lesson, StanceMode } from "@/types/kickboxing";
 import { CURRICULUM_UNITS, getBeltRank } from "@/lib/kickboxingData";
@@ -25,10 +26,29 @@ import { CloudSyncNote, DailySessionView } from "./DailySessionView";
 import { addSessionDate, getSessionXp } from "@/lib/dailySession";
 import { backfillWorkoutLog, createWorkoutLogEntry, getTrainingDayStats } from "@/lib/workoutLog";
 import { useKickboxingCloudSync } from "./useKickboxingCloudSync";
+import { ProgressDashboardView } from "./ProgressDashboardView";
+import { useExerciseCatalog } from "@/lib/exerciseCatalog";
+import { LESSON_MET, TIMER_WORKOUT_MET, caloriesFor, caloriesFromMetSeconds } from "@/lib/calories";
 import { IOS_EASE, SPRING_BOUNCE } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 
-type DojoTab = "today" | "path" | "train" | "moves";
+type DojoTab = "today" | "progress" | "path" | "train" | "moves";
+
+const DOJO_TABS = [
+  { id: "today", label: "Today's Session", shortLabel: "Today", icon: CalendarCheck },
+  { id: "progress", label: "Progress", shortLabel: "Progress", icon: BarChart3 },
+  { id: "path", label: "Learn Path", shortLabel: "Path", icon: Compass },
+  { id: "train", label: "Home Workouts", shortLabel: "Workouts", icon: Dumbbell },
+  { id: "moves", label: "Move & Combo Lab", shortLabel: "Moves", icon: BookOpen },
+] as const;
+
+const TAB_TITLES: Record<DojoTab, string> = {
+  today: "Today's Training",
+  progress: "Your Progress",
+  path: "Kickboxing Skill Path",
+  train: "Home Workouts & Timer",
+  moves: "Move & Combo Lab",
+};
 
 interface CloudSyncState {
   isSignedIn: boolean;
@@ -70,6 +90,7 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
   }, [progress, loaded]);
 
   const cloudSync = useKickboxingCloudSync(progress, setProgress, loaded);
+  const exerciseCatalog = useExerciseCatalog();
 
   const awardActivity = useCallback(
     (updater: (prev: KickboxingProgress) => KickboxingProgress) => {
@@ -97,6 +118,7 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
       awardActivity((prev) => {
         const alreadyDone = prev.completedLessonIds.includes(lesson.id);
         const earned = alreadyDone ? Math.round(lesson.xpReward / 2) : lesson.xpReward;
+        const calories = caloriesFor(lesson.drillSeconds / 60, LESSON_MET, prev.bodyWeightKg);
         return {
           ...prev,
           xp: prev.xp + earned,
@@ -111,6 +133,7 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
               minutes: 0,
               rounds: 0,
               xp: earned,
+              calories,
               details: { lessonId: lesson.id },
             }),
           ],
@@ -132,7 +155,13 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
         minutesTrained: prev.minutesTrained + minutes,
         workoutLog: [
           ...prev.workoutLog,
-          createWorkoutLogEntry({ kind: "timer", minutes, rounds, xp: earned }),
+          createWorkoutLogEntry({
+            kind: "timer",
+            minutes,
+            rounds,
+            xp: earned,
+            calories: caloriesFor(minutes, TIMER_WORKOUT_MET, prev.bodyWeightKg),
+          }),
         ],
       }));
     },
@@ -158,6 +187,7 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
             minutes,
             rounds: result.rounds,
             xp: earned,
+            calories: caloriesFromMetSeconds(result.metSeconds, prev.bodyWeightKg),
             details: { completedAllBlocks: result.completedAllBlocks },
           }),
         ],
@@ -172,6 +202,14 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
 
   const handleStanceChange = useCallback((stance: StanceMode) => {
     setProgress((prev) => ({ ...prev, stance }));
+  }, []);
+
+  const handleBodyWeightChange = useCallback((bodyWeightKg: number) => {
+    setProgress((prev) => ({ ...prev, bodyWeightKg }));
+  }, []);
+
+  const handleWeeklyGoalChange = useCallback((weeklyGoalSessions: number) => {
+    setProgress((prev) => ({ ...prev, weeklyGoalSessions }));
   }, []);
 
   const belt = getBeltRank(progress.xp);
@@ -216,14 +254,7 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
             <span>Switch to FlowState Tasks</span>
           </button>
 
-          {(
-            [
-              { id: "today", label: "Today's Session", icon: CalendarCheck },
-              { id: "path", label: "Learn Path", icon: Compass },
-              { id: "train", label: "Home Workouts", icon: Dumbbell },
-              { id: "moves", label: "Move & Combo Lab", icon: BookOpen },
-            ] as const
-          ).map((t) => {
+          {DOJO_TABS.map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
             return (
@@ -292,13 +323,7 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
           </button>
           <div className="min-w-0">
             <h1 className="text-sm lg:text-lg font-extrabold text-white tracking-tight truncate">
-              {tab === "today"
-                ? "Today's Training"
-                : tab === "path"
-                ? "Kickboxing Skill Path"
-                : tab === "train"
-                ? "Home Workouts & Timer"
-                : "Move & Combo Lab"}
+              {TAB_TITLES[tab]}
             </h1>
             <p className="lg:hidden text-[10px] font-semibold truncate" style={{ color: belt.color }}>
               {belt.name}
@@ -464,9 +489,21 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
               trainingDays={trainingDays}
               cloudSyncNote={getCloudSyncNote(cloudSync)}
               sessionLengthMinutes={progress.sessionLengthMinutes}
+              exerciseCatalog={exerciseCatalog}
+              bodyWeightKg={progress.bodyWeightKg}
               onSessionLengthChange={handleSessionLengthChange}
               onStanceChange={handleStanceChange}
               onSessionComplete={handleSessionComplete}
+            />
+          )}
+
+          {tab === "progress" && (
+            <ProgressDashboardView
+              progress={progress}
+              cloudSyncNote={getCloudSyncNote(cloudSync)}
+              onBodyWeightChange={handleBodyWeightChange}
+              onWeeklyGoalChange={handleWeeklyGoalChange}
+              onStartTraining={() => setTab("today")}
             />
           )}
 
@@ -480,6 +517,7 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
 
           {tab === "moves" && (
             <MoveLibraryView
+              exerciseCatalog={exerciseCatalog}
               stance={progress.stance}
               onStanceChange={handleStanceChange}
             />
@@ -491,14 +529,7 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
       <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 px-3 pt-6 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] bg-gradient-to-t from-neutral-950 via-neutral-950/90 to-transparent pointer-events-none">
         <div className="max-w-md mx-auto flex items-center gap-2 pointer-events-auto">
           <nav className="flex-1 flex items-center bg-neutral-900/95 border border-neutral-800 rounded-full p-1 glass shadow-2xl">
-            {(
-              [
-                { id: "today", label: "Today", icon: CalendarCheck },
-                { id: "path", label: "Learn Path", icon: Compass },
-                { id: "train", label: "Workouts", icon: Dumbbell },
-                { id: "moves", label: "Move Lab", icon: BookOpen },
-              ] as const
-            ).map((t) => {
+            {DOJO_TABS.map((t) => {
               const Icon = t.icon;
               const active = tab === t.id;
               return (
@@ -519,7 +550,7 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
                     />
                   )}
                   <Icon className={cn("w-[18px] h-[18px] relative z-10", active && "text-red-500")} />
-                  <span className="text-[10px] font-semibold relative z-10">{t.label}</span>
+                  <span className="text-[10px] font-semibold relative z-10">{t.shortLabel}</span>
                 </button>
               );
             })}

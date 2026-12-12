@@ -10,7 +10,16 @@ const PROGRESS_TABLE = "kickboxing_progress";
 const LOG_TABLE = "workout_logs";
 const LOG_PAGE_SIZE = 1000; // Supabase returns at most 1000 rows per request
 const LOG_UPLOAD_CHUNK = 200;
-const LOG_COLUMNS = "id,performed_on,kind,minutes,rounds,xp,details,created_at";
+const LOG_COLUMNS = "id,performed_on,kind,minutes,rounds,xp,calories,details,created_at";
+const LOG_COLUMNS_WITHOUT_CALORIES = "id,performed_on,kind,minutes,rounds,xp,details,created_at";
+const UNDEFINED_COLUMN = "42703";
+
+// Until supabase/schema.sql's calories column is added, keep syncing without it instead of failing.
+let hasCaloriesColumn = true;
+
+function isMissingCaloriesColumn(error: { code?: string; message?: string } | null): boolean {
+  return !!error && (error.code === UNDEFINED_COLUMN || /calories/i.test(error.message ?? ""));
+}
 
 type ProgressSummary = Omit<KickboxingProgress, "workoutLog">;
 
@@ -21,6 +30,7 @@ interface WorkoutLogRow {
   minutes: number;
   rounds: number;
   xp: number;
+  calories?: number | null;
   details: WorkoutLogEntry["details"] | null;
   created_at: string;
 }
@@ -59,12 +69,16 @@ async function pullWorkoutLog(): Promise<WorkoutLogEntry[]> {
   for (let from = 0; ; from += LOG_PAGE_SIZE) {
     const { data, error } = await supabase
       .from(LOG_TABLE)
-      .select(LOG_COLUMNS)
+      .select<string>(hasCaloriesColumn ? LOG_COLUMNS : LOG_COLUMNS_WITHOUT_CALORIES)
       .order("created_at", { ascending: true })
       .range(from, from + LOG_PAGE_SIZE - 1);
+    if (error && hasCaloriesColumn && isMissingCaloriesColumn(error)) {
+      hasCaloriesColumn = false;
+      return pullWorkoutLog();
+    }
     if (error) throw error;
 
-    const rows = (data ?? []) as WorkoutLogRow[];
+    const rows = (data ?? []) as unknown as WorkoutLogRow[];
     rows.forEach((row) => entries.push(rowToEntry(row)));
     if (rows.length < LOG_PAGE_SIZE) break;
   }
@@ -89,9 +103,15 @@ export async function pushKickboxingProgress(progress: KickboxingProgress, userI
   const newEntries = workoutLog.filter((entry) => !pushedLogIds.has(entry.id));
   for (let start = 0; start < newEntries.length; start += LOG_UPLOAD_CHUNK) {
     const chunk = newEntries.slice(start, start + LOG_UPLOAD_CHUNK);
-    const { error } = await supabase
-      .from(LOG_TABLE)
-      .upsert(chunk.map((entry) => entryToRow(entry, userId)), { onConflict: "user_id,id" });
+    const upload = () =>
+      supabase!
+        .from(LOG_TABLE)
+        .upsert(chunk.map((entry) => entryToRow(entry, userId)), { onConflict: "user_id,id" });
+    let { error } = await upload();
+    if (error && hasCaloriesColumn && isMissingCaloriesColumn(error)) {
+      hasCaloriesColumn = false;
+      ({ error } = await upload());
+    }
     if (error) throw error;
     chunk.forEach((entry) => pushedLogIds.add(entry.id));
   }
@@ -118,6 +138,9 @@ export function mergeKickboxingProgress(
     lastActiveDate: latest.lastActiveDate,
     streakDays: sameDay ? Math.max(local.streakDays, remote.streakDays) : latest.streakDays,
     dailyXp: sameDay ? Math.max(local.dailyXp, remote.dailyXp) : latest.dailyXp,
+    // Settings follow the account, but don't lose a weight/goal only this device has set.
+    bodyWeightKg: remote.bodyWeightKg ?? local.bodyWeightKg,
+    weeklyGoalSessions: remote.weeklyGoalSessions ?? local.weeklyGoalSessions,
     completedLessonIds: joinUnique(remote.completedLessonIds, local.completedLessonIds),
     sessionDates: joinUnique(remote.sessionDates, local.sessionDates).sort(),
     workoutLog: mergeWorkoutLogs(remote.workoutLog, local.workoutLog),
@@ -136,13 +159,14 @@ function rowToEntry(row: WorkoutLogRow): WorkoutLogEntry {
     minutes: row.minutes,
     rounds: row.rounds,
     xp: row.xp,
+    calories: row.calories ?? (typeof row.details?.calories === "number" ? row.details.calories : undefined),
     createdAt: row.created_at,
     details: row.details ?? {},
   };
 }
 
 function entryToRow(entry: WorkoutLogEntry, userId: string) {
-  return {
+  const row = {
     user_id: userId,
     id: entry.id,
     performed_on: entry.performedOn,
@@ -150,7 +174,12 @@ function entryToRow(entry: WorkoutLogEntry, userId: string) {
     minutes: entry.minutes,
     rounds: entry.rounds,
     xp: entry.xp,
+    calories: entry.calories ?? null,
     details: entry.details,
     created_at: entry.createdAt,
   };
+  if (hasCaloriesColumn) return row;
+  // Old schema: keep the estimate in details so it isn't lost.
+  const { calories, ...withoutCalories } = row;
+  return calories === null ? withoutCalories : { ...withoutCalories, details: { ...row.details, calories } };
 }

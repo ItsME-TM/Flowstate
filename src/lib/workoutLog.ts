@@ -11,6 +11,7 @@ interface NewWorkoutLogInput {
   minutes: number;
   rounds: number;
   xp: number;
+  calories?: number;
   details?: WorkoutLogEntry["details"];
 }
 
@@ -22,6 +23,7 @@ export function createWorkoutLogEntry(input: NewWorkoutLogInput): WorkoutLogEntr
     minutes: input.minutes,
     rounds: input.rounds,
     xp: input.xp,
+    calories: input.calories,
     createdAt: new Date().toISOString(),
     details: input.details ?? {},
   };
