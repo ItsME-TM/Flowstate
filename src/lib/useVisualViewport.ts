@@ -55,3 +55,13 @@ export function scrollFocusedIntoView(e: FocusEvent<HTMLElement>) {
     }
   }, 300);
 }
+
+/**
+ * Whether a sheet should focus its first field on open. Only on devices with a real
+ * keyboard and mouse: on phones, focusing on open pops the on-screen keyboard (and iOS
+ * AutoFill bar) over the sheet before the user has even seen it.
+ */
+export function shouldAutoFocus(): boolean {
+  if (typeof window === "undefined" || !window.matchMedia) return false;
+  return window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+}

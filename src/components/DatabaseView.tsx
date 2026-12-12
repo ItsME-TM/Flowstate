@@ -20,6 +20,7 @@ import {
 import { useFlowState } from "@/context/FlowStateContext";
 import { TaskItem } from "@/components/TaskItem";
 import { cn } from "@/lib/utils";
+import { useVisualViewportStyle, scrollFocusedIntoView, shouldAutoFocus } from "@/lib/useVisualViewport";
 import {
   DatabaseViewType,
   Task,
@@ -777,14 +778,17 @@ export function PropertyModal({
   const [type, setType] = useState<PropertyType>("text");
   const [options, setOptions] = useState("");
   const types: PropertyType[] = ["text", "number", "select", "date", "checkbox"];
+  const vvStyle = useVisualViewportStyle(true);
   return (
     <div
-      className="fixed inset-0 z-[60] bg-black/70 flex items-end sm:items-center justify-center backdrop-blur-md"
+      className="fixed inset-0 z-[60] bg-black/70 flex items-end sm:items-center justify-center pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] sm:pt-0 backdrop-blur-md"
+      style={vvStyle}
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-5 pb-[calc(env(safe-area-inset-bottom,0px)+1.25rem)] shadow-2xl"
+        onFocusCapture={scrollFocusedIntoView}
+        className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 p-5 pb-[calc(env(safe-area-inset-bottom,0px)+1.25rem)] shadow-2xl max-h-full overflow-y-auto overscroll-contain"
       >
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-sm font-bold text-white">New property</h3>
@@ -793,11 +797,15 @@ export function PropertyModal({
           </button>
         </div>
         <input
-          autoFocus
+          autoFocus={shouldAutoFocus()}
+          name="property-label"
+          autoComplete="off"
+          data-1p-ignore
+          data-lpignore="true"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Property name"
-          className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-red-500 mb-3 select-text"
+          className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white outline-none focus:border-red-500 mb-3 select-text"
         />
         <div className="flex flex-wrap gap-1.5 mb-3">
           {types.map((t) => (
@@ -811,7 +819,9 @@ export function PropertyModal({
             value={options}
             onChange={(e) => setOptions(e.target.value)}
             placeholder="Options, comma separated"
-            className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-red-500 mb-3 select-text"
+            name="property-options"
+            autoComplete="off"
+            className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-base sm:text-xs text-white outline-none focus:border-red-500 mb-3 select-text"
           />
         )}
         <button
