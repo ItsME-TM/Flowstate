@@ -140,7 +140,7 @@ interface FlowStateContextType {
   addSubtask: (taskId: string, title: string) => void;
   toggleSubtask: (taskId: string, subtaskId: string) => void;
   deleteSubtask: (taskId: string, subtaskId: string) => void;
-  addProject: (name: string, color: string, targetWeeklyHours: number) => Project;
+  addProject: (name: string, color: string, targetWeeklyHours: number, extra?: Partial<Project>) => Project;
   updateProject: (id: string, updates: Partial<Project>) => void;
   deleteProject: (id: string) => void;
   resetAllData: () => void;
@@ -815,8 +815,9 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const addProject = useCallback(
-    (name: string, color: string, targetWeeklyHours: number): Project => {
+    (name: string, color: string, targetWeeklyHours: number, extra?: Partial<Project>): Project => {
       const newProj: Project = {
+        ...extra,
         id: "proj-" + Date.now(),
         userId: "user-default",
         name: name.trim(),
