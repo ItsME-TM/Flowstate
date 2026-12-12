@@ -25,6 +25,7 @@ import { TaskItem } from "./TaskItem";
 import { useFlowState } from "@/context/FlowStateContext";
 import { IOS_EASE, modalVariants } from "@/lib/animations";
 import { computeDailyStreak, computeWeeklyActivity } from "@/lib/analytics";
+import { TelegramCard } from "@/components/TelegramCard";
 
 interface BrowseViewProps {
   projects: Project[];
@@ -553,6 +554,8 @@ export function BrowseView({
           ))}
         </div>
       </div>
+
+      <TelegramCard />
 
       {/* 5. Data & Backup Management */}
       <div className="border-t border-neutral-800/80 pt-4">

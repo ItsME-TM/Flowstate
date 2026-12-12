@@ -1,0 +1,53 @@
+import { supabase } from "@/lib/supabase";
+
+export interface TelegramStatus {
+  bot_username: string | null;
+  linked: boolean;
+  enabled: boolean;
+  timezone: string | null;
+  send_hour: number | null;
+}
+
+function client() {
+  if (!supabase) throw new Error("Cloud sync isn't set up, so Telegram reminders aren't available.");
+  return supabase;
+}
+
+export async function getTelegramStatus(): Promise<TelegramStatus> {
+  const { data, error } = await client().rpc("telegram_my_status");
+  if (error) throw error;
+  return data as TelegramStatus;
+}
+
+/** One-time link that opens the bot; tapping Start there connects this account's chat. */
+export async function createTelegramLink(): Promise<string> {
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const { data, error } = await client().rpc("telegram_create_link_code", { p_timezone: timezone });
+  if (error) throw error;
+  const { code, bot_username } = data as { code: string; bot_username: string | null };
+  if (!bot_username) throw new Error("The Telegram bot isn't set up yet. Try again in a minute.");
+  return `https://t.me/${bot_username}?start=${code}`;
+}
+
+export async function updateTelegramSettings(updates: {
+  sendHour?: number;
+  timezone?: string;
+  enabled?: boolean;
+}) {
+  const { error } = await client().rpc("telegram_update_my_settings", {
+    p_send_hour: updates.sendHour ?? null,
+    p_timezone: updates.timezone ?? null,
+    p_enabled: updates.enabled ?? null,
+  });
+  if (error) throw error;
+}
+
+export async function unlinkTelegram() {
+  const { error } = await client().rpc("telegram_unlink_me");
+  if (error) throw error;
+}
+
+export async function sendTelegramTest() {
+  const { error } = await client().rpc("telegram_send_my_test");
+  if (error) throw error;
+}
