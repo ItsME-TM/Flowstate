@@ -1,4 +1,6 @@
 import { AnimPoseKey, MoveDefinition } from "@/types/kickboxing";
+import { FIGHTER_CLIPS } from "@/lib/fighterAnimationManifest";
+import exerciseSeed from "@/data/exercises.json";
 
 /**
  * Fighter-body exercise library (no equipment). Each exercise has a mocap clip, a body focus
@@ -8,16 +10,26 @@ import { AnimPoseKey, MoveDefinition } from "@/types/kickboxing";
 
 export type BodyFocus = "upper" | "legs" | "core" | "cardio";
 
+export type ExerciseStyle = "conditioning" | "calisthenics";
+
 export interface FighterExercise {
-  key: AnimPoseKey;
+  /** Stable slug, also the primary key of the Supabase `exercises` table. */
+  id: string;
   name: string;
+  /** "calisthenics" = bodyweight strength variations mixed into the circuit. */
+  style: ExerciseStyle;
   focus: BodyFocus;
   /** 1 = beginner, 2 = after a few sessions, 3 = advanced. */
   level: 1 | 2 | 3;
+  /** Mocap clip the 3D fighter plays. Variations reuse the closest clip (e.g. diamond push-up -> push-up). */
+  animKey: AnimPoseKey;
+  /** Metabolic equivalent (Compendium of Physical Activities), used to estimate calories burned. */
+  met: number;
   muscles: string;
   spoken: string;
   cues: string[];
   commonMistake: string;
+  sortOrder: number;
 }
 
 export const BODY_FOCUS_LABELS: Record<BodyFocus, string> = {
@@ -46,228 +58,50 @@ const WEEKLY_FOCUS: BodyFocus[] = ["upper", "legs", "core", "cardio", "upper", "
 const LEVEL_2_AFTER_SESSIONS = 5;
 const LEVEL_3_AFTER_SESSIONS = 15;
 
-export const FIGHTER_EXERCISES: FighterExercise[] = [
-  {
-    key: "push-up",
-    name: "Push-Up",
-    focus: "upper",
-    level: 1,
-    muscles: "Chest, shoulders, triceps",
-    spoken: "Push-ups! Full range, tight body.",
-    cues: ["Hands under shoulders, body in one straight line.", "Chest to a fist's height off the floor.", "Push the floor away hard, like a cross."],
-    commonMistake: "Hips sagging or only doing half the range.",
-  },
-  {
-    key: "plank-tap",
-    name: "Plank Hold",
-    focus: "core",
-    level: 1,
-    muscles: "Abs, shoulders, glutes",
-    spoken: "Plank! Squeeze everything.",
-    cues: ["Elbows or hands under shoulders.", "Squeeze glutes and abs, breathe slowly."],
-    commonMistake: "Hips too high or lower back dipping.",
-  },
-  {
-    key: "squat-kick",
-    name: "Air Squat",
-    focus: "legs",
-    level: 1,
-    muscles: "Quads, glutes, hamstrings",
-    spoken: "Squats! Drive through your heels.",
-    cues: ["Feet shoulder-width, chest up.", "Sit back until thighs are parallel.", "Stand up fast, like driving a punch from the legs."],
-    commonMistake: "Knees caving in or heels lifting.",
-  },
-  {
-    key: "jumping-jacks",
-    name: "Jumping Jacks",
-    focus: "cardio",
-    level: 1,
-    muscles: "Full body, heart rate",
-    spoken: "Jumping jacks! Stay light.",
-    cues: ["Land softly on the balls of your feet.", "Keep a steady rhythm and breathe."],
-    commonMistake: "Landing flat-footed and heavy.",
-  },
-  {
-    key: "jump-rope",
-    name: "Shadow Jump Rope",
-    focus: "cardio",
-    level: 1,
-    muscles: "Calves, footwork, heart rate",
-    spoken: "Jump rope! Quick, small bounces.",
-    cues: ["Tiny hops, wrists turn the imaginary rope.", "Stay on the balls of your feet like in your stance."],
-    commonMistake: "Jumping too high and wasting energy.",
-  },
-  {
-    key: "sit-up",
-    name: "Sit-Up",
-    focus: "core",
-    level: 1,
-    muscles: "Abs, hip flexors",
-    spoken: "Sit-ups! Control the way down.",
-    cues: ["Feet flat, roll up one vertebra at a time.", "Lower slowly, don't drop."],
-    commonMistake: "Yanking the neck with the hands.",
-  },
-  {
-    key: "high-knees",
-    name: "High Knees",
-    focus: "cardio",
-    level: 1,
-    muscles: "Hip flexors, calves, heart rate",
-    spoken: "High knees! Drive them up.",
-    cues: ["Knees up to hip height, quick feet.", "Pump the arms, stay on the balls of your feet."],
-    commonMistake: "Leaning back and letting the knees stay low.",
-  },
-  {
-    key: "reverse-lunge",
-    name: "Reverse Lunge",
-    focus: "legs",
-    level: 1,
-    muscles: "Quads, glutes, balance",
-    spoken: "Reverse lunges! Step back, drop the knee.",
-    cues: ["Step back, back knee just above the floor.", "Push through the front heel to stand up."],
-    commonMistake: "Front knee collapsing inward.",
-  },
-  {
-    key: "glute-bridge",
-    name: "Glute Bridge",
-    focus: "legs",
-    level: 1,
-    muscles: "Glutes, hamstrings, lower back",
-    spoken: "Glute bridges! Squeeze at the top.",
-    cues: ["Feet flat, drive the hips up through the heels.", "Squeeze the glutes for a second at the top."],
-    commonMistake: "Arching the lower back instead of using the glutes.",
-  },
-  {
-    key: "forearm-plank",
-    name: "Forearm Plank",
-    focus: "core",
-    level: 1,
-    muscles: "Deep abs, shoulders",
-    spoken: "Forearm plank! Long and tight.",
-    cues: ["Elbows under shoulders, body in one line.", "Push the floor away and breathe steadily."],
-    commonMistake: "Hips piking up to make it easier.",
-  },
-  {
-    key: "russian-twist",
-    name: "Russian Twist",
-    focus: "core",
-    level: 1,
-    muscles: "Obliques, rotation power",
-    spoken: "Russian twists! Rotate side to side.",
-    cues: ["Lean back slightly, chest up.", "Turn the shoulders, not just the hands, like a hook."],
-    commonMistake: "Rounding the back and only moving the arms.",
-  },
-  {
-    key: "shadow-boxing",
-    name: "Shadow Boxing",
-    focus: "cardio",
-    level: 1,
-    muscles: "Shoulders, footwork, heart rate",
-    spoken: "Shadow boxing! Keep punching, keep moving.",
-    cues: ["Light punches, constant movement.", "Hands back to the chin after every punch."],
-    commonMistake: "Standing still and dropping the hands.",
-  },
-  {
-    key: "bicycle-crunch",
-    name: "Bicycle Crunch",
-    focus: "core",
-    level: 2,
-    muscles: "Obliques, abs",
-    spoken: "Bicycle crunches! Twist elbow to knee.",
-    cues: ["Rotate the shoulder toward the opposite knee.", "Slow and controlled, this is your hook rotation."],
-    commonMistake: "Moving the elbows only instead of rotating the torso.",
-  },
-  {
-    key: "cross-jumps",
-    name: "Cross Jumps",
-    focus: "cardio",
-    level: 2,
-    muscles: "Calves, coordination, heart rate",
-    spoken: "Cross jumps! Quick feet.",
-    cues: ["Small fast jumps, switch the feet each landing.", "Hands in guard the whole time."],
-    commonMistake: "Dropping the hands while jumping.",
-  },
-  {
-    key: "side-jumps",
-    name: "Lateral Hops",
-    focus: "legs",
-    level: 2,
-    muscles: "Glutes, adductors, lateral footwork",
-    spoken: "Lateral hops! Side to side.",
-    cues: ["Push off the outside foot, land soft and balanced.", "Stay low like cutting an angle in the ring."],
-    commonMistake: "Standing up straight between hops.",
-  },
-  {
-    key: "pike-walk",
-    name: "Inchworm Walk",
-    focus: "upper",
-    level: 2,
-    muscles: "Shoulders, core, hamstrings",
-    spoken: "Inchworms! Walk the hands out and back.",
-    cues: ["Walk hands out to a plank, then back to your feet.", "Keep the legs as straight as you can."],
-    commonMistake: "Rushing and letting the hips sag in the plank.",
-  },
-  {
-    key: "burpee",
-    name: "Burpee",
-    focus: "cardio",
-    level: 2,
-    muscles: "Full body, conditioning",
-    spoken: "Burpees! Down, up, jump!",
-    cues: ["Chest to the floor, snap the feet in, jump up.", "Land and go straight into the next rep."],
-    commonMistake: "Skipping the full chest-to-floor part.",
-  },
-  {
-    key: "mountain-climbers",
-    name: "Mountain Climbers",
-    focus: "core",
-    level: 2,
-    muscles: "Abs, shoulders, heart rate",
-    spoken: "Mountain climbers! Knees to chest, fast.",
-    cues: ["Hands under shoulders, hips level.", "Drive the knees toward the chest one at a time."],
-    commonMistake: "Hips bouncing up and down.",
-  },
-  {
-    key: "jump-squat",
-    name: "Jump Squat",
-    focus: "legs",
-    level: 2,
-    muscles: "Quads, glutes, explosive power",
-    spoken: "Jump squats! Explode up, land soft.",
-    cues: ["Squat to parallel, then jump as high as you can.", "Land softly and sink straight into the next rep."],
-    commonMistake: "Landing with straight, locked knees.",
-  },
-  {
-    key: "sprawl",
-    name: "Sprawls",
-    focus: "cardio",
-    level: 2,
-    muscles: "Full body, takedown defense",
-    spoken: "Sprawls! Legs back, hips down, back up!",
-    cues: ["Shoot the legs back and drop the hips.", "Pop straight back up into your fighting stance."],
-    commonMistake: "Leaving the hips high.",
-  },
-  {
-    key: "jump-push-up",
-    name: "Explosive Push-Up",
-    focus: "upper",
-    level: 3,
-    muscles: "Chest, triceps, punching power",
-    spoken: "Explosive push-ups! Hands leave the floor!",
-    cues: ["Lower with control, explode up so the hands lift.", "Land soft with bent elbows."],
-    commonMistake: "Landing with locked elbows.",
-  },
-  {
-    key: "pistol-squat",
-    name: "Pistol Squat (assisted ok)",
-    focus: "legs",
-    level: 3,
-    muscles: "Single-leg strength, balance",
-    spoken: "Pistol squats! Hold something if you need it.",
-    cues: ["One leg out in front, sit down slowly on the other.", "Hold a door frame or chair for balance at first."],
-    commonMistake: "Heel lifting or knee collapsing inward.",
-  },
-];
+const BODY_FOCUSES: BodyFocus[] = ["upper", "legs", "core", "cardio"];
+
+/** Turns an untrusted record (bundled JSON, cache or database row) into an exercise, or null if invalid. */
+export function toFighterExercise(raw: Record<string, unknown>): FighterExercise | null {
+  const animKey = (raw.animKey ?? raw.anim_key) as string;
+  const focus = raw.focus as BodyFocus;
+  const level = Number(raw.level);
+  const cues = Array.isArray(raw.cues) ? raw.cues.filter((cue): cue is string => typeof cue === "string") : [];
+  if (typeof raw.id !== "string" || typeof raw.name !== "string") return null;
+  if (!BODY_FOCUSES.includes(focus) || ![1, 2, 3].includes(level)) return null;
+  return {
+    id: raw.id,
+    name: raw.name,
+    style: raw.style === "calisthenics" ? "calisthenics" : "conditioning",
+    focus,
+    level: level as 1 | 2 | 3,
+    // A clip the app doesn't ship yet falls back to the guard idle instead of breaking the session.
+    animKey: animKey in FIGHTER_CLIPS ? (animKey as AnimPoseKey) : "guard",
+    met: Number(raw.met) > 0 ? Number(raw.met) : DEFAULT_EXERCISE_MET,
+    muscles: String(raw.muscles ?? ""),
+    spoken: String(raw.spoken ?? raw.name),
+    cues: cues.length > 0 ? cues : [String(raw.name)],
+    commonMistake: String(raw.commonMistake ?? raw.common_mistake ?? ""),
+    sortOrder: Number(raw.sortOrder ?? raw.sort_order ?? 0),
+  };
+}
+
+export function normalizeExerciseList(rows: Array<Record<string, unknown>>): FighterExercise[] {
+  return rows
+    .map(toFighterExercise)
+    .filter((exercise): exercise is FighterExercise => exercise !== null)
+    .sort((first, second) => first.sortOrder - second.sortOrder);
+}
+
+/** Moderate calisthenics MET, used when a row has no value. */
+export const DEFAULT_EXERCISE_MET = 3.8;
+
+/**
+ * Bundled copy of the exercise library (same data as the seed in supabase/schema.sql).
+ * Used on first launch and offline; the live list comes from the `exercises` table.
+ */
+export const BUNDLED_EXERCISES: FighterExercise[] = normalizeExerciseList(
+  exerciseSeed as Array<Record<string, unknown>>
+);
 
 export function getBodyFocusForDate(date: string): BodyFocus {
   // Parse YYYY-MM-DD as a local date so the weekday matches the user's calendar.
@@ -290,34 +124,51 @@ export function getUnlockedExerciseLevel(sessionsCompleted: number): 1 | 2 | 3 {
   return 1;
 }
 
-/** Exercises for a focus up to the unlocked level, hardest first (so the newest ones get used). */
-export function getExercisesFor(focus: BodyFocus, maxLevel: number): FighterExercise[] {
-  return FIGHTER_EXERCISES.filter((exercise) => exercise.focus === focus && exercise.level <= maxLevel).sort(
-    (first, second) => second.level - first.level
-  );
-}
-
-export function getExerciseByKey(key: AnimPoseKey): FighterExercise | undefined {
-  return FIGHTER_EXERCISES.find((exercise) => exercise.key === key);
+/**
+ * Exercises for a focus up to the unlocked level, hardest first (so the newest ones get used).
+ * Within a level, conditioning and calisthenics moves alternate so the rotation mixes both styles.
+ */
+export function getExercisesFor(
+  focus: BodyFocus,
+  maxLevel: number,
+  catalog: FighterExercise[] = BUNDLED_EXERCISES
+): FighterExercise[] {
+  const eligible = catalog.filter((exercise) => exercise.focus === focus && exercise.level <= maxLevel);
+  const levels = [...new Set(eligible.map((exercise) => exercise.level))].sort((a, b) => b - a);
+  return levels.flatMap((level) => {
+    const atLevel = eligible.filter((exercise) => exercise.level === level);
+    const conditioning = atLevel.filter((exercise) => exercise.style === "conditioning");
+    const calisthenics = atLevel.filter((exercise) => exercise.style === "calisthenics");
+    const mixed: FighterExercise[] = [];
+    for (let index = 0; index < Math.max(conditioning.length, calisthenics.length); index++) {
+      if (conditioning[index]) mixed.push(conditioning[index]);
+      if (calisthenics[index]) mixed.push(calisthenics[index]);
+    }
+    return mixed;
+  });
 }
 
 // These exercises already have their own Move Lab entry in kickboxingData.
-const EXERCISES_ALREADY_IN_MOVES: AnimPoseKey[] = ["plank-tap", "squat-kick", "sprawl"];
+const EXERCISES_ALREADY_IN_MOVES = ["plank-tap", "squat-kick", "sprawl"];
 
 /** Move Lab entries for exercises that are not already listed as moves. */
-export const EXERCISE_MOVES: Record<string, MoveDefinition> = Object.fromEntries(
-  FIGHTER_EXERCISES.filter((exercise) => !EXERCISES_ALREADY_IN_MOVES.includes(exercise.key)).map(
-    (exercise) => [
-      exercise.key,
-      {
-        id: exercise.key,
-        name: exercise.name,
-        category: "conditioning",
-        animKey: exercise.key,
-        shortDesc: `${exercise.muscles}. ${BODY_FOCUS_LABELS[exercise.focus]}.`,
-        cues: exercise.cues,
-        commonMistake: exercise.commonMistake,
-      } satisfies MoveDefinition,
-    ]
-  )
-);
+export function buildExerciseMoves(catalog: FighterExercise[]): Record<string, MoveDefinition> {
+  return Object.fromEntries(
+    catalog
+      .filter((exercise) => !EXERCISES_ALREADY_IN_MOVES.includes(exercise.id))
+      .map((exercise) => [
+        exercise.id,
+        {
+          id: exercise.id,
+          name: exercise.name,
+          category: exercise.style === "calisthenics" ? "calisthenics" : "conditioning",
+          animKey: exercise.animKey,
+          shortDesc: `${exercise.muscles}. ${BODY_FOCUS_LABELS[exercise.focus]}.`,
+          cues: exercise.cues,
+          commonMistake: exercise.commonMistake,
+        } satisfies MoveDefinition,
+      ])
+  );
+}
+
+export const EXERCISE_MOVES: Record<string, MoveDefinition> = buildExerciseMoves(BUNDLED_EXERCISES);

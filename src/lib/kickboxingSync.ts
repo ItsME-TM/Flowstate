@@ -10,7 +10,7 @@ const PROGRESS_TABLE = "kickboxing_progress";
 const LOG_TABLE = "workout_logs";
 const LOG_PAGE_SIZE = 1000; // Supabase returns at most 1000 rows per request
 const LOG_UPLOAD_CHUNK = 200;
-const LOG_COLUMNS = "id,performed_on,kind,minutes,rounds,xp,details,created_at";
+const LOG_COLUMNS = "id,performed_on,kind,minutes,rounds,xp,calories,details,created_at";
 
 type ProgressSummary = Omit<KickboxingProgress, "workoutLog">;
 
@@ -21,6 +21,7 @@ interface WorkoutLogRow {
   minutes: number;
   rounds: number;
   xp: number;
+  calories: number | null;
   details: WorkoutLogEntry["details"] | null;
   created_at: string;
 }
@@ -118,6 +119,9 @@ export function mergeKickboxingProgress(
     lastActiveDate: latest.lastActiveDate,
     streakDays: sameDay ? Math.max(local.streakDays, remote.streakDays) : latest.streakDays,
     dailyXp: sameDay ? Math.max(local.dailyXp, remote.dailyXp) : latest.dailyXp,
+    // Settings follow the account, but don't lose a weight/goal only this device has set.
+    bodyWeightKg: remote.bodyWeightKg ?? local.bodyWeightKg,
+    weeklyGoalSessions: remote.weeklyGoalSessions ?? local.weeklyGoalSessions,
     completedLessonIds: joinUnique(remote.completedLessonIds, local.completedLessonIds),
     sessionDates: joinUnique(remote.sessionDates, local.sessionDates).sort(),
     workoutLog: mergeWorkoutLogs(remote.workoutLog, local.workoutLog),
@@ -136,6 +140,7 @@ function rowToEntry(row: WorkoutLogRow): WorkoutLogEntry {
     minutes: row.minutes,
     rounds: row.rounds,
     xp: row.xp,
+    calories: row.calories ?? undefined,
     createdAt: row.created_at,
     details: row.details ?? {},
   };
@@ -150,6 +155,7 @@ function entryToRow(entry: WorkoutLogEntry, userId: string) {
     minutes: entry.minutes,
     rounds: entry.rounds,
     xp: entry.xp,
+    calories: entry.calories ?? null,
     details: entry.details,
     created_at: entry.createdAt,
   };

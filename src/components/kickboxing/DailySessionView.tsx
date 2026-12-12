@@ -45,6 +45,8 @@ import { SPRING_BOUNCE } from "@/lib/animations";
 import { FighterCanvas } from "./FighterCanvas";
 import { cn } from "@/lib/utils";
 import type { TrainingDayStats } from "@/lib/workoutLog";
+import type { FighterExercise } from "@/lib/fighterExercises";
+import { caloriesFromMetSeconds, getIntervalMet } from "@/lib/calories";
 
 export interface CloudSyncNote {
   text: string;
@@ -59,6 +61,9 @@ interface DailySessionViewProps {
   /** Short line about where progress is saved (device / account / error). */
   cloudSyncNote: CloudSyncNote;
   sessionLengthMinutes: number;
+  /** Live exercise library (database, cached on the device). */
+  exerciseCatalog: FighterExercise[];
+  bodyWeightKg?: number;
   onSessionLengthChange: (minutes: number) => void;
   onStanceChange: (stance: StanceMode) => void;
   onSessionComplete: (result: DailySessionResult) => void;
@@ -68,6 +73,8 @@ type SessionPhase = "overview" | "prep" | "running" | "finished";
 
 interface PlayableInterval extends SessionInterval {
   blockIndex: number;
+  /** Effort used for the calorie estimate of each second in this interval. */
+  effortMet: number;
 }
 
 const PREP_SECONDS = 5;
@@ -108,14 +115,16 @@ export function DailySessionView({
   trainingDays,
   cloudSyncNote,
   sessionLengthMinutes,
+  exerciseCatalog,
+  bodyWeightKg,
   onSessionLengthChange,
   onStanceChange,
   onSessionComplete,
 }: DailySessionViewProps) {
   const today = getFormattedDate(0);
   const session = useMemo(
-    () => buildDailySession(today, completedLessonIds, sessionLengthMinutes, sessionDates.length),
-    [today, completedLessonIds, sessionLengthMinutes, sessionDates.length]
+    () => buildDailySession(today, completedLessonIds, sessionLengthMinutes, sessionDates.length, exerciseCatalog),
+    [today, completedLessonIds, sessionLengthMinutes, sessionDates.length, exerciseCatalog]
   );
 
   const [skipWarmup, setSkipWarmup] = useState(false);
@@ -134,7 +143,11 @@ export function DailySessionView({
   const playlist = useMemo<PlayableInterval[]>(
     () =>
       activeBlocks.flatMap((block, blockIndex) =>
-        block.intervals.map((interval) => ({ ...interval, blockIndex }))
+        block.intervals.map((interval) => ({
+          ...interval,
+          blockIndex,
+          effortMet: getIntervalMet(interval, block.kind),
+        }))
       ),
     [activeBlocks]
   );
@@ -158,6 +171,7 @@ export function DailySessionView({
   const remainingRef = useRef(0);
   const intervalIndexRef = useRef(0);
   const workSecondsRef = useRef(0);
+  const metSecondsRef = useRef(0);
   const skippedBlockRef = useRef(false);
   const settingsRef = useRef({ playlist, voiceEnabled, comboRounds, totalSeconds, onSessionComplete });
   useEffect(() => {
@@ -171,6 +185,7 @@ export function DailySessionView({
       totalSeconds: settings.totalSeconds,
       rounds: completedAllBlocks ? settings.comboRounds : 0,
       completedAllBlocks,
+      metSeconds: metSecondsRef.current,
     };
     stopCoachSpeech();
     playBoxingBell(3, true);
@@ -203,6 +218,7 @@ export function DailySessionView({
   const startSession = () => {
     intervalIndexRef.current = 0;
     workSecondsRef.current = 0;
+    metSecondsRef.current = 0;
     skippedBlockRef.current = false;
     remainingRef.current = PREP_SECONDS;
     setIntervalIndex(0);
@@ -223,6 +239,9 @@ export function DailySessionView({
 
       if (isWorkInterval) {
         workSecondsRef.current += 1;
+      }
+      if (phase === "running" && interval) {
+        metSecondsRef.current += interval.effortMet;
       }
 
       if (remainingRef.current > 1) {
@@ -286,7 +305,7 @@ export function DailySessionView({
             {saved ? "Your streak is safe for today." : "Train at least 1 minute to count today."}
           </p>
         </div>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           <div className="p-3 rounded-2xl bg-neutral-950/70 border border-neutral-800">
             <p className="text-lg font-extrabold font-mono text-amber-300">+{saved ? earnedXp : 0}</p>
             <p className="text-[10px] uppercase font-semibold text-neutral-500">XP</p>
@@ -298,6 +317,12 @@ export function DailySessionView({
           <div className="p-3 rounded-2xl bg-neutral-950/70 border border-neutral-800">
             <p className="text-lg font-extrabold font-mono text-white">{finalResult.rounds}</p>
             <p className="text-[10px] uppercase font-semibold text-neutral-500">Rounds</p>
+          </div>
+          <div className="p-3 rounded-2xl bg-neutral-950/70 border border-neutral-800">
+            <p className="text-lg font-extrabold font-mono text-white">
+              {caloriesFromMetSeconds(finalResult.metSeconds, bodyWeightKg)}
+            </p>
+            <p className="text-[10px] uppercase font-semibold text-neutral-500">kcal (est.)</p>
           </div>
         </div>
         <motion.button
