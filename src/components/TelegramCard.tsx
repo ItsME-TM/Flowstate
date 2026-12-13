@@ -27,6 +27,7 @@ export function TelegramCard() {
   const [link, setLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [confirmUnlink, setConfirmUnlink] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const stopPolling = () => {
@@ -78,14 +79,14 @@ export function TelegramCard() {
       setLink(url);
       stopPolling();
       const started = Date.now();
-      // Wait for the person to tap Start in Telegram (the server checks the bot every minute).
+      // Wait for the person to tap Start in Telegram (the server checks the bot every 10 seconds).
       pollRef.current = setInterval(async () => {
         const s = await refresh();
         if (s?.linked || Date.now() - started > 10 * 60_000) {
           stopPolling();
           if (s?.linked) setLink(null);
         }
-      }, 5000);
+      }, 3000);
     });
 
   const linked = !!status?.linked;
@@ -138,7 +139,7 @@ export function TelegramCard() {
               </a>
               <p className="text-[11px] text-neutral-500 flex items-center gap-1.5">
                 <Loader2 className="w-3 h-3 animate-spin" />
-                Waiting for Telegram… this can take up to a minute after you tap Start.
+                Waiting for Telegram… this takes a few seconds after you tap Start.
               </p>
             </>
           )}
@@ -200,15 +201,26 @@ export function TelegramCard() {
             <button
               type="button"
               disabled={busy}
-              onClick={() =>
-                run(async () => {
+              onClick={() => {
+                // Two taps, so a stray tap doesn't cut off the reminders.
+                if (!confirmUnlink) {
+                  setConfirmUnlink(true);
+                  window.setTimeout(() => setConfirmUnlink(false), 4000);
+                  return;
+                }
+                setConfirmUnlink(false);
+                void run(async () => {
                   await unlinkTelegram();
                   await refresh();
-                })
-              }
-              className="py-2 rounded-xl bg-neutral-800 border border-neutral-700 hover:border-red-500/40 disabled:opacity-50 text-xs font-medium text-neutral-400 hover:text-red-400"
+                });
+              }}
+              className={`py-2 rounded-xl border disabled:opacity-50 text-xs font-medium ${
+                confirmUnlink
+                  ? "bg-red-500/15 border-red-500/50 text-red-400"
+                  : "bg-neutral-800 border-neutral-700 hover:border-red-500/40 text-neutral-400 hover:text-red-400"
+              }`}
             >
-              Disconnect
+              {confirmUnlink ? "Tap to confirm" : "Disconnect"}
             </button>
           </div>
         </div>

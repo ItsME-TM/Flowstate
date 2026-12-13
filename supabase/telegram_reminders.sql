@@ -1,15 +1,18 @@
 -- FlowState: Telegram reminders for important due dates (licence, bank card, passport renewals, ...).
 --
 -- How it works
---   * In the app, edit a project (Browse -> project -> pencil) and tick "Telegram reminders".
+--   * In the app, edit a project (Browse -> project -> pencil) and tick "Telegram reminders", or switch on
+--     "Telegram reminders" for a single task in its Reminder box (task field telegramReminders).
 --   * Every 5 minutes pg_cron runs public.telegram_send_due_reminders(), which
 --       - once a day, at send_hour in your time zone, sends one message listing the open tasks of those
---         projects that are due in exactly 30, 14, 7, 3, 1 or 0 days (days_before), or are overdue;
---       - sends a ping when a task's own "Reminder" time (reminderAt) in those projects has passed.
+--         projects (and switched-on tasks) that are due in exactly 30, 14, 7, 3, 1 or 0 days (days_before), or are overdue;
+--       - sends a ping when any task's own "Reminder" time (reminderAt) has passed.
 --   * Messages go out through one shared Telegram bot. Its token is kept in Supabase Vault, never in a table.
 --   * Every account links its own Telegram chat from the app (Settings -> Telegram -> Connect): the app opens
---     t.me/<bot>?start=<one-time code>, the person taps Start, and public.telegram_poll_updates() (every
---     minute) reads the bot's messages and saves that chat for that account. Each account only ever gets
+--     t.me/<bot>?start=<one-time code>, the person taps Start, and the bot saves that chat for that account.
+--   * Telegram delivers bot messages instantly to the telegram-webhook Edge Function
+--     (supabase/functions/telegram-webhook), which hands them to public.telegram_webhook(). If no webhook
+--     is set, public.telegram_poll_updates() polls getUpdates every 10 seconds instead. Each account only ever gets
 --     reminders about its own tasks.
 --   * Bot commands: /reminders /today /upcoming /overdue /projects /time /stop /start /help, with buttons
 --     under each listed task (done, snooze 1 day, turn reminders off/on for that task).
@@ -119,15 +122,17 @@ begin
           from (
             select
               t.data->>'title' as title,
-              p.data->>'name' as project,
+              coalesce(p.data->>'name', 'Inbox') as project,
               (t.data->>'dueDate')::date as due,
               (t.data->>'dueDate')::date - v_today as days_left,
               case when t.data->>'telegramSnoozedUntil' ~ '^\d{4}-\d{2}-\d{2}$'
                    then (t.data->>'telegramSnoozedUntil')::date end as snoozed_until
             from public.tasks t
-            join public.projects p on p.user_id = t.user_id and p.id = t.data->>'projectId'
+            left join public.projects p on p.user_id = t.user_id and p.id = t.data->>'projectId'
             where t.user_id = s.user_id
-              and coalesce((p.data->>'telegramReminders')::boolean, false)
+              -- the project has Telegram reminders on, or this one task does
+              and (coalesce((p.data->>'telegramReminders')::boolean, false)
+                   or coalesce((t.data->>'telegramReminders')::boolean, false))
               and not coalesce((t.data->>'isCompleted')::boolean, false)
               and not coalesce((t.data->>'telegramMuted')::boolean, false)
               and t.data->>'dueDate' ~ '^\d{4}-\d{2}-\d{2}$'
@@ -157,12 +162,12 @@ begin
       end if;
 
       -- 2) A task's own reminder time has passed (looks back one day so a missed run still catches it).
+      --    Any task with a Reminder time, in any project: setting one means "nudge me".
       for r in
         select t.id, t.data->>'title' as title, t.data->>'reminderAt' as reminder_at, t.data->>'dueDate' as due
         from public.tasks t
-        join public.projects p on p.user_id = t.user_id and p.id = t.data->>'projectId'
         where t.user_id = s.user_id
-          and coalesce((p.data->>'telegramReminders')::boolean, false)
+          and t.data->>'reminderAt' ~ '^\d{4}-\d{2}-\d{2}T'
           and not coalesce((t.data->>'isCompleted')::boolean, false)
           and not coalesce((t.data->>'telegramMuted')::boolean, false)
           and t.data->>'reminderAt' is not null
@@ -238,6 +243,8 @@ revoke all on table public.telegram_bot_state, public.telegram_link_codes from a
 -- Commands version already sent to Telegram's setMyCommands (the "/" menu). Bump it in
 -- telegram_poll_updates() when the list changes.
 alter table public.telegram_bot_state add column if not exists commands_version integer not null default 0;
+-- Set while Telegram delivers updates to the webhook (see telegram_use_webhook below).
+alter table public.telegram_bot_state add column if not exists webhook_url text;
 
 -- Any Bot API call (pg_net, in the background). Returns the pg_net request id.
 create or replace function public.telegram_api(p_method text, p_body jsonb)
@@ -255,29 +262,36 @@ begin
     headers := '{"Content-Type": "application/json"}'::jsonb);
 end $$;
 
--- Open tasks of one account in projects with "Telegram reminders" on.
+-- Open tasks of one account that Telegram reminds about: tasks in projects with "Telegram reminders" on,
+-- tasks with their own Telegram switch on (telegram_on), and any task with a Reminder time (reminderAt).
+drop function if exists public.telegram_user_tasks(uuid, date);
 create or replace function public.telegram_user_tasks(p_user uuid, p_today date)
 returns table (
   id text, title text, project text, due date, days_left integer,
-  reminder_at timestamptz, muted boolean, snoozed_until date, recurring boolean)
+  reminder_at timestamptz, muted boolean, snoozed_until date, recurring boolean, telegram_on boolean)
 language sql stable security definer set search_path = '' as $$
+  select * from (
   select
     t.id,
-    coalesce(nullif(t.data->>'title', ''), 'Untitled'),
-    coalesce(p.data->>'name', 'Project'),
+    coalesce(nullif(t.data->>'title', ''), 'Untitled') as title,
+    coalesce(p.data->>'name', 'Inbox') as project,
     d.due,
-    d.due - p_today,
-    case when t.data->>'reminderAt' ~ '^\d{4}-\d{2}-\d{2}T' then (t.data->>'reminderAt')::timestamptz end,
-    coalesce((t.data->>'telegramMuted')::boolean, false),
-    case when t.data->>'telegramSnoozedUntil' ~ '^\d{4}-\d{2}-\d{2}$' then (t.data->>'telegramSnoozedUntil')::date end,
-    jsonb_typeof(t.data->'recurrence') = 'object'
+    d.due - p_today as days_left,
+    case when t.data->>'reminderAt' ~ '^\d{4}-\d{2}-\d{2}T' then (t.data->>'reminderAt')::timestamptz end as reminder_at,
+    coalesce((t.data->>'telegramMuted')::boolean, false) as muted,
+    case when t.data->>'telegramSnoozedUntil' ~ '^\d{4}-\d{2}-\d{2}$'
+         then (t.data->>'telegramSnoozedUntil')::date end as snoozed_until,
+    jsonb_typeof(t.data->'recurrence') = 'object' as recurring,
+    coalesce((p.data->>'telegramReminders')::boolean, false)
+      or coalesce((t.data->>'telegramReminders')::boolean, false) as telegram_on
   from public.tasks t
-  join public.projects p on p.user_id = t.user_id and p.id = t.data->>'projectId'
+  left join public.projects p on p.user_id = t.user_id and p.id = t.data->>'projectId'
   cross join lateral (
     select case when t.data->>'dueDate' ~ '^\d{4}-\d{2}-\d{2}$' then (t.data->>'dueDate')::date end as due) d
   where t.user_id = p_user
-    and coalesce((p.data->>'telegramReminders')::boolean, false)
     and not coalesce((t.data->>'isCompleted')::boolean, false)
+  ) x
+  where x.telegram_on or x.reminder_at is not null
 $$;
 
 -- When the next reminder about a task goes out: the next daily digest that mentions it,
@@ -356,7 +370,7 @@ begin
     when 'u' then '🗓 <b>Due in the next 7 days</b>'
     else '🔴 <b>Overdue</b>' end;
   v_empty := case p_view
-    when 'r' then 'No open tasks with reminders. In FlowState, switch on "Telegram reminders" for a project, then give its tasks a due date.'
+    when 'r' then 'No open tasks with reminders. In FlowState, switch on "Telegram reminders" for a project or a task, or give a task a Reminder time.'
     when 't' then 'Nothing due today 🎉'
     when 'u' then 'Nothing due in the next 7 days.'
     else 'Nothing overdue 🎉' end;
@@ -364,10 +378,10 @@ begin
   for r in
     select * from public.telegram_user_tasks(p_user, v_today) t
     where case p_view
-      when 'r' then t.due is not null or t.reminder_at > now()
-      when 't' then t.days_left = 0
-      when 'u' then t.days_left between 1 and 7
-      else t.days_left < 0 end
+      when 'r' then (t.telegram_on and t.due is not null) or t.reminder_at > now()
+      when 't' then t.telegram_on and t.days_left = 0
+      when 'u' then t.telegram_on and t.days_left between 1 and 7
+      else t.telegram_on and t.days_left < 0 end
     order by
       case when p_view = 'r' then t.muted end,
       case when p_view = 'r' then lower(t.project) end,
@@ -396,7 +410,8 @@ begin
       v_lines := v_lines || ' · <i>' || public.telegram_html_escape(r.project) || '</i>';
     end if;
     if not r.muted then
-      v_next := public.telegram_next_reminder(s, r.due, r.snoozed_until, r.reminder_at);
+      v_next := public.telegram_next_reminder(s, case when r.telegram_on then r.due end,
+                                              case when r.telegram_on then r.snoozed_until end, r.reminder_at);
       v_lines := v_lines || chr(10) || '      ⏰ next: '
         || coalesce(to_char(v_next at time zone s.timezone,
              case when extract(year from v_next at time zone s.timezone) = extract(year from v_today)
@@ -468,7 +483,7 @@ create or replace function public.telegram_help_text(p_linked boolean)
 returns text language sql immutable set search_path = '' as $$
   select case when p_linked then
     '🤖 <b>FlowState bot</b>' || chr(10) || chr(10)
-    || '/reminders: every task with reminders on, by project' || chr(10)
+    || '/reminders: every task with Telegram reminders or a Reminder time, by project' || chr(10)
     || '/today: tasks due today' || chr(10)
     || '/upcoming: tasks due in the next 7 days' || chr(10)
     || '/overdue: overdue tasks' || chr(10)
@@ -649,8 +664,88 @@ revoke execute on function public.telegram_api(text, jsonb), public.telegram_use
   public.telegram_handle_callback(jsonb)
   from public, anon, authenticated;
 
--- Reads the bot's new messages (answer of the previous call) and asks Telegram for the next batch.
+-- Handles one update from Telegram (a message or a tapped button). Used by both the webhook
+-- (instant, supabase/functions/telegram-webhook) and the polling fallback below.
+-- Returns 1 when it did something.
+create or replace function public.telegram_handle_update(u jsonb)
+returns integer language plpgsql security definer set search_path = '' as $$
+declare
+  v_text  text;
+  v_chat  text;
+  v_code  public.telegram_link_codes;
+begin
+  if u ? 'callback_query' then
+    if u->'callback_query'->'message'->'chat'->>'type' = 'private' then
+      perform public.telegram_handle_callback(u->'callback_query');
+      return 1;
+    end if;
+    return 0;
+  end if;
+
+  v_text := trim(coalesce(u->'message'->>'text', ''));
+  v_chat := u->'message'->'chat'->>'id';
+  if v_chat is null or u->'message'->'chat'->>'type' <> 'private' then return 0; end if;
+
+  if v_text ~ '^/start\s+[A-Za-z0-9_-]{16,64}$' then
+    select * into v_code from public.telegram_link_codes
+    where code = regexp_replace(v_text, '^/start\s+', '') and created_at > now() - interval '1 hour';
+    if found then
+      -- A chat belongs to one account at a time.
+      delete from public.telegram_settings where chat_id = v_chat and user_id <> v_code.user_id;
+      insert into public.telegram_settings (user_id, chat_id, timezone)
+      values (v_code.user_id, v_chat, v_code.timezone)
+      on conflict (user_id) do update
+        set chat_id = excluded.chat_id, timezone = excluded.timezone, enabled = true, updated_at = now();
+      delete from public.telegram_link_codes where user_id = v_code.user_id;
+      perform public.telegram_send(v_chat,
+        '✅ <b>Connected to FlowState.</b>' || chr(10)
+        || 'You''ll get a message each morning about tasks due soon in projects with "Telegram reminders" switched on.'
+        || chr(10) || chr(10) || public.telegram_help_text(true));
+    elsif exists (select 1 from public.telegram_settings where chat_id = v_chat) then
+      perform public.telegram_send(v_chat,
+        '✅ This chat is already connected to FlowState. Send /help to see what I can do.');
+    else
+      perform public.telegram_send(v_chat,
+        'That link has expired. Open FlowState → Settings → Telegram and tap Connect again.');
+    end if;
+  else
+    perform public.telegram_handle_command(v_chat, v_text);
+  end if;
+  return 1;
+end $$;
+
+-- Webhook entry point, called by the telegram-webhook Edge Function with the secret Telegram sent in
+-- the X-Telegram-Bot-Api-Secret-Token header. Skips updates it has already seen (Telegram retries).
+create or replace function public.telegram_webhook(p_secret text, p_update jsonb)
+returns integer language plpgsql security definer set search_path = '' as $$
+declare
+  v_secret text;
+  v_id     bigint := (p_update->>'update_id')::bigint;
+  v_seen   bigint;
+begin
+  select decrypted_secret into v_secret
+  from vault.decrypted_secrets where name = 'telegram_webhook_secret'
+  order by created_at desc limit 1;
+  if v_secret is null or p_secret is distinct from v_secret then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+
+  select next_offset into v_seen from public.telegram_bot_state where id = 1 for update;
+  if v_id is not null and v_id < v_seen then return 0; end if;
+  update public.telegram_bot_state set next_offset = greatest(next_offset, coalesce(v_id + 1, 0)) where id = 1;
+
+  return public.telegram_handle_update(p_update);
+exception
+  when insufficient_privilege then raise;
+  when others then
+    -- Answer Telegram with success anyway, so it doesn't retry a message that can never work.
+    raise warning 'telegram webhook update % failed: %', v_id, sqlerrm;
+    return 0;
+end $$;
+
+-- Polling fallback (getUpdates): reads the answer of the previous call and asks for the next batch.
 -- pg_net is asynchronous, so each run handles what the run before it requested.
+-- Does nothing while a webhook is set (Telegram allows only one of the two).
 create or replace function public.telegram_poll_updates()
 returns integer language plpgsql security definer set search_path = '' as $$
 declare
@@ -658,9 +753,6 @@ declare
   v_token text;
   v_resp  record;
   u       jsonb;
-  v_text  text;
-  v_chat  text;
-  v_code  public.telegram_link_codes;
   v_done  integer := 0;
 begin
   select decrypted_secret into v_token
@@ -703,6 +795,8 @@ begin
     update public.telegram_bot_state set commands_version = 1 where id = 1;
   end if;
 
+  if st.webhook_url is not null then return 0; end if;
+
   -- Handle the previous getUpdates answer.
   if st.poll_request_id is not null then
     select status_code, content into v_resp from net._http_response where id = st.poll_request_id;
@@ -713,44 +807,11 @@ begin
     elsif v_resp.status_code = 200 then
       for u in select * from jsonb_array_elements(coalesce((v_resp.content::jsonb)->'result', '[]'::jsonb)) loop
         st.next_offset := greatest(st.next_offset, (u->>'update_id')::bigint + 1);
-       begin  -- one bad update must not block the ones after it
-        if u ? 'callback_query' then
-          if u->'callback_query'->'message'->'chat'->>'type' = 'private' then
-            perform public.telegram_handle_callback(u->'callback_query');
-            v_done := v_done + 1;
-          end if;
-          continue;
-        end if;
-        v_text := trim(coalesce(u->'message'->>'text', ''));
-        v_chat := u->'message'->'chat'->>'id';
-        continue when v_chat is null or u->'message'->'chat'->>'type' <> 'private';
-
-        if v_text ~ '^/start\s+[A-Za-z0-9_-]{16,64}$' then
-          select * into v_code from public.telegram_link_codes
-          where code = regexp_replace(v_text, '^/start\s+', '') and created_at > now() - interval '1 hour';
-          if found then
-            -- A chat belongs to one account at a time.
-            delete from public.telegram_settings where chat_id = v_chat and user_id <> v_code.user_id;
-            insert into public.telegram_settings (user_id, chat_id, timezone)
-            values (v_code.user_id, v_chat, v_code.timezone)
-            on conflict (user_id) do update
-              set chat_id = excluded.chat_id, timezone = excluded.timezone, enabled = true, updated_at = now();
-            delete from public.telegram_link_codes where user_id = v_code.user_id;
-            perform public.telegram_send(v_chat,
-              '✅ <b>Connected to FlowState.</b>' || chr(10)
-              || 'You''ll get a message each morning about tasks due soon in projects with "Telegram reminders" switched on.'
-              || chr(10) || chr(10) || public.telegram_help_text(true));
-          else
-            perform public.telegram_send(v_chat,
-              'That link has expired. Open FlowState → Settings → Telegram and tap Connect again.');
-          end if;
-        else
-          perform public.telegram_handle_command(v_chat, v_text);
-        end if;
-        v_done := v_done + 1;
-       exception when others then
-        raise warning 'telegram update % failed: %', u->>'update_id', sqlerrm;
-       end;
+        begin  -- one bad update must not block the ones after it
+          v_done := v_done + public.telegram_handle_update(u);
+        exception when others then
+          raise warning 'telegram update % failed: %', u->>'update_id', sqlerrm;
+        end;
       end loop;
     end if;
   end if;
@@ -767,7 +828,39 @@ begin
   return v_done;
 end $$;
 
-revoke execute on function public.telegram_poll_updates() from public, anon, authenticated;
+-- Switches the bot to the webhook (p_url = the telegram-webhook Edge Function URL), or back to
+-- polling (p_url = null). Creates the webhook secret in Vault the first time.
+create or replace function public.telegram_use_webhook(p_url text)
+returns bigint language plpgsql security definer set search_path = '' as $$
+declare
+  v_secret text;
+begin
+  if p_url is null then
+    update public.telegram_bot_state set webhook_url = null, poll_request_id = null where id = 1;
+    return public.telegram_api('deleteWebhook', '{}'::jsonb);
+  end if;
+
+  select decrypted_secret into v_secret
+  from vault.decrypted_secrets where name = 'telegram_webhook_secret'
+  order by created_at desc limit 1;
+  if v_secret is null then
+    v_secret := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
+    perform vault.create_secret(v_secret, 'telegram_webhook_secret');
+  end if;
+
+  update public.telegram_bot_state set webhook_url = p_url where id = 1;
+  return public.telegram_api('setWebhook', jsonb_build_object(
+    'url', p_url,
+    'secret_token', v_secret,
+    'allowed_updates', jsonb_build_array('message', 'callback_query'),
+    'drop_pending_updates', false));
+end $$;
+
+
+revoke execute on function public.telegram_poll_updates(), public.telegram_handle_update(jsonb),
+  public.telegram_use_webhook(text), public.telegram_webhook(text, jsonb)
+  from public, anon, authenticated;
+grant execute on function public.telegram_webhook(text, jsonb) to service_role;
 
 -- ---- Functions the app calls (signed-in user only, always their own row) ----
 
@@ -790,9 +883,19 @@ returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_code text := replace(gen_random_uuid()::text, '-', '');
   v_tz   text := coalesce(nullif(p_timezone, ''), 'UTC');
+  v_old  text;
 begin
   if auth.uid() is null then raise exception 'not signed in'; end if;
   if not exists (select 1 from pg_catalog.pg_timezone_names where name = v_tz) then v_tz := 'UTC'; end if;
+  -- Tapping Connect again within 45 minutes gives the same link, so an earlier link keeps working.
+  select code into v_old from public.telegram_link_codes
+  where user_id = auth.uid() and created_at > now() - interval '45 minutes';
+  if v_old is not null then
+    update public.telegram_link_codes set timezone = v_tz where user_id = auth.uid();
+    return jsonb_build_object(
+      'code', v_old,
+      'bot_username', (select bot_username from public.telegram_bot_state where id = 1));
+  end if;
   insert into public.telegram_link_codes (user_id, code, timezone) values (auth.uid(), v_code, v_tz)
   on conflict (user_id) do update set code = excluded.code, timezone = excluded.timezone, created_at = now();
   return jsonb_build_object(
@@ -837,7 +940,8 @@ grant execute on function public.telegram_my_status(), public.telegram_create_li
   public.telegram_update_my_settings(integer, text, boolean), public.telegram_unlink_me(),
   public.telegram_send_my_test() to authenticated;
 
-select cron.schedule('flowstate-telegram-poll', '* * * * *', $$select public.telegram_poll_updates()$$);
+-- Every 10 seconds so the bot answers quickly (pg_cron 1.5+ accepts '<n> seconds').
+select cron.schedule('flowstate-telegram-poll', '10 seconds', $$select public.telegram_poll_updates()$$);
 
 -- ---------------------------------------------------------------------------
 -- SETUP (once, by the app owner): put the bot token from @BotFather in Vault.
