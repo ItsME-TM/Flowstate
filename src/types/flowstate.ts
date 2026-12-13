@@ -81,6 +81,8 @@ export interface Task {
   recurrenceNextId?: string; // id of the occurrence spawned when this one was completed
   createdAt: string; // ISO string
   completedAt?: string; // ISO string
+  telegramMuted?: boolean; // "Turn off reminders" for this task (Telegram bot); the project's reminders stay on
+  telegramSnoozedUntil?: string; // YYYY-MM-DD; Telegram bot "Snooze 1 day": no digest mention before this date
 }
 
 export interface Project {
