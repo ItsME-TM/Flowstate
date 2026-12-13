@@ -1,11 +1,12 @@
 -- FlowState: Telegram reminders for important due dates (licence, bank card, passport renewals, ...).
 --
 -- How it works
---   * In the app, edit a project (Browse -> project -> pencil) and tick "Telegram reminders".
+--   * In the app, edit a project (Browse -> project -> pencil) and tick "Telegram reminders", or switch on
+--     "Telegram reminders" for a single task in its Reminder box (task field telegramReminders).
 --   * Every 5 minutes pg_cron runs public.telegram_send_due_reminders(), which
 --       - once a day, at send_hour in your time zone, sends one message listing the open tasks of those
---         projects that are due in exactly 30, 14, 7, 3, 1 or 0 days (days_before), or are overdue;
---       - sends a ping when a task's own "Reminder" time (reminderAt) in those projects has passed.
+--         projects (and switched-on tasks) that are due in exactly 30, 14, 7, 3, 1 or 0 days (days_before), or are overdue;
+--       - sends a ping when any task's own "Reminder" time (reminderAt) has passed.
 --   * Messages go out through one shared Telegram bot. Its token is kept in Supabase Vault, never in a table.
 --   * Every account links its own Telegram chat from the app (Settings -> Telegram -> Connect): the app opens
 --     t.me/<bot>?start=<one-time code>, the person taps Start, and the bot saves that chat for that account.
@@ -121,15 +122,17 @@ begin
           from (
             select
               t.data->>'title' as title,
-              p.data->>'name' as project,
+              coalesce(p.data->>'name', 'Inbox') as project,
               (t.data->>'dueDate')::date as due,
               (t.data->>'dueDate')::date - v_today as days_left,
               case when t.data->>'telegramSnoozedUntil' ~ '^\d{4}-\d{2}-\d{2}$'
                    then (t.data->>'telegramSnoozedUntil')::date end as snoozed_until
             from public.tasks t
-            join public.projects p on p.user_id = t.user_id and p.id = t.data->>'projectId'
+            left join public.projects p on p.user_id = t.user_id and p.id = t.data->>'projectId'
             where t.user_id = s.user_id
-              and coalesce((p.data->>'telegramReminders')::boolean, false)
+              -- the project has Telegram reminders on, or this one task does
+              and (coalesce((p.data->>'telegramReminders')::boolean, false)
+                   or coalesce((t.data->>'telegramReminders')::boolean, false))
               and not coalesce((t.data->>'isCompleted')::boolean, false)
               and not coalesce((t.data->>'telegramMuted')::boolean, false)
               and t.data->>'dueDate' ~ '^\d{4}-\d{2}-\d{2}$'
@@ -159,12 +162,12 @@ begin
       end if;
 
       -- 2) A task's own reminder time has passed (looks back one day so a missed run still catches it).
+      --    Any task with a Reminder time, in any project: setting one means "nudge me".
       for r in
         select t.id, t.data->>'title' as title, t.data->>'reminderAt' as reminder_at, t.data->>'dueDate' as due
         from public.tasks t
-        join public.projects p on p.user_id = t.user_id and p.id = t.data->>'projectId'
         where t.user_id = s.user_id
-          and coalesce((p.data->>'telegramReminders')::boolean, false)
+          and t.data->>'reminderAt' ~ '^\d{4}-\d{2}-\d{2}T'
           and not coalesce((t.data->>'isCompleted')::boolean, false)
           and not coalesce((t.data->>'telegramMuted')::boolean, false)
           and t.data->>'reminderAt' is not null
@@ -259,29 +262,36 @@ begin
     headers := '{"Content-Type": "application/json"}'::jsonb);
 end $$;
 
--- Open tasks of one account in projects with "Telegram reminders" on.
+-- Open tasks of one account that Telegram reminds about: tasks in projects with "Telegram reminders" on,
+-- tasks with their own Telegram switch on (telegram_on), and any task with a Reminder time (reminderAt).
+drop function if exists public.telegram_user_tasks(uuid, date);
 create or replace function public.telegram_user_tasks(p_user uuid, p_today date)
 returns table (
   id text, title text, project text, due date, days_left integer,
-  reminder_at timestamptz, muted boolean, snoozed_until date, recurring boolean)
+  reminder_at timestamptz, muted boolean, snoozed_until date, recurring boolean, telegram_on boolean)
 language sql stable security definer set search_path = '' as $$
+  select * from (
   select
     t.id,
-    coalesce(nullif(t.data->>'title', ''), 'Untitled'),
-    coalesce(p.data->>'name', 'Project'),
+    coalesce(nullif(t.data->>'title', ''), 'Untitled') as title,
+    coalesce(p.data->>'name', 'Inbox') as project,
     d.due,
-    d.due - p_today,
-    case when t.data->>'reminderAt' ~ '^\d{4}-\d{2}-\d{2}T' then (t.data->>'reminderAt')::timestamptz end,
-    coalesce((t.data->>'telegramMuted')::boolean, false),
-    case when t.data->>'telegramSnoozedUntil' ~ '^\d{4}-\d{2}-\d{2}$' then (t.data->>'telegramSnoozedUntil')::date end,
-    jsonb_typeof(t.data->'recurrence') = 'object'
+    d.due - p_today as days_left,
+    case when t.data->>'reminderAt' ~ '^\d{4}-\d{2}-\d{2}T' then (t.data->>'reminderAt')::timestamptz end as reminder_at,
+    coalesce((t.data->>'telegramMuted')::boolean, false) as muted,
+    case when t.data->>'telegramSnoozedUntil' ~ '^\d{4}-\d{2}-\d{2}$'
+         then (t.data->>'telegramSnoozedUntil')::date end as snoozed_until,
+    jsonb_typeof(t.data->'recurrence') = 'object' as recurring,
+    coalesce((p.data->>'telegramReminders')::boolean, false)
+      or coalesce((t.data->>'telegramReminders')::boolean, false) as telegram_on
   from public.tasks t
-  join public.projects p on p.user_id = t.user_id and p.id = t.data->>'projectId'
+  left join public.projects p on p.user_id = t.user_id and p.id = t.data->>'projectId'
   cross join lateral (
     select case when t.data->>'dueDate' ~ '^\d{4}-\d{2}-\d{2}$' then (t.data->>'dueDate')::date end as due) d
   where t.user_id = p_user
-    and coalesce((p.data->>'telegramReminders')::boolean, false)
     and not coalesce((t.data->>'isCompleted')::boolean, false)
+  ) x
+  where x.telegram_on or x.reminder_at is not null
 $$;
 
 -- When the next reminder about a task goes out: the next daily digest that mentions it,
@@ -360,7 +370,7 @@ begin
     when 'u' then '🗓 <b>Due in the next 7 days</b>'
     else '🔴 <b>Overdue</b>' end;
   v_empty := case p_view
-    when 'r' then 'No open tasks with reminders. In FlowState, switch on "Telegram reminders" for a project, then give its tasks a due date.'
+    when 'r' then 'No open tasks with reminders. In FlowState, switch on "Telegram reminders" for a project or a task, or give a task a Reminder time.'
     when 't' then 'Nothing due today 🎉'
     when 'u' then 'Nothing due in the next 7 days.'
     else 'Nothing overdue 🎉' end;
@@ -368,10 +378,10 @@ begin
   for r in
     select * from public.telegram_user_tasks(p_user, v_today) t
     where case p_view
-      when 'r' then t.due is not null or t.reminder_at > now()
-      when 't' then t.days_left = 0
-      when 'u' then t.days_left between 1 and 7
-      else t.days_left < 0 end
+      when 'r' then (t.telegram_on and t.due is not null) or t.reminder_at > now()
+      when 't' then t.telegram_on and t.days_left = 0
+      when 'u' then t.telegram_on and t.days_left between 1 and 7
+      else t.telegram_on and t.days_left < 0 end
     order by
       case when p_view = 'r' then t.muted end,
       case when p_view = 'r' then lower(t.project) end,
@@ -400,7 +410,8 @@ begin
       v_lines := v_lines || ' · <i>' || public.telegram_html_escape(r.project) || '</i>';
     end if;
     if not r.muted then
-      v_next := public.telegram_next_reminder(s, r.due, r.snoozed_until, r.reminder_at);
+      v_next := public.telegram_next_reminder(s, case when r.telegram_on then r.due end,
+                                              case when r.telegram_on then r.snoozed_until end, r.reminder_at);
       v_lines := v_lines || chr(10) || '      ⏰ next: '
         || coalesce(to_char(v_next at time zone s.timezone,
              case when extract(year from v_next at time zone s.timezone) = extract(year from v_today)
@@ -472,7 +483,7 @@ create or replace function public.telegram_help_text(p_linked boolean)
 returns text language sql immutable set search_path = '' as $$
   select case when p_linked then
     '🤖 <b>FlowState bot</b>' || chr(10) || chr(10)
-    || '/reminders: every task with reminders on, by project' || chr(10)
+    || '/reminders: every task with Telegram reminders or a Reminder time, by project' || chr(10)
     || '/today: tasks due today' || chr(10)
     || '/upcoming: tasks due in the next 7 days' || chr(10)
     || '/overdue: overdue tasks' || chr(10)

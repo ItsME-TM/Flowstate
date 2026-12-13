@@ -485,17 +485,38 @@ export function TaskDetailModal({
                   }}
                   className="block w-full min-w-0 max-w-full appearance-none bg-neutral-900 border border-neutral-700/80 rounded-xl px-2.5 py-1.5 text-xs text-white outline-none font-mono focus:border-red-500"
                 />
-                {projects.find((p) => p.id === task.projectId)?.telegramReminders && (
-                  <label className="flex items-center justify-between gap-2 pt-1 text-[11px] text-neutral-400">
-                    <span>Telegram reminders for this task</span>
-                    <input
-                      type="checkbox"
-                      checked={!task.telegramMuted}
-                      onChange={(e) => onUpdate(task.id, { telegramMuted: e.target.checked ? undefined : true })}
-                      className="accent-red-500"
-                    />
-                  </label>
-                )}
+                {(() => {
+                  // On by default in a Telegram project (then the switch mutes it); otherwise opt-in per task.
+                  const inTelegramProject = !!projects.find((p) => p.id === task.projectId)?.telegramReminders;
+                  const on = !task.telegramMuted && (inTelegramProject || !!task.telegramReminders);
+                  return (
+                    <label className="flex items-center justify-between gap-2 pt-1 text-[11px] text-neutral-400">
+                      <span>
+                        Telegram reminders for this task
+                        <span className="block text-[10px] text-neutral-500">
+                          {inTelegramProject
+                            ? "On for every task in this project."
+                            : "Morning messages before its due date. A Reminder time is always sent."}
+                        </span>
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={on}
+                        onChange={(e) =>
+                          onUpdate(
+                            task.id,
+                            e.target.checked
+                              ? { telegramMuted: undefined, telegramReminders: inTelegramProject ? undefined : true }
+                              : inTelegramProject
+                                ? { telegramMuted: true }
+                                : { telegramReminders: undefined }
+                          )
+                        }
+                        className="accent-red-500"
+                      />
+                    </label>
+                  );
+                })()}
               </div>
 
               {/* Repeat */}
