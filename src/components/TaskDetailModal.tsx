@@ -485,6 +485,17 @@ export function TaskDetailModal({
                   }}
                   className="block w-full min-w-0 max-w-full appearance-none bg-neutral-900 border border-neutral-700/80 rounded-xl px-2.5 py-1.5 text-xs text-white outline-none font-mono focus:border-red-500"
                 />
+                {projects.find((p) => p.id === task.projectId)?.telegramReminders && (
+                  <label className="flex items-center justify-between gap-2 pt-1 text-[11px] text-neutral-400">
+                    <span>Telegram reminders for this task</span>
+                    <input
+                      type="checkbox"
+                      checked={!task.telegramMuted}
+                      onChange={(e) => onUpdate(task.id, { telegramMuted: e.target.checked ? undefined : true })}
+                      className="accent-red-500"
+                    />
+                  </label>
+                )}
               </div>
 
               {/* Repeat */}
