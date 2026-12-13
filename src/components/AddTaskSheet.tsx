@@ -38,7 +38,11 @@ interface AddTaskSheetProps {
     reminderAt?: string;
   }) => Task;
   onOpenRamble?: () => void;
+  /** Create a project from inside the sheet; returns the new project. */
+  onAddProject?: (name: string, color: string, targetWeeklyHours: number) => Project;
 }
+
+const NEW_PROJECT_COLORS = ["#E44332", "#F59E0B", "#10B981", "#3B82F6", "#8B5CF6", "#EC4899"];
 
 const PRIORITY_ACTIVE: Record<Priority, string> = {
   1: "bg-red-500 text-white border-red-500",
@@ -53,10 +57,12 @@ function AddTaskSheetContent({
   onClose,
   onAddTask,
   onOpenRamble,
+  onAddProject,
 }: Omit<AddTaskSheetProps, "isOpen">) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [projectId, setProjectId] = useState("proj-inbox");
+  const [newProjectName, setNewProjectName] = useState<string | null>(null);
   const [priority, setPriority] = useState<Priority>(3);
   const [durationMinutes, setDurationMinutes] = useState(25);
   const [dueDate, setDueDate] = useState(prefill?.dueDate || getFormattedDate(0));
@@ -83,6 +89,18 @@ function AddTaskSheetContent({
       parsed.priority !== undefined ||
       parsed.durationMinutes !== undefined ||
       parsed.projectId !== undefined);
+
+  const createProjectInline = () => {
+    const name = newProjectName?.trim();
+    if (!name || !onAddProject) {
+      setNewProjectName(null);
+      return;
+    }
+    const color = NEW_PROJECT_COLORS[projects.length % NEW_PROJECT_COLORS.length];
+    const proj = onAddProject(name, color, 0);
+    setProjectId(proj.id);
+    setNewProjectName(null);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -321,7 +339,60 @@ function AddTaskSheetContent({
                     </button>
                   );
                 })}
+                {onAddProject && newProjectName === null && (
+                  <button
+                    type="button"
+                    onClick={() => setNewProjectName("")}
+                    className={cn(chip(false, ""), "flex items-center gap-1 border-dashed border-neutral-600")}
+                  >
+                    <Plus className="w-3.5 h-3.5" /> New project
+                  </button>
+                )}
               </div>
+
+              {newProjectName !== null && (
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={newProjectName}
+                    onChange={(e) => setNewProjectName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        createProjectInline();
+                      } else if (e.key === "Escape") {
+                        setNewProjectName(null);
+                      }
+                    }}
+                    name="new-project-name"
+                    autoComplete="off"
+                    autoCapitalize="words"
+                    enterKeyHint="done"
+                    data-1p-ignore
+                    data-lpignore="true"
+                    placeholder="Project name"
+                    aria-label="New project name"
+                    className="flex-1 min-w-0 bg-neutral-800 border border-neutral-700 rounded-full px-3.5 py-2 text-base sm:text-xs text-white placeholder-neutral-500 outline-none focus:border-red-500"
+                    autoFocus
+                  />
+                  <button
+                    type="button"
+                    onClick={createProjectInline}
+                    disabled={!newProjectName.trim()}
+                    className="px-3.5 py-2 rounded-full bg-red-500 disabled:opacity-40 text-white text-xs font-semibold"
+                  >
+                    Add
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNewProjectName(null)}
+                    className="p-2 rounded-full text-neutral-400 hover:text-white"
+                    aria-label="Cancel new project"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
 
               {/* Repeat */}
               <div>
