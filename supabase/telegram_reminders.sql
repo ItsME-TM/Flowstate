@@ -9,7 +9,7 @@
 --   * Messages go out through one shared Telegram bot. Its token is kept in Supabase Vault, never in a table.
 --   * Every account links its own Telegram chat from the app (Settings -> Telegram -> Connect): the app opens
 --     t.me/<bot>?start=<one-time code>, the person taps Start, and public.telegram_poll_updates() (every
---     minute) reads the bot's messages and saves that chat for that account. Each account only ever gets
+--     10 seconds) reads the bot's messages and saves that chat for that account. Each account only ever gets
 --     reminders about its own tasks.
 --   * Bot commands: /reminders /today /upcoming /overdue /projects /time /stop /start /help, with buttons
 --     under each listed task (done, snooze 1 day, turn reminders off/on for that task).
@@ -740,6 +740,9 @@ begin
               '✅ <b>Connected to FlowState.</b>' || chr(10)
               || 'You''ll get a message each morning about tasks due soon in projects with "Telegram reminders" switched on.'
               || chr(10) || chr(10) || public.telegram_help_text(true));
+          elsif exists (select 1 from public.telegram_settings where chat_id = v_chat) then
+            perform public.telegram_send(v_chat,
+              '✅ This chat is already connected to FlowState. Send /help to see what I can do.');
           else
             perform public.telegram_send(v_chat,
               'That link has expired. Open FlowState → Settings → Telegram and tap Connect again.');
@@ -790,9 +793,19 @@ returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_code text := replace(gen_random_uuid()::text, '-', '');
   v_tz   text := coalesce(nullif(p_timezone, ''), 'UTC');
+  v_old  text;
 begin
   if auth.uid() is null then raise exception 'not signed in'; end if;
   if not exists (select 1 from pg_catalog.pg_timezone_names where name = v_tz) then v_tz := 'UTC'; end if;
+  -- Tapping Connect again within 45 minutes gives the same link, so an earlier link keeps working.
+  select code into v_old from public.telegram_link_codes
+  where user_id = auth.uid() and created_at > now() - interval '45 minutes';
+  if v_old is not null then
+    update public.telegram_link_codes set timezone = v_tz where user_id = auth.uid();
+    return jsonb_build_object(
+      'code', v_old,
+      'bot_username', (select bot_username from public.telegram_bot_state where id = 1));
+  end if;
   insert into public.telegram_link_codes (user_id, code, timezone) values (auth.uid(), v_code, v_tz)
   on conflict (user_id) do update set code = excluded.code, timezone = excluded.timezone, created_at = now();
   return jsonb_build_object(
@@ -837,7 +850,8 @@ grant execute on function public.telegram_my_status(), public.telegram_create_li
   public.telegram_update_my_settings(integer, text, boolean), public.telegram_unlink_me(),
   public.telegram_send_my_test() to authenticated;
 
-select cron.schedule('flowstate-telegram-poll', '* * * * *', $$select public.telegram_poll_updates()$$);
+-- Every 10 seconds so the bot answers quickly (pg_cron 1.5+ accepts '<n> seconds').
+select cron.schedule('flowstate-telegram-poll', '10 seconds', $$select public.telegram_poll_updates()$$);
 
 -- ---------------------------------------------------------------------------
 -- SETUP (once, by the app owner): put the bot token from @BotFather in Vault.
