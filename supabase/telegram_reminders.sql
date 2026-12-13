@@ -398,7 +398,9 @@ begin
     if not r.muted then
       v_next := public.telegram_next_reminder(s, r.due, r.snoozed_until, r.reminder_at);
       v_lines := v_lines || chr(10) || '      ⏰ next: '
-        || coalesce(to_char(v_next at time zone s.timezone, 'Dy DD Mon HH24:MI'), 'none');
+        || coalesce(to_char(v_next at time zone s.timezone,
+             case when extract(year from v_next at time zone s.timezone) = extract(year from v_today)
+                  then 'Dy DD Mon HH24:MI' else 'Dy DD Mon YYYY HH24:MI' end), 'none');
     end if;
     v_lines := v_lines || chr(10);
 
