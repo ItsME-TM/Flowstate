@@ -274,39 +274,53 @@ function AddTaskSheetContent({
                 </label>
               </div>
 
-              {/* Priority + Project on one compact row */}
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="flex items-center gap-1 flex-shrink-0">
-                  {([1, 2, 3, 4] as Priority[]).map((p) => (
+              {/* Priority */}
+              <div className="flex items-center gap-1">
+                {([1, 2, 3, 4] as Priority[]).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setPriority(p)}
+                    className={cn(
+                      "flex items-center gap-1 px-2.5 py-2 rounded-full text-xs font-bold border transition-colors",
+                      priority === p
+                        ? PRIORITY_ACTIVE[p]
+                        : "bg-neutral-800 border-neutral-800 text-neutral-500 hover:text-neutral-300"
+                    )}
+                    aria-label={"Priority " + p}
+                  >
+                    <Flag className="w-3 h-3" />
+                    {p}
+                  </button>
+                ))}
+              </div>
+
+              {/* Project: in-sheet chips instead of a native <select>, whose iOS popup floats
+                  away from the field and covers the page. */}
+              <div
+                role="radiogroup"
+                aria-label="Project"
+                className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0"
+              >
+                {projects.map((p) => {
+                  const active = projectId === p.id;
+                  return (
                     <button
-                      key={p}
+                      key={p.id}
                       type="button"
-                      onClick={() => setPriority(p)}
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setProjectId(p.id)}
                       className={cn(
-                        "flex items-center gap-1 px-2.5 py-2 rounded-full text-xs font-bold border transition-colors",
-                        priority === p
-                          ? PRIORITY_ACTIVE[p]
-                          : "bg-neutral-800 border-neutral-800 text-neutral-500 hover:text-neutral-300"
+                        chip(active, "bg-neutral-700 border-neutral-500 text-white"),
+                        "flex items-center gap-1.5 max-w-[12rem]"
                       )}
-                      aria-label={"Priority " + p}
                     >
-                      <Flag className="w-3 h-3" />
-                      {p}
+                      <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: p.color }} />
+                      <span className="truncate">{p.name}</span>
                     </button>
-                  ))}
-                </div>
-                <select
-                  value={projectId}
-                  onChange={(e) => setProjectId(e.target.value)}
-                  className="flex-1 min-w-0 bg-neutral-800 border border-neutral-700 rounded-full px-3 py-2 text-xs text-white outline-none focus:border-red-500 truncate"
-                  aria-label="Project"
-                >
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
+                  );
+                })}
               </div>
 
               {/* Repeat */}
