@@ -30,6 +30,7 @@ import {
   Project,
 } from "@/types/flowstate";
 import { getTaskStatus, formatFriendlyDate, getFormattedDate } from "@/lib/storage";
+import { Portal } from "@/components/Portal";
 
 type SortKey = "due" | "priority" | "title" | "created";
 type GroupKey = "none" | "status" | "project" | "priority" | "tag";
@@ -780,6 +781,7 @@ export function PropertyModal({
   const types: PropertyType[] = ["text", "number", "select", "date", "checkbox"];
   const vvStyle = useVisualViewportStyle(true);
   return (
+    <Portal>
     <div
       className="fixed inset-0 z-[60] bg-black/70 flex items-end sm:items-center justify-center pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] sm:pt-0 backdrop-blur-md"
       style={vvStyle}
@@ -842,6 +844,7 @@ export function PropertyModal({
         </button>
       </div>
     </div>
+    </Portal>
   );
 }
 

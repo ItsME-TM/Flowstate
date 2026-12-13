@@ -38,7 +38,11 @@ interface AddTaskSheetProps {
     reminderAt?: string;
   }) => Task;
   onOpenRamble?: () => void;
+  /** Create a project from inside the sheet; returns the new project. */
+  onAddProject?: (name: string, color: string, targetWeeklyHours: number) => Project;
 }
+
+const NEW_PROJECT_COLORS = ["#E44332", "#F59E0B", "#10B981", "#3B82F6", "#8B5CF6", "#EC4899"];
 
 const PRIORITY_ACTIVE: Record<Priority, string> = {
   1: "bg-red-500 text-white border-red-500",
@@ -53,10 +57,12 @@ function AddTaskSheetContent({
   onClose,
   onAddTask,
   onOpenRamble,
+  onAddProject,
 }: Omit<AddTaskSheetProps, "isOpen">) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [projectId, setProjectId] = useState("proj-inbox");
+  const [newProjectName, setNewProjectName] = useState<string | null>(null);
   const [priority, setPriority] = useState<Priority>(3);
   const [durationMinutes, setDurationMinutes] = useState(25);
   const [dueDate, setDueDate] = useState(prefill?.dueDate || getFormattedDate(0));
@@ -83,6 +89,18 @@ function AddTaskSheetContent({
       parsed.priority !== undefined ||
       parsed.durationMinutes !== undefined ||
       parsed.projectId !== undefined);
+
+  const createProjectInline = () => {
+    const name = newProjectName?.trim();
+    if (!name || !onAddProject) {
+      setNewProjectName(null);
+      return;
+    }
+    const color = NEW_PROJECT_COLORS[projects.length % NEW_PROJECT_COLORS.length];
+    const proj = onAddProject(name, color, 0);
+    setProjectId(proj.id);
+    setNewProjectName(null);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -274,40 +292,107 @@ function AddTaskSheetContent({
                 </label>
               </div>
 
-              {/* Priority + Project on one compact row */}
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="flex items-center gap-1 flex-shrink-0">
-                  {([1, 2, 3, 4] as Priority[]).map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => setPriority(p)}
-                      className={cn(
-                        "flex items-center gap-1 px-2.5 py-2 rounded-full text-xs font-bold border transition-colors",
-                        priority === p
-                          ? PRIORITY_ACTIVE[p]
-                          : "bg-neutral-800 border-neutral-800 text-neutral-500 hover:text-neutral-300"
-                      )}
-                      aria-label={"Priority " + p}
-                    >
-                      <Flag className="w-3 h-3" />
-                      {p}
-                    </button>
-                  ))}
-                </div>
-                <select
-                  value={projectId}
-                  onChange={(e) => setProjectId(e.target.value)}
-                  className="flex-1 min-w-0 bg-neutral-800 border border-neutral-700 rounded-full px-3 py-2 text-xs text-white outline-none focus:border-red-500 truncate"
-                  aria-label="Project"
-                >
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
+              {/* Priority */}
+              <div className="flex items-center gap-1">
+                {([1, 2, 3, 4] as Priority[]).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setPriority(p)}
+                    className={cn(
+                      "flex items-center gap-1 px-2.5 py-2 rounded-full text-xs font-bold border transition-colors",
+                      priority === p
+                        ? PRIORITY_ACTIVE[p]
+                        : "bg-neutral-800 border-neutral-800 text-neutral-500 hover:text-neutral-300"
+                    )}
+                    aria-label={"Priority " + p}
+                  >
+                    <Flag className="w-3 h-3" />
+                    {p}
+                  </button>
+                ))}
               </div>
+
+              {/* Project: in-sheet chips instead of a native <select>, whose iOS popup floats
+                  away from the field and covers the page. */}
+              <div
+                role="radiogroup"
+                aria-label="Project"
+                className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0"
+              >
+                {projects.map((p) => {
+                  const active = projectId === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setProjectId(p.id)}
+                      className={cn(
+                        chip(active, "bg-neutral-700 border-neutral-500 text-white"),
+                        "flex items-center gap-1.5 max-w-[12rem]"
+                      )}
+                    >
+                      <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: p.color }} />
+                      <span className="truncate">{p.name}</span>
+                    </button>
+                  );
+                })}
+                {onAddProject && newProjectName === null && (
+                  <button
+                    type="button"
+                    onClick={() => setNewProjectName("")}
+                    className={cn(chip(false, ""), "flex items-center gap-1 border-dashed border-neutral-600")}
+                  >
+                    <Plus className="w-3.5 h-3.5" /> New project
+                  </button>
+                )}
+              </div>
+
+              {newProjectName !== null && (
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={newProjectName}
+                    onChange={(e) => setNewProjectName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        createProjectInline();
+                      } else if (e.key === "Escape") {
+                        setNewProjectName(null);
+                      }
+                    }}
+                    name="new-project-name"
+                    autoComplete="off"
+                    autoCapitalize="words"
+                    enterKeyHint="done"
+                    data-1p-ignore
+                    data-lpignore="true"
+                    placeholder="Project name"
+                    aria-label="New project name"
+                    className="flex-1 min-w-0 bg-neutral-800 border border-neutral-700 rounded-full px-3.5 py-2 text-base sm:text-xs text-white placeholder-neutral-500 outline-none focus:border-red-500"
+                    autoFocus
+                  />
+                  <button
+                    type="button"
+                    onClick={createProjectInline}
+                    disabled={!newProjectName.trim()}
+                    className="px-3.5 py-2 rounded-full bg-red-500 disabled:opacity-40 text-white text-xs font-semibold"
+                  >
+                    Add
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNewProjectName(null)}
+                    className="p-2 rounded-full text-neutral-400 hover:text-white"
+                    aria-label="Cancel new project"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
 
               {/* Repeat */}
               <div>

@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { Portal } from "@/components/Portal";
 import {
   Flame,
   Clock,
@@ -547,6 +548,7 @@ export function BrowseView({
 
       {/* Modals */}
       {/* 1. Create / Edit Project Modal */}
+      <Portal>
       <AnimatePresence>
         {newProjectModalOpen && (
           <motion.div
@@ -675,8 +677,10 @@ export function BrowseView({
           </motion.div>
         )}
       </AnimatePresence>
+      </Portal>
 
       {/* 2. Filter / Project Tasks Modal */}
+      <Portal>
       <AnimatePresence>
         {activeFilterModal && (
           <motion.div
@@ -730,8 +734,10 @@ export function BrowseView({
           </motion.div>
         )}
       </AnimatePresence>
+      </Portal>
 
       {/* 4. Full Activity History Modal */}
+      <Portal>
       <AnimatePresence>
         {historyModalOpen && (
           <motion.div
@@ -819,6 +825,7 @@ export function BrowseView({
           </motion.div>
         )}
       </AnimatePresence>
+      </Portal>
       </div>
     </div>
   );

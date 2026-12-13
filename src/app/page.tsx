@@ -328,6 +328,7 @@ function FlowStateApp() {
         prefill={addTaskPrefill}
         onClose={() => setAddTaskOpen(false)}
         onAddTask={addTask}
+        onAddProject={addProject}
         onOpenRamble={() => setRambleOpen(true)}
       />
 
