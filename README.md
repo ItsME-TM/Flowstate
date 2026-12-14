@@ -30,6 +30,7 @@
 - **Fully Responsive**: Designed from 320px phones to wide desktops, with safe-area support, bottom-sheet modals on mobile and a sidebar layout on large screens.
 - **Deep Focus Mode**: Fullscreen Pomodoro/count-up timer drawer with ambient neon breathing rings, completion chimes, and automatic focus log tracking.
 - **Voice "Ramble" Brain Dump & AI Goal Breaker**: Dictate unstructured thoughts using the Web Speech API; powered by OpenRouter LLMs (or offline NLP fallback) to automatically extract actionable tasks, durations, and priorities, as well as breaking down large goals into atomic subtasks.
+- **Game Tracker**: A third app in the launcher (press `3`, or open `/games`) for the games you are playing and the ones you have finished. Type a game's name and its cover is found online (Steam store search, then Wikipedia; no API key needed). Add platform, dates, hours, a 1 to 5 star rating and notes, mark a game finished with one tap, and sync it to your account (`public.games` in `supabase/schema.sql`).
 - **Universal Search**: Instant live search with filter chips (`All`, `Pending`, `Completed`).
 - **Local-First & Offline Ready**: Instant load times with zero server latency. Your data stays in your browser with full offline support.
 

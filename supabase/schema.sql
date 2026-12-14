@@ -147,3 +147,29 @@ grant select on table public.exercises to anon, authenticated;
 alter table public.workout_logs add column if not exists calories integer check (calories >= 0);
 
 -- Seed / update the exercise library: run supabase/exercises_seed.sql after this file.
+
+-- ---------------------------------------------------------------------------
+-- Game Tracker
+-- ---------------------------------------------------------------------------
+-- One row per game (the app's own object in data: name, playing/finished, platform, dates, rating,
+-- hours, notes and the cover found online). Each user sees and changes only their own games.
+
+create table if not exists public.games (
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  id         text not null,
+  data       jsonb not null,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, id)
+);
+
+alter table public.games enable row level security;
+drop policy if exists "games_select_own" on public.games;
+drop policy if exists "games_insert_own" on public.games;
+drop policy if exists "games_update_own" on public.games;
+drop policy if exists "games_delete_own" on public.games;
+create policy "games_select_own" on public.games for select to authenticated using ((select auth.uid()) = user_id);
+create policy "games_insert_own" on public.games for insert to authenticated with check ((select auth.uid()) = user_id);
+create policy "games_update_own" on public.games for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+create policy "games_delete_own" on public.games for delete to authenticated using ((select auth.uid()) = user_id);
+
+grant select, insert, update, delete on table public.games to authenticated;

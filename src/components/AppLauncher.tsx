@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { CheckSquare, Flame, ArrowRight, Sparkles, LogOut, CloudOff, Cloud } from "lucide-react";
+import { CheckSquare, Flame, ArrowRight, Sparkles, LogOut, CloudOff, Cloud, Gamepad2 } from "lucide-react";
 import { StorageService, getFormattedDate } from "@/lib/storage";
 import { useAuth } from "@/context/AuthContext";
 import { getEntryCalories } from "@/lib/calories";
@@ -15,6 +15,7 @@ interface AppLauncherProps {
   overdueCount: number;
   onSelectTasks: () => void;
   onSelectKickboxing: () => void;
+  onSelectGames: () => void;
 }
 
 export function AppLauncher({
@@ -22,10 +23,13 @@ export function AppLauncher({
   overdueCount,
   onSelectTasks,
   onSelectKickboxing,
+  onSelectGames,
 }: AppLauncherProps) {
   const [kbXp, setKbXp] = useState(0);
   const [kbStreak, setKbStreak] = useState(0);
   const [kbWeekCalories, setKbWeekCalories] = useState(0);
+  const [gamesPlaying, setGamesPlaying] = useState(0);
+  const [gamesFinished, setGamesFinished] = useState(0);
   const { cloudConfigured, user, signOut, requestSignIn } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
 
@@ -40,6 +44,9 @@ export function AppLauncher({
           .filter((entry) => entry.performedOn >= weekStart)
           .reduce((total, entry) => total + getEntryCalories(entry, p.bodyWeightKg), 0)
       );
+      const games = StorageService.getGames();
+      setGamesPlaying(games.filter((g) => g.status === "playing").length);
+      setGamesFinished(games.filter((g) => g.status === "finished").length);
     });
     return () => window.cancelAnimationFrame(frame);
   }, []);
@@ -48,17 +55,18 @@ export function AppLauncher({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "1") onSelectTasks();
       else if (e.key === "2") onSelectKickboxing();
+      else if (e.key === "3") onSelectGames();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onSelectTasks, onSelectKickboxing]);
+  }, [onSelectTasks, onSelectKickboxing, onSelectGames]);
 
   const belt = getBeltRank(kbXp);
 
   return (
     <div className="fixed inset-0 w-full bg-neutral-950 text-white flex flex-col overflow-y-auto overscroll-y-contain">
       <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(228,67,50,0.12),transparent_55%)]" />
-      <div className="relative flex-1 flex flex-col items-center justify-center px-5 pt-[calc(env(safe-area-inset-top,0px)+1.5rem)] pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] max-w-3xl mx-auto w-full">
+      <div className="relative flex-1 flex flex-col items-center justify-center px-5 pt-[calc(env(safe-area-inset-top,0px)+1.5rem)] pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] max-w-5xl mx-auto w-full">
         {/* Brand Header */}
         <motion.div
           initial={false}
@@ -74,12 +82,12 @@ export function AppLauncher({
             Choose your mode
           </h1>
           <p className="text-xs sm:text-sm text-neutral-400 mt-1.5">
-            Switch between daily task focus and kickboxing training anytime
+            Switch between tasks, kickboxing training and your games anytime
           </p>
         </motion.div>
 
-        {/* Two App Icons Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
+        {/* App Icons Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 w-full">
           {/* App Icon 1: FlowState Todo & Focus */}
           <motion.button
             type="button"
@@ -163,10 +171,44 @@ export function AppLauncher({
               </div>
             </div>
           </motion.button>
+
+          {/* App Icon 3: Game Tracker */}
+          <motion.button
+            type="button"
+            initial={false}
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.97 }}
+            onClick={onSelectGames}
+            className="group relative text-left p-5 sm:p-6 rounded-3xl bg-neutral-900/75 border border-neutral-800 hover:border-violet-500/50 glass shadow-2xl transition-colors flex sm:flex-col items-center sm:items-start gap-4 sm:col-span-2 lg:col-span-1"
+          >
+            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-violet-500 via-indigo-500 to-fuchsia-600 flex items-center justify-center flex-shrink-0 shadow-xl shadow-violet-500/25">
+              <Gamepad2 className="w-8 h-8 sm:w-10 sm:h-10 text-white stroke-[2.2]" />
+            </div>
+
+            <div className="flex-1 min-w-0 w-full">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
+                  Game Tracker
+                </h2>
+                <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-violet-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+              </div>
+              <p className="text-xs text-neutral-400 mt-1">
+                Games you&apos;re playing and finished, with covers
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                <span className="px-2.5 py-0.5 rounded-full bg-violet-500/15 border border-violet-500/30 text-[11px] font-semibold text-violet-300">
+                  {gamesPlaying} playing
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-neutral-800 text-[11px] font-semibold text-neutral-200">
+                  {gamesFinished} finished
+                </span>
+              </div>
+            </div>
+          </motion.button>
         </div>
 
         <p className="text-[11px] text-neutral-600 mt-8 text-center">
-          Tip: Press 1 for Tasks, 2 for Kickboxing — or tap the grid icon anytime to switch modes
+          Tip: Press 1 for Tasks, 2 for Kickboxing, 3 for Games — or tap the grid icon anytime to switch modes
         </p>
 
         {cloudConfigured && (

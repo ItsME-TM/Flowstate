@@ -22,6 +22,7 @@ import { ReminderBanner } from "@/components/ReminderBanner";
 import { AppLauncher } from "@/components/AppLauncher";
 import { SettingsSheet } from "@/components/SettingsSheet";
 import { KickboxingApp } from "@/components/kickboxing/KickboxingApp";
+import { GamesApp } from "@/components/games/GamesApp";
 import { FlowStateProvider, useFlowState } from "@/context/FlowStateContext";
 import { isDateOverdue, getFormattedDate } from "@/lib/storage";
 import { useStandaloneViewportFix } from "@/lib/useStandaloneViewportFix";
@@ -84,8 +85,10 @@ function FlowStateApp() {
   const searchParams = useSearchParams();
   const initialModeParam = searchParams.get("mode");
   const [currentDate, setCurrentDate] = useState<number>(3);
-  const [appMode, setAppMode] = useState<"launcher" | "tasks" | "kickboxing">(
-    initialModeParam === "tasks" || initialModeParam === "kickboxing" ? initialModeParam : "launcher"
+  const [appMode, setAppMode] = useState<"launcher" | "tasks" | "kickboxing" | "games">(
+    initialModeParam === "tasks" || initialModeParam === "kickboxing" || initialModeParam === "games"
+      ? initialModeParam
+      : "launcher"
   );
 
   useEffect(() => {
@@ -176,8 +179,13 @@ function FlowStateApp() {
         overdueCount={overdueCount}
         onSelectTasks={() => setAppMode("tasks")}
         onSelectKickboxing={() => setAppMode("kickboxing")}
+        onSelectGames={() => setAppMode("games")}
       />
     );
+  }
+
+  if (appMode === "games") {
+    return <GamesApp onOpenLauncher={() => setAppMode("launcher")} />;
   }
 
   if (appMode === "kickboxing") {
