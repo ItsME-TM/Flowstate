@@ -124,3 +124,18 @@ export function combineCoverOptions(
     })
     .slice(0, limit);
 }
+
+/** Hosts our proxy route will fetch covers from (the two places covers are found). */
+export function isAllowedCoverHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return host === "upload.wikimedia.org" || host.endsWith(".steamstatic.com") || host === "steamcdn-a.akamaihd.net";
+}
+
+export function isAllowedCoverUrl(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" && !url.username && !url.password && !url.port && isAllowedCoverHost(url.hostname);
+  } catch {
+    return false;
+  }
+}
