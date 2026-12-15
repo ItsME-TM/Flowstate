@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  Check,
   Clock,
   Gamepad2,
   ImageOff,
@@ -174,15 +173,7 @@ function CoverImage({
 // Card in the grid
 // ---------------------------------------------------------------------------
 
-function GameCard({
-  game,
-  onOpen,
-  onFinish,
-}: {
-  game: GameEntry;
-  onOpen: () => void;
-  onFinish: () => void;
-}) {
+function GameCard({ game, onOpen }: { game: GameEntry; onOpen: () => void }) {
   return (
     <motion.div
       layout
@@ -227,18 +218,6 @@ function GameCard({
           )}
         </div>
       </button>
-      {game.status === "playing" && (
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.92 }}
-          transition={SPRING_BOUNCE}
-          onClick={onFinish}
-          className="absolute top-2 right-2 flex items-center gap-1 px-2 py-1 rounded-full bg-black/70 border border-white/15 backdrop-blur text-[10px] font-bold text-white hover:bg-emerald-600"
-          aria-label={`Mark ${game.title} as finished`}
-        >
-          <Check className="w-3 h-3" /> Finished
-        </motion.button>
-      )}
     </motion.div>
   );
 }
@@ -754,17 +733,6 @@ export function GamesApp({ onOpenLauncher }: GamesAppProps) {
     setSheet(null);
   };
 
-  const markFinished = (game: GameEntry) => {
-    const stamp = new Date().toISOString();
-    setGames((all) =>
-      all.map((g) =>
-        g.id === game.id ? { ...g, status: "finished", finishedOn: getFormattedDate(0), updatedAt: stamp } : g
-      )
-    );
-    // Open it so the rating and hours can be added straight away.
-    setSheet({ gameId: game.id, status: "finished" });
-  };
-
   const syncNote = !cloudSync.isSignedIn
     ? "Saved on this device · sign in to back it up"
     : cloudSync.syncError
@@ -883,7 +851,6 @@ export function GamesApp({ onOpenLauncher }: GamesAppProps) {
                     key={game.id}
                     game={game}
                     onOpen={() => setSheet({ gameId: game.id, status: game.status })}
-                    onFinish={() => markFinished(game)}
                   />
                 ))}
               </AnimatePresence>
