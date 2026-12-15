@@ -4,6 +4,7 @@ import React from "react";
 import { useRouter } from "next/navigation";
 import { MotionConfig } from "framer-motion";
 import { GamesApp } from "@/components/games/GamesApp";
+import { AppGate } from "@/components/AccessScreens";
 import { subAppHref } from "@/lib/subApps";
 
 export default function GamesRoutePage() {
@@ -16,5 +17,9 @@ export default function GamesRoutePage() {
 
 function GamesRouteInner() {
   const router = useRouter();
-  return <GamesApp onSwitchApp={(app) => router.push(subAppHref(app))} />;
+  return (
+    <AppGate app="games" onHome={() => router.push(subAppHref("home"))}>
+      <GamesApp onSwitchApp={(app) => router.push(subAppHref(app))} />
+    </AppGate>
+  );
 }

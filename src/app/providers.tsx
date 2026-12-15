@@ -3,6 +3,7 @@
 import React from "react";
 import { AuthProvider } from "@/context/AuthContext";
 import { AuthGate } from "@/components/AuthGate";
+import { AccessProvider } from "@/context/AccessContext";
 import { useStandaloneViewportFix } from "@/lib/useStandaloneViewportFix";
 
 /** Client providers shared by every route, so sign-in covers the whole app. */
@@ -12,7 +13,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
   useStandaloneViewportFix();
   return (
     <AuthProvider>
-      <AuthGate>{children}</AuthGate>
+      <AuthGate>
+        <AccessProvider>{children}</AccessProvider>
+      </AuthGate>
     </AuthProvider>
   );
 }

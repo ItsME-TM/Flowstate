@@ -6,8 +6,11 @@ import { BookOpen, CheckSquare, Flame, Gamepad2, type LucideIcon } from "lucide-
 
 export type SubApp = "tasks" | "kickboxing" | "games" | "books";
 
-/** A part of Flow State, or "home" for the screen that lists them. */
-export type AppView = SubApp | "home";
+/**
+ * A part of Flow State, "home" for the screen that lists them, or "users" for the admin's
+ * screen that picks which apps each account may use.
+ */
+export type AppView = SubApp | "home" | "users";
 
 export interface SubAppInfo {
   id: SubApp;
@@ -63,4 +66,8 @@ export function getSubApp(id: SubApp): SubAppInfo {
 /** Address that opens Flow State on this view (used by the /games, /books and /kickboxing pages). */
 export function subAppHref(view: AppView): string {
   return view === "home" ? "/" : `/?mode=${view}`;
+}
+
+export function isAppView(value: unknown): value is AppView {
+  return value === "home" || value === "users" || isSubApp(value);
 }

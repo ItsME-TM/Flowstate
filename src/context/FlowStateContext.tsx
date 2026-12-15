@@ -34,6 +34,7 @@ import { nextOccurrence, normalizeRecurrence, firstMatchingDate } from "@/lib/re
 import type { UndoToastItem } from "@/components/UndoToast";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
+import { useAccess } from "@/context/AccessContext";
 import { useAuth, type AuthResult } from "@/context/AuthContext";
 import {
   pullTable,
@@ -172,6 +173,10 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
   const pushTimer = useRef<number | null>(null);
   const dirtyRef = useRef(false);
   const userRef = useRef<User | null>(null);
+  // Tasks sync only while this account has the Tasks app (the database refuses it otherwise).
+  const { ready: accessReady, canUse } = useAccess();
+  const tasksAllowed = accessReady && canUse("tasks");
+  const tasksAllowedRef = useRef(tasksAllowed);
   const latest = useRef({
     tasks: [] as Task[],
     projects: DEFAULT_PROJECTS as Project[],
@@ -283,11 +288,12 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
   // ---------------------------------------------------------------------------
   // Cloud sync (Supabase). Local storage stays the instant cache; the cloud is the source of truth.
   // ---------------------------------------------------------------------------
-  const cloudReady = !!user && cloudUserId === user.id;
+  const cloudReady = !!user && cloudUserId === user.id && tasksAllowed;
 
   // Keep refs in sync (used by async callbacks / timers)
   useEffect(() => {
     userRef.current = user;
+    tasksAllowedRef.current = tasksAllowed;
     latest.current = { tasks, projects, pages, propertyDefs, activityLogs };
   });
 
@@ -327,7 +333,7 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
 
   // Initial sync right after sign-in
   useEffect(() => {
-    if (!isLoaded || !user) return;
+    if (!isLoaded || !user || !tasksAllowed) return;
     let cancelled = false;
     (async () => {
       try {
@@ -350,11 +356,11 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [isLoaded, user, loadFromCloud]);
+  }, [isLoaded, user, tasksAllowed, loadFromCloud]);
 
   const flushToCloud = useCallback(async () => {
     const uid = userRef.current?.id;
-    if (!uid || !supabase) return;
+    if (!uid || !supabase || !tasksAllowedRef.current) return;
     const s = latest.current;
     dirtyRef.current = false;
     setSyncStatus("syncing");
@@ -406,7 +412,7 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
   }, [cloudReady, flushToCloud, loadFromCloud]);
 
   const syncNow = useCallback(async () => {
-    if (!userRef.current) return;
+    if (!userRef.current || !tasksAllowedRef.current) return;
     await flushToCloud();
     try {
       await loadFromCloud();

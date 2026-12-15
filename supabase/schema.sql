@@ -199,3 +199,136 @@ create policy "books_update_own" on public.books for update to authenticated usi
 create policy "books_delete_own" on public.books for delete to authenticated using ((select auth.uid()) = user_id);
 
 grant select, insert, update, delete on table public.books to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- App access (admin + which apps each account may use)
+-- ---------------------------------------------------------------------------
+-- One row per account. The admin can use every app and picks, on the home screen's "Users" card,
+-- which apps everyone else may use. The database enforces it: every table of an app below only
+-- lets an account read or change its rows while that account has the app. Rows are never deleted
+-- when an app is switched off; they come back when it is switched on again.
+--
+-- New sign-ups get Tasks only. There is no admin until the owner sets one, once, here:
+--      update public.app_access set role = 'admin' where email = 'you@example.com';
+-- (The app has no way to make someone admin, and nobody can change their own access.)
+-- Keep this section after every app's tables: it replaces their row rules.
+
+create table if not exists public.app_access (
+  user_id    uuid primary key references auth.users(id) on delete cascade,
+  email      text,
+  role       text not null default 'user' check (role in ('admin', 'user')),
+  apps       text[] not null default array['tasks']::text[]
+             check (apps <@ array['tasks', 'kickboxing', 'games', 'books']::text[]),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.app_access enable row level security;
+
+-- True when the signed-in account may use this app (the admin may use all of them).
+create or replace function public.has_app(p_app text)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.app_access a
+    where a.user_id = (select auth.uid()) and (a.role = 'admin' or p_app = any (a.apps)));
+$$;
+
+create or replace function public.is_app_admin()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.app_access a where a.user_id = (select auth.uid()) and a.role = 'admin');
+$$;
+
+-- For server-side code (Telegram bot): may this account use this app?
+create or replace function public.user_has_app(p_user uuid, p_app text)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.app_access a
+    where a.user_id = p_user and (a.role = 'admin' or p_app = any (a.apps)));
+$$;
+
+revoke execute on function public.has_app(text), public.is_app_admin(), public.user_has_app(uuid, text)
+  from public, anon;
+grant execute on function public.has_app(text), public.is_app_admin() to authenticated;
+revoke execute on function public.user_has_app(uuid, text) from authenticated;
+
+-- Everyone sees their own row; the admin sees everyone's and may change which apps they have.
+drop policy if exists "app_access_select" on public.app_access;
+drop policy if exists "app_access_update_admin" on public.app_access;
+create policy "app_access_select" on public.app_access for select to authenticated
+  using (user_id = (select auth.uid()) or (select public.is_app_admin()));
+create policy "app_access_update_admin" on public.app_access for update to authenticated
+  using ((select public.is_app_admin())) with check ((select public.is_app_admin()));
+
+-- Only the list of apps can be changed from the app; role, email and account can't.
+revoke all on table public.app_access from anon, authenticated;
+grant select on table public.app_access to authenticated;
+grant update (apps) on table public.app_access to authenticated;
+
+create or replace function public.app_access_touch()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  new.updated_at := now();
+  return new;
+end $$;
+
+drop trigger if exists app_access_touch on public.app_access;
+create trigger app_access_touch before update on public.app_access
+  for each row execute function public.app_access_touch();
+
+-- A row for every new account (Tasks only), and the email kept current.
+create or replace function public.app_access_new_user()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.app_access (user_id, email) values (new.id, new.email)
+  on conflict (user_id) do nothing;
+  return new;
+end $$;
+
+create or replace function public.app_access_email_changed()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  update public.app_access set email = new.email where user_id = new.id;
+  return new;
+end $$;
+
+revoke execute on function public.app_access_new_user(), public.app_access_email_changed()
+  from public, anon, authenticated;
+
+drop trigger if exists app_access_on_signup on auth.users;
+create trigger app_access_on_signup after insert on auth.users
+  for each row execute function public.app_access_new_user();
+drop trigger if exists app_access_on_email_change on auth.users;
+create trigger app_access_on_email_change after update of email on auth.users
+  for each row when (old.email is distinct from new.email)
+  execute function public.app_access_email_changed();
+
+-- Accounts made before this section get a row too (Tasks only).
+insert into public.app_access (user_id, email, created_at)
+select id, email, created_at from auth.users
+on conflict (user_id) do nothing;
+
+-- Each app's tables: own rows only, and only while the account has that app.
+do $$
+declare
+  r record;
+  v_check text;
+begin
+  for r in
+    select * from (values
+      ('tasks', 'tasks'), ('projects', 'tasks'), ('pages', 'tasks'),
+      ('property_defs', 'tasks'), ('activity_logs', 'tasks'),
+      ('kickboxing_progress', 'kickboxing'), ('workout_logs', 'kickboxing'),
+      ('games', 'games'), ('books', 'books')
+    ) as t(tbl, app)
+  loop
+    v_check := format('(select auth.uid()) = user_id and (select public.has_app(%L))', r.app);
+    execute format('drop policy if exists "%1$s_select_own" on public.%1$I', r.tbl);
+    execute format('drop policy if exists "%1$s_insert_own" on public.%1$I', r.tbl);
+    execute format('drop policy if exists "%1$s_update_own" on public.%1$I', r.tbl);
+    execute format('drop policy if exists "%1$s_delete_own" on public.%1$I', r.tbl);
+    execute format('create policy "%1$s_select_own" on public.%1$I for select to authenticated using (%2$s)', r.tbl, v_check);
+    execute format('create policy "%1$s_insert_own" on public.%1$I for insert to authenticated with check (%2$s)', r.tbl, v_check);
+    execute format('create policy "%1$s_update_own" on public.%1$I for update to authenticated using (%2$s) with check (%2$s)', r.tbl, v_check);
+    execute format('create policy "%1$s_delete_own" on public.%1$I for delete to authenticated using (%2$s)', r.tbl, v_check);
+  end loop;
+end $$;

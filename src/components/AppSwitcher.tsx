@@ -2,7 +2,8 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, ChevronDown, LayoutGrid } from "lucide-react";
+import { Check, ChevronDown, LayoutGrid, Users } from "lucide-react";
+import { useAccess } from "@/context/AccessContext";
 import { Portal } from "@/components/Portal";
 import { SUB_APPS, getSubApp, type AppView, type SubApp } from "@/lib/subApps";
 import { IOS_EASE } from "@/lib/animations";
@@ -27,6 +28,9 @@ export function AppSwitcher({ current, onSelect, className }: AppSwitcherProps) 
   const buttonRef = useRef<HTMLButtonElement>(null);
   const active = getSubApp(current);
   const ActiveIcon = active.icon;
+  // Only the apps this account may use; the admin also gets the Users screen.
+  const { canUse, isAdmin } = useAccess();
+  const menuApps = SUB_APPS.filter((app) => canUse(app.id));
 
   const place = useCallback(() => {
     const rect = buttonRef.current?.getBoundingClientRect();
@@ -128,11 +132,27 @@ export function AppSwitcher({ current, onSelect, className }: AppSwitcherProps) 
                     <span className="block text-[10px] text-neutral-400 truncate">Back to the home screen</span>
                   </span>
                 </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => choose("users")}
+                    className="w-full flex items-center gap-2.5 px-2 py-2 rounded-xl text-left transition-colors hover:bg-neutral-800/60"
+                  >
+                    <span className="w-8 h-8 rounded-lg bg-neutral-800 border border-neutral-700 flex items-center justify-center flex-shrink-0">
+                      <Users className="w-4 h-4 text-neutral-200" />
+                    </span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-xs font-bold text-white truncate">Users</span>
+                      <span className="block text-[10px] text-neutral-400 truncate">Choose who can use which apps</span>
+                    </span>
+                  </button>
+                )}
                 <div className="my-1 h-px bg-neutral-800" />
                 <p className="px-2.5 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-neutral-500">
                   Go to
                 </p>
-                {SUB_APPS.map((app) => {
+                {menuApps.map((app) => {
                   const Icon = app.icon;
                   const selected = app.id === current;
                   return (

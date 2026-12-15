@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { CheckSquare, Flame, ArrowRight, Sparkles, LogOut, CloudOff, Cloud, Gamepad2, BookOpen } from "lucide-react";
+import { CheckSquare, Flame, ArrowRight, Sparkles, LogOut, CloudOff, Cloud, Gamepad2, BookOpen, Users, Lock } from "lucide-react";
+import { useAccess } from "@/context/AccessContext";
 import { StorageService, getFormattedDate } from "@/lib/storage";
 import { useAuth } from "@/context/AuthContext";
 import { getEntryCalories } from "@/lib/calories";
@@ -17,6 +18,8 @@ interface AppLauncherProps {
   onSelectKickboxing: () => void;
   onSelectGames: () => void;
   onSelectBooks: () => void;
+  /** The admin's screen for choosing which apps each account may use. */
+  onOpenUsers: () => void;
 }
 
 export function AppLauncher({
@@ -26,7 +29,10 @@ export function AppLauncher({
   onSelectKickboxing,
   onSelectGames,
   onSelectBooks,
+  onOpenUsers,
 }: AppLauncherProps) {
+  // Only the apps this account may use are shown (the admin sees all of them, plus Users).
+  const { canUse, isAdmin, apps } = useAccess();
   const [kbXp, setKbXp] = useState(0);
   const [kbStreak, setKbStreak] = useState(0);
   const [kbWeekCalories, setKbWeekCalories] = useState(0);
@@ -60,14 +66,14 @@ export function AppLauncher({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "1") onSelectTasks();
-      else if (e.key === "2") onSelectKickboxing();
-      else if (e.key === "3") onSelectGames();
-      else if (e.key === "4") onSelectBooks();
+      if (e.key === "1" && canUse("tasks")) onSelectTasks();
+      else if (e.key === "2" && canUse("kickboxing")) onSelectKickboxing();
+      else if (e.key === "3" && canUse("games")) onSelectGames();
+      else if (e.key === "4" && canUse("books")) onSelectBooks();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onSelectTasks, onSelectKickboxing, onSelectGames, onSelectBooks]);
+  }, [onSelectTasks, onSelectKickboxing, onSelectGames, onSelectBooks, canUse]);
 
   const belt = getBeltRank(kbXp);
 
@@ -97,157 +103,201 @@ export function AppLauncher({
         {/* App Icons Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
           {/* App Icon 1: FlowState Todo & Focus */}
-          <motion.button
-            type="button"
-            initial={false}
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.97 }}
-            onClick={onSelectTasks}
-            className="group relative text-left p-5 sm:p-6 rounded-3xl bg-neutral-900/75 border border-neutral-800 hover:border-red-500/50 glass shadow-2xl transition-colors flex sm:flex-col items-center sm:items-start gap-4"
-          >
-            <div
-              className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-red-500 to-rose-600 flex items-center justify-center flex-shrink-0 shadow-xl shadow-red-500/30"
+          {canUse("tasks") && (
+            <motion.button
+              type="button"
+              initial={false}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={onSelectTasks}
+              className="group relative text-left p-5 sm:p-6 rounded-3xl bg-neutral-900/75 border border-neutral-800 hover:border-red-500/50 glass shadow-2xl transition-colors flex sm:flex-col items-center sm:items-start gap-4"
             >
-              <CheckSquare className="w-8 h-8 sm:w-10 sm:h-10 text-white stroke-[2.2]" />
-            </div>
+              <div
+                className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-red-500 to-rose-600 flex items-center justify-center flex-shrink-0 shadow-xl shadow-red-500/30"
+              >
+                <CheckSquare className="w-8 h-8 sm:w-10 sm:h-10 text-white stroke-[2.2]" />
+              </div>
 
-            <div className="flex-1 min-w-0 w-full">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
-                  FlowState Tasks
-                </h2>
-                <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-red-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
-              </div>
-              <p className="text-xs text-neutral-400 mt-1">
-                Tasks, timeline flow, deep focus timer & notes
-              </p>
-              <div className="flex flex-wrap items-center gap-1.5 mt-3">
-                <span className="px-2.5 py-0.5 rounded-full bg-neutral-800 text-[11px] font-semibold text-neutral-200">
-                  {activeTasksCount} pending
-                </span>
-                {overdueCount > 0 && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-red-500/15 border border-red-500/30 text-[11px] font-semibold text-red-300">
-                    {overdueCount} overdue
+              <div className="flex-1 min-w-0 w-full">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
+                    FlowState Tasks
+                  </h2>
+                  <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-red-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+                </div>
+                <p className="text-xs text-neutral-400 mt-1">
+                  Tasks, timeline flow, deep focus timer & notes
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                  <span className="px-2.5 py-0.5 rounded-full bg-neutral-800 text-[11px] font-semibold text-neutral-200">
+                    {activeTasksCount} pending
                   </span>
-                )}
+                  {overdueCount > 0 && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-red-500/15 border border-red-500/30 text-[11px] font-semibold text-red-300">
+                      {overdueCount} overdue
+                    </span>
+                  )}
+                </div>
               </div>
-            </div>
-          </motion.button>
+            </motion.button>
+          )}
 
           {/* App Icon 2: Kickboxing Dojo */}
-          <motion.button
-            type="button"
-            initial={false}
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.97 }}
-            onClick={onSelectKickboxing}
-            className="group relative text-left p-5 sm:p-6 rounded-3xl bg-neutral-900/75 border border-neutral-800 hover:border-amber-500/50 glass shadow-2xl transition-colors flex sm:flex-col items-center sm:items-start gap-4"
-          >
-            <div
-              className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-amber-500 via-orange-500 to-red-600 flex items-center justify-center flex-shrink-0 shadow-xl shadow-amber-500/25"
+          {canUse("kickboxing") && (
+            <motion.button
+              type="button"
+              initial={false}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={onSelectKickboxing}
+              className="group relative text-left p-5 sm:p-6 rounded-3xl bg-neutral-900/75 border border-neutral-800 hover:border-amber-500/50 glass shadow-2xl transition-colors flex sm:flex-col items-center sm:items-start gap-4"
             >
-              <Flame className="w-8 h-8 sm:w-10 sm:h-10 text-white fill-current" />
-            </div>
+              <div
+                className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-amber-500 via-orange-500 to-red-600 flex items-center justify-center flex-shrink-0 shadow-xl shadow-amber-500/25"
+              >
+                <Flame className="w-8 h-8 sm:w-10 sm:h-10 text-white fill-current" />
+              </div>
 
-            <div className="flex-1 min-w-0 w-full">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
-                  Kickboxing Dojo
-                </h2>
-                <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-amber-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
-              </div>
-              <p className="text-xs text-neutral-400 mt-1">
-                Animated skills, home cardio, strength & round timer
-              </p>
-              <div className="flex flex-wrap items-center gap-1.5 mt-3">
-                <span
-                  className="px-2.5 py-0.5 rounded-full bg-neutral-800 text-[11px] font-semibold"
-                  style={{ color: belt.color }}
-                >
-                  {belt.name.split(" · ")[0]} • {kbXp} XP
-                </span>
-                {kbStreak > 0 && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[11px] font-semibold text-amber-300">
-                    {kbStreak}d streak
+              <div className="flex-1 min-w-0 w-full">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
+                    Kickboxing Dojo
+                  </h2>
+                  <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-amber-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+                </div>
+                <p className="text-xs text-neutral-400 mt-1">
+                  Animated skills, home cardio, strength & round timer
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                  <span
+                    className="px-2.5 py-0.5 rounded-full bg-neutral-800 text-[11px] font-semibold"
+                    style={{ color: belt.color }}
+                  >
+                    {belt.name.split(" · ")[0]} • {kbXp} XP
                   </span>
-                )}
-                {kbWeekCalories > 0 && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-neutral-800 text-[11px] font-semibold text-neutral-200">
-                    {kbWeekCalories} kcal this week
-                  </span>
-                )}
+                  {kbStreak > 0 && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[11px] font-semibold text-amber-300">
+                      {kbStreak}d streak
+                    </span>
+                  )}
+                  {kbWeekCalories > 0 && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-neutral-800 text-[11px] font-semibold text-neutral-200">
+                      {kbWeekCalories} kcal this week
+                    </span>
+                  )}
+                </div>
               </div>
-            </div>
-          </motion.button>
+            </motion.button>
+          )}
 
           {/* App Icon 3: Game Tracker */}
-          <motion.button
-            type="button"
-            initial={false}
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.97 }}
-            onClick={onSelectGames}
-            className="group relative text-left p-5 sm:p-6 rounded-3xl bg-neutral-900/75 border border-neutral-800 hover:border-violet-500/50 glass shadow-2xl transition-colors flex sm:flex-col items-center sm:items-start gap-4"
-          >
-            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-violet-500 via-indigo-500 to-fuchsia-600 flex items-center justify-center flex-shrink-0 shadow-xl shadow-violet-500/25">
-              <Gamepad2 className="w-8 h-8 sm:w-10 sm:h-10 text-white stroke-[2.2]" />
-            </div>
+          {canUse("games") && (
+            <motion.button
+              type="button"
+              initial={false}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={onSelectGames}
+              className="group relative text-left p-5 sm:p-6 rounded-3xl bg-neutral-900/75 border border-neutral-800 hover:border-violet-500/50 glass shadow-2xl transition-colors flex sm:flex-col items-center sm:items-start gap-4"
+            >
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-violet-500 via-indigo-500 to-fuchsia-600 flex items-center justify-center flex-shrink-0 shadow-xl shadow-violet-500/25">
+                <Gamepad2 className="w-8 h-8 sm:w-10 sm:h-10 text-white stroke-[2.2]" />
+              </div>
 
-            <div className="flex-1 min-w-0 w-full">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
-                  Game Tracker
-                </h2>
-                <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-violet-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+              <div className="flex-1 min-w-0 w-full">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
+                    Game Tracker
+                  </h2>
+                  <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-violet-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+                </div>
+                <p className="text-xs text-neutral-400 mt-1">
+                  Games you&apos;re playing and finished, with covers
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                  <span className="px-2.5 py-0.5 rounded-full bg-violet-500/15 border border-violet-500/30 text-[11px] font-semibold text-violet-300">
+                    {gamesPlaying} playing
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-neutral-800 text-[11px] font-semibold text-neutral-200">
+                    {gamesFinished} finished
+                  </span>
+                </div>
               </div>
-              <p className="text-xs text-neutral-400 mt-1">
-                Games you&apos;re playing and finished, with covers
-              </p>
-              <div className="flex flex-wrap items-center gap-1.5 mt-3">
-                <span className="px-2.5 py-0.5 rounded-full bg-violet-500/15 border border-violet-500/30 text-[11px] font-semibold text-violet-300">
-                  {gamesPlaying} playing
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-neutral-800 text-[11px] font-semibold text-neutral-200">
-                  {gamesFinished} finished
-                </span>
-              </div>
-            </div>
-          </motion.button>
+            </motion.button>
+          )}
 
           {/* App Icon 4: Book Collection */}
-          <motion.button
-            type="button"
-            initial={false}
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.97 }}
-            onClick={onSelectBooks}
-            className="group relative text-left p-5 sm:p-6 rounded-3xl bg-neutral-900/75 border border-neutral-800 hover:border-teal-500/50 glass shadow-2xl transition-colors flex sm:flex-col items-center sm:items-start gap-4"
-          >
-            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-teal-500 via-emerald-500 to-cyan-600 flex items-center justify-center flex-shrink-0 shadow-xl shadow-teal-500/25">
-              <BookOpen className="w-8 h-8 sm:w-10 sm:h-10 text-white stroke-[2.2]" />
-            </div>
+          {canUse("books") && (
+            <motion.button
+              type="button"
+              initial={false}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={onSelectBooks}
+              className="group relative text-left p-5 sm:p-6 rounded-3xl bg-neutral-900/75 border border-neutral-800 hover:border-teal-500/50 glass shadow-2xl transition-colors flex sm:flex-col items-center sm:items-start gap-4"
+            >
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-teal-500 via-emerald-500 to-cyan-600 flex items-center justify-center flex-shrink-0 shadow-xl shadow-teal-500/25">
+                <BookOpen className="w-8 h-8 sm:w-10 sm:h-10 text-white stroke-[2.2]" />
+              </div>
 
-            <div className="flex-1 min-w-0 w-full">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
-                  Book Collection
-                </h2>
-                <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-teal-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+              <div className="flex-1 min-w-0 w-full">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
+                    Book Collection
+                  </h2>
+                  <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-teal-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+                </div>
+                <p className="text-xs text-neutral-400 mt-1">
+                  Books you&apos;re reading and finished, with covers
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                  <span className="px-2.5 py-0.5 rounded-full bg-teal-500/15 border border-teal-500/30 text-[11px] font-semibold text-teal-300">
+                    {booksReading} reading
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-neutral-800 text-[11px] font-semibold text-neutral-200">
+                    {booksFinished} finished
+                  </span>
+                </div>
               </div>
-              <p className="text-xs text-neutral-400 mt-1">
-                Books you&apos;re reading and finished, with covers
-              </p>
-              <div className="flex flex-wrap items-center gap-1.5 mt-3">
-                <span className="px-2.5 py-0.5 rounded-full bg-teal-500/15 border border-teal-500/30 text-[11px] font-semibold text-teal-300">
-                  {booksReading} reading
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-neutral-800 text-[11px] font-semibold text-neutral-200">
-                  {booksFinished} finished
-                </span>
+            </motion.button>
+          )}
+          {/* Admin only: who can use which app */}
+          {isAdmin && (
+            <motion.button
+              type="button"
+              initial={false}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={onOpenUsers}
+              className="group relative text-left p-5 sm:p-6 rounded-3xl bg-neutral-900/75 border border-neutral-800 hover:border-sky-500/50 glass shadow-2xl transition-colors flex sm:flex-col items-center sm:items-start gap-4"
+            >
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-sky-500 via-blue-500 to-indigo-600 flex items-center justify-center flex-shrink-0 shadow-xl shadow-sky-500/25">
+                <Users className="w-8 h-8 sm:w-10 sm:h-10 text-white stroke-[2.2]" />
               </div>
-            </div>
-          </motion.button>
+
+              <div className="flex-1 min-w-0 w-full">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">Users</h2>
+                  <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-sky-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+                </div>
+                <p className="text-xs text-neutral-400 mt-1">Choose which apps each account can use</p>
+                <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                  <span className="px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-[11px] font-semibold text-sky-300">
+                    Admin
+                  </span>
+                </div>
+              </div>
+            </motion.button>
+          )}
         </div>
+
+        {apps.length === 0 && (
+          <div className="w-full max-w-md mx-auto mt-2 p-5 rounded-3xl bg-neutral-900/75 border border-neutral-800 text-center">
+            <Lock className="w-5 h-5 text-neutral-400 mx-auto" />
+            <p className="mt-2 text-sm font-semibold text-white">No apps on your account yet</p>
+            <p className="mt-1 text-xs text-neutral-400">Ask the Flow State admin to switch some on for you.</p>
+          </div>
+        )}
 
         <p className="text-[11px] text-neutral-600 mt-8 text-center">
           Tip: Press 1 for Tasks, 2 for Kickboxing, 3 for Games, 4 for Books. Use the menu in the top-right corner to switch anytime.

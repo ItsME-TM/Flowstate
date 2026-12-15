@@ -583,6 +583,14 @@ begin
     return;
   end if;
 
+  -- Reminders are part of the Tasks app (see "App access" in schema.sql).
+  if not public.user_has_app(s.user_id, 'tasks') then
+    perform public.telegram_send(p_chat,
+      '🔒 Your FlowState account doesn''t have the Tasks app right now, so I have no tasks to show. '
+      || 'Ask the FlowState admin to switch it on.');
+    return;
+  end if;
+
   if v_cmd in ('reminders', 'today', 'upcoming', 'overdue') then
     v_msg := public.telegram_render(s.user_id,
       case v_cmd when 'reminders' then 'r' when 'today' then 't' when 'upcoming' then 'u' else 'o' end);
@@ -644,6 +652,11 @@ begin
   if s.user_id is null or v_parts is null then
     perform public.telegram_api('answerCallbackQuery', jsonb_build_object(
       'callback_query_id', q->>'id', 'text', 'This chat isn''t connected to FlowState.'));
+    return;
+  end if;
+  if not public.user_has_app(s.user_id, 'tasks') then
+    perform public.telegram_api('answerCallbackQuery', jsonb_build_object(
+      'callback_query_id', q->>'id', 'text', 'Your FlowState account doesn''t have the Tasks app right now.'));
     return;
   end if;
 
@@ -939,6 +952,40 @@ revoke execute on function public.telegram_my_status(), public.telegram_create_l
 grant execute on function public.telegram_my_status(), public.telegram_create_link_code(text),
   public.telegram_update_my_settings(integer, text, boolean), public.telegram_unlink_me(),
   public.telegram_send_my_test() to authenticated;
+
+-- ---- App access (see "App access" in schema.sql) ----
+-- Reminders are part of the Tasks app: an account without Tasks can't have them switched on
+-- (this covers the daily digest, "Send test" and /start), and losing Tasks switches them off.
+-- Getting Tasks back leaves them off until the user turns them on again.
+create or replace function public.telegram_settings_need_tasks()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.enabled and not public.user_has_app(new.user_id, 'tasks') then
+    new.enabled := false;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists telegram_settings_need_tasks on public.telegram_settings;
+create trigger telegram_settings_need_tasks before insert or update on public.telegram_settings
+  for each row execute function public.telegram_settings_need_tasks();
+
+create or replace function public.telegram_tasks_access_changed()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.user_has_app(new.user_id, 'tasks') then
+    update public.telegram_settings set enabled = false, updated_at = now()
+    where user_id = new.user_id and enabled;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists telegram_tasks_access_changed on public.app_access;
+create trigger telegram_tasks_access_changed after update on public.app_access
+  for each row execute function public.telegram_tasks_access_changed();
+
+revoke execute on function public.telegram_settings_need_tasks(), public.telegram_tasks_access_changed()
+  from public, anon, authenticated;
 
 -- Every 10 seconds so the bot answers quickly (pg_cron 1.5+ accepts '<n> seconds').
 select cron.schedule('flowstate-telegram-poll', '10 seconds', $$select public.telegram_poll_updates()$$);
