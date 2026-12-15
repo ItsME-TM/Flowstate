@@ -197,3 +197,12 @@ body {
   max-width: 100vw;
   overflow-x: clip;
 }
+
+/* Game Tracker date boxes: keep iPhone Safari's date text left-aligned and inside the box. */
+.game-date::-webkit-date-and-time-value {
+  text-align: left;
+  margin: 0;
+}
+.game-date::-webkit-datetime-edit {
+  padding: 0;
+}
