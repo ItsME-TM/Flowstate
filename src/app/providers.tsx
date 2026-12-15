@@ -3,9 +3,13 @@
 import React from "react";
 import { AuthProvider } from "@/context/AuthContext";
 import { AuthGate } from "@/components/AuthGate";
+import { useStandaloneViewportFix } from "@/lib/useStandaloneViewportFix";
 
 /** Client providers shared by every route, so sign-in covers the whole app. */
 export function Providers({ children }: { children: React.ReactNode }) {
+  // Every screen (Tasks, Kickboxing, Games, Books, sign-in) needs this: it puts the page back
+  // after iOS pans it up for the keyboard, and fixes the short home-screen viewport.
+  useStandaloneViewportFix();
   return (
     <AuthProvider>
       <AuthGate>{children}</AuthGate>

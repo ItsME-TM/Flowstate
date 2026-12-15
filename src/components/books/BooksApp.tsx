@@ -20,6 +20,7 @@ import type { CoverOption } from "@/types/games";
 import { BOOK_FORMATS, type BookEntry, type BookStatus } from "@/types/books";
 import { StorageService, getFormattedDate } from "@/lib/storage";
 import { Portal } from "@/components/Portal";
+import { useVisualViewportStyle, scrollFocusedIntoView, shouldAutoFocus } from "@/lib/useVisualViewport";
 import { AppSwitcher } from "@/components/AppSwitcher";
 import { CoverImage } from "@/components/shared/CoverImage";
 import { useEntryCloudSync } from "@/components/shared/useEntryCloudSync";
@@ -172,6 +173,8 @@ function FinishSheet({
 }) {
   const [rating, setRating] = useState(book.rating ?? 0);
   const [finishedOn, setFinishedOn] = useState(getFormattedDate(0));
+  // Keep the sheet inside the visible area when the keyboard opens (iOS & Android)
+  const vvStyle = useVisualViewportStyle(true);
 
   return (
     <Portal>
@@ -180,7 +183,8 @@ function FinishSheet({
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.2 }}
-        className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-6"
+        className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] sm:p-6"
+        style={vvStyle}
         onClick={onClose}
       >
         <motion.div
@@ -189,7 +193,7 @@ function FinishSheet({
           exit={{ y: "100%" }}
           transition={SPRING_SHEET}
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-sm flex flex-col rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 shadow-2xl overflow-hidden"
+          className="w-full max-w-sm max-h-full flex flex-col rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 shadow-2xl overflow-hidden"
         >
           <div className="flex items-center justify-between px-5 pt-4 pb-1">
             <div className="min-w-0">
@@ -307,6 +311,8 @@ function BookSheet({
   const requestRef = useRef(0);
 
   const update = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+  // Keep the sheet inside the visible area when the keyboard opens (iOS & Android)
+  const vvStyle = useVisualViewportStyle(true);
 
   const runSearch = useCallback(async (title: string, author: string, keepPick: boolean) => {
     const name = title.trim();
@@ -346,7 +352,8 @@ function BookSheet({
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.2 }}
-        className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-6"
+        className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] sm:p-6"
+        style={vvStyle}
         onClick={onClose}
       >
         <motion.div
@@ -355,7 +362,7 @@ function BookSheet({
           exit={{ y: "100%" }}
           transition={SPRING_SHEET}
           onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-lg max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 shadow-2xl overflow-hidden"
+          className="w-full max-w-lg max-h-full flex flex-col rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 shadow-2xl overflow-hidden"
         >
           <div className="flex items-center justify-between px-5 pt-4 pb-2 flex-shrink-0">
             <h2 className="text-base font-extrabold text-white">{book ? "Edit book" : "Add a book"}</h2>
@@ -369,7 +376,10 @@ function BookSheet({
             </button>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-4 space-y-4">
+          <div
+            onFocusCapture={scrollFocusedIntoView}
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-4 space-y-4"
+          >
             {/* Cover preview + alternatives */}
             <div className="flex gap-3">
               <div className="relative w-28 sm:w-32 aspect-[2/3] rounded-xl overflow-hidden border border-neutral-800 flex-shrink-0">
@@ -467,7 +477,8 @@ function BookSheet({
             <label className="block">
               <span className="text-[11px] font-semibold text-neutral-400">Book title</span>
               <input
-                autoFocus={!book}
+                // Only with a real keyboard: on phones it pops the keyboard before the sheet has settled
+                autoFocus={!book && shouldAutoFocus()}
                 value={draft.title}
                 onChange={(e) => {
                   update({ title: e.target.value });
