@@ -31,7 +31,7 @@ import { LESSON_MET, TIMER_WORKOUT_MET, caloriesFor, caloriesFromMetSeconds } fr
 import { IOS_EASE, SPRING_BOUNCE } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 import { AppSwitcher } from "@/components/AppSwitcher";
-import type { SubApp } from "@/lib/subApps";
+import type { AppView } from "@/lib/subApps";
 
 type DojoTab = "today" | "progress" | "path" | "train" | "moves";
 
@@ -66,7 +66,7 @@ function getCloudSyncNote(cloudSync: CloudSyncState): CloudSyncNote {
 
 interface KickboxingAppProps {
   /** Show another part of Flow State (picked in the top-right menu). */
-  onSwitchApp: (app: SubApp) => void;
+  onSwitchApp: (view: AppView) => void;
 }
 
 export function KickboxingApp({ onSwitchApp }: KickboxingAppProps) {

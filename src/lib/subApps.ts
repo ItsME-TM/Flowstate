@@ -1,11 +1,13 @@
 import { BookOpen, CheckSquare, Flame, Gamepad2, type LucideIcon } from "lucide-react";
 
-// The parts of Flow State. Tasks opens first; the others are picked from the menu in the
-// top-right corner of every screen (components/AppSwitcher.tsx).
+// The parts of Flow State. The app opens on the home screen (components/AppLauncher.tsx),
+// which lists them; the menu in the top-right corner of every screen
+// (components/AppSwitcher.tsx) jumps between them or back home.
 
 export type SubApp = "tasks" | "kickboxing" | "games" | "books";
 
-export const DEFAULT_SUB_APP: SubApp = "tasks";
+/** A part of Flow State, or "home" for the screen that lists them. */
+export type AppView = SubApp | "home";
 
 export interface SubAppInfo {
   id: SubApp;
@@ -58,7 +60,7 @@ export function getSubApp(id: SubApp): SubAppInfo {
   return SUB_APPS.find((app) => app.id === id) ?? SUB_APPS[0];
 }
 
-/** Address that opens Flow State on this part (used by the /games, /books and /kickboxing pages). */
-export function subAppHref(app: SubApp): string {
-  return app === DEFAULT_SUB_APP ? "/" : `/?mode=${app}`;
+/** Address that opens Flow State on this view (used by the /games, /books and /kickboxing pages). */
+export function subAppHref(view: AppView): string {
+  return view === "home" ? "/" : `/?mode=${view}`;
 }

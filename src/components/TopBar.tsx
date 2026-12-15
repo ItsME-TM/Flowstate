@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { ViewMode } from "@/types/flowstate";
 import { IOS_EASE, SPRING_BOUNCE } from "@/lib/animations";
 import { AppSwitcher } from "@/components/AppSwitcher";
-import type { SubApp } from "@/lib/subApps";
+import type { AppView } from "@/lib/subApps";
 
 interface TopBarProps {
   viewMode: ViewMode;
@@ -16,7 +16,7 @@ interface TopBarProps {
   onSearch?: () => void;
   onAddTask?: () => void;
   /** Show another part of Flow State (the menu in the top-right corner). */
-  onSwitchApp?: (app: SubApp) => void;
+  onSwitchApp?: (view: AppView) => void;
   showViewSwitch?: boolean;
 }
 

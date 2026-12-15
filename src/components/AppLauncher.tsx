@@ -1,0 +1,289 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { motion } from "framer-motion";
+import { CheckSquare, Flame, ArrowRight, Sparkles, LogOut, CloudOff, Cloud, Gamepad2, BookOpen } from "lucide-react";
+import { StorageService, getFormattedDate } from "@/lib/storage";
+import { useAuth } from "@/context/AuthContext";
+import { getEntryCalories } from "@/lib/calories";
+import { getWeekStart } from "@/lib/progressStats";
+import { getBeltRank } from "@/lib/kickboxingData";
+import { IOS_EASE } from "@/lib/animations";
+
+interface AppLauncherProps {
+  activeTasksCount: number;
+  overdueCount: number;
+  onSelectTasks: () => void;
+  onSelectKickboxing: () => void;
+  onSelectGames: () => void;
+  onSelectBooks: () => void;
+}
+
+export function AppLauncher({
+  activeTasksCount,
+  overdueCount,
+  onSelectTasks,
+  onSelectKickboxing,
+  onSelectGames,
+  onSelectBooks,
+}: AppLauncherProps) {
+  const [kbXp, setKbXp] = useState(0);
+  const [kbStreak, setKbStreak] = useState(0);
+  const [kbWeekCalories, setKbWeekCalories] = useState(0);
+  const [gamesPlaying, setGamesPlaying] = useState(0);
+  const [gamesFinished, setGamesFinished] = useState(0);
+  const [booksReading, setBooksReading] = useState(0);
+  const [booksFinished, setBooksFinished] = useState(0);
+  const { cloudConfigured, user, signOut, requestSignIn } = useAuth();
+  const [signingOut, setSigningOut] = useState(false);
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      const p = StorageService.getKickboxingProgress();
+      setKbXp(p.xp);
+      setKbStreak(p.streakDays);
+      const weekStart = getWeekStart(getFormattedDate(0));
+      setKbWeekCalories(
+        p.workoutLog
+          .filter((entry) => entry.performedOn >= weekStart)
+          .reduce((total, entry) => total + getEntryCalories(entry, p.bodyWeightKg), 0)
+      );
+      const games = StorageService.getGames();
+      setGamesPlaying(games.filter((g) => g.status === "playing").length);
+      setGamesFinished(games.filter((g) => g.status === "finished").length);
+      const books = StorageService.getBooks();
+      setBooksReading(books.filter((b) => b.status === "reading").length);
+      setBooksFinished(books.filter((b) => b.status === "finished").length);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "1") onSelectTasks();
+      else if (e.key === "2") onSelectKickboxing();
+      else if (e.key === "3") onSelectGames();
+      else if (e.key === "4") onSelectBooks();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onSelectTasks, onSelectKickboxing, onSelectGames, onSelectBooks]);
+
+  const belt = getBeltRank(kbXp);
+
+  return (
+    <div className="fixed inset-0 w-full bg-neutral-950 text-white flex flex-col overflow-y-auto overscroll-y-contain">
+      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(228,67,50,0.12),transparent_55%)]" />
+      <div className="relative flex-1 flex flex-col items-center justify-center px-5 pt-[calc(env(safe-area-inset-top,0px)+1.5rem)] pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] max-w-5xl mx-auto w-full">
+        {/* Brand Header */}
+        <motion.div
+          initial={false}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25, ease: IOS_EASE }}
+          className="text-center mb-8 sm:mb-10"
+        >
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-neutral-900 border border-neutral-800 text-[11px] font-semibold text-neutral-400 mb-3">
+            <Sparkles className="w-3.5 h-3.5 text-red-400" />
+            <span>FlowState Hub</span>
+          </div>
+          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+            Choose your mode
+          </h1>
+          <p className="text-xs sm:text-sm text-neutral-400 mt-1.5">
+            Switch between tasks, kickboxing training, your games and your books anytime
+          </p>
+        </motion.div>
+
+        {/* App Icons Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
+          {/* App Icon 1: FlowState Todo & Focus */}
+          <motion.button
+            type="button"
+            initial={false}
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.97 }}
+            onClick={onSelectTasks}
+            className="group relative text-left p-5 sm:p-6 rounded-3xl bg-neutral-900/75 border border-neutral-800 hover:border-red-500/50 glass shadow-2xl transition-colors flex sm:flex-col items-center sm:items-start gap-4"
+          >
+            <div
+              className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-red-500 to-rose-600 flex items-center justify-center flex-shrink-0 shadow-xl shadow-red-500/30"
+            >
+              <CheckSquare className="w-8 h-8 sm:w-10 sm:h-10 text-white stroke-[2.2]" />
+            </div>
+
+            <div className="flex-1 min-w-0 w-full">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
+                  FlowState Tasks
+                </h2>
+                <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-red-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+              </div>
+              <p className="text-xs text-neutral-400 mt-1">
+                Tasks, timeline flow, deep focus timer & notes
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                <span className="px-2.5 py-0.5 rounded-full bg-neutral-800 text-[11px] font-semibold text-neutral-200">
+                  {activeTasksCount} pending
+                </span>
+                {overdueCount > 0 && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-red-500/15 border border-red-500/30 text-[11px] font-semibold text-red-300">
+                    {overdueCount} overdue
+                  </span>
+                )}
+              </div>
+            </div>
+          </motion.button>
+
+          {/* App Icon 2: Kickboxing Dojo */}
+          <motion.button
+            type="button"
+            initial={false}
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.97 }}
+            onClick={onSelectKickboxing}
+            className="group relative text-left p-5 sm:p-6 rounded-3xl bg-neutral-900/75 border border-neutral-800 hover:border-amber-500/50 glass shadow-2xl transition-colors flex sm:flex-col items-center sm:items-start gap-4"
+          >
+            <div
+              className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-amber-500 via-orange-500 to-red-600 flex items-center justify-center flex-shrink-0 shadow-xl shadow-amber-500/25"
+            >
+              <Flame className="w-8 h-8 sm:w-10 sm:h-10 text-white fill-current" />
+            </div>
+
+            <div className="flex-1 min-w-0 w-full">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
+                  Kickboxing Dojo
+                </h2>
+                <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-amber-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+              </div>
+              <p className="text-xs text-neutral-400 mt-1">
+                Animated skills, home cardio, strength & round timer
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                <span
+                  className="px-2.5 py-0.5 rounded-full bg-neutral-800 text-[11px] font-semibold"
+                  style={{ color: belt.color }}
+                >
+                  {belt.name.split(" · ")[0]} • {kbXp} XP
+                </span>
+                {kbStreak > 0 && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[11px] font-semibold text-amber-300">
+                    {kbStreak}d streak
+                  </span>
+                )}
+                {kbWeekCalories > 0 && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-neutral-800 text-[11px] font-semibold text-neutral-200">
+                    {kbWeekCalories} kcal this week
+                  </span>
+                )}
+              </div>
+            </div>
+          </motion.button>
+
+          {/* App Icon 3: Game Tracker */}
+          <motion.button
+            type="button"
+            initial={false}
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.97 }}
+            onClick={onSelectGames}
+            className="group relative text-left p-5 sm:p-6 rounded-3xl bg-neutral-900/75 border border-neutral-800 hover:border-violet-500/50 glass shadow-2xl transition-colors flex sm:flex-col items-center sm:items-start gap-4"
+          >
+            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-violet-500 via-indigo-500 to-fuchsia-600 flex items-center justify-center flex-shrink-0 shadow-xl shadow-violet-500/25">
+              <Gamepad2 className="w-8 h-8 sm:w-10 sm:h-10 text-white stroke-[2.2]" />
+            </div>
+
+            <div className="flex-1 min-w-0 w-full">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
+                  Game Tracker
+                </h2>
+                <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-violet-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+              </div>
+              <p className="text-xs text-neutral-400 mt-1">
+                Games you&apos;re playing and finished, with covers
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                <span className="px-2.5 py-0.5 rounded-full bg-violet-500/15 border border-violet-500/30 text-[11px] font-semibold text-violet-300">
+                  {gamesPlaying} playing
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-neutral-800 text-[11px] font-semibold text-neutral-200">
+                  {gamesFinished} finished
+                </span>
+              </div>
+            </div>
+          </motion.button>
+
+          {/* App Icon 4: Book Collection */}
+          <motion.button
+            type="button"
+            initial={false}
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.97 }}
+            onClick={onSelectBooks}
+            className="group relative text-left p-5 sm:p-6 rounded-3xl bg-neutral-900/75 border border-neutral-800 hover:border-teal-500/50 glass shadow-2xl transition-colors flex sm:flex-col items-center sm:items-start gap-4"
+          >
+            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-teal-500 via-emerald-500 to-cyan-600 flex items-center justify-center flex-shrink-0 shadow-xl shadow-teal-500/25">
+              <BookOpen className="w-8 h-8 sm:w-10 sm:h-10 text-white stroke-[2.2]" />
+            </div>
+
+            <div className="flex-1 min-w-0 w-full">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
+                  Book Collection
+                </h2>
+                <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-teal-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+              </div>
+              <p className="text-xs text-neutral-400 mt-1">
+                Books you&apos;re reading and finished, with covers
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                <span className="px-2.5 py-0.5 rounded-full bg-teal-500/15 border border-teal-500/30 text-[11px] font-semibold text-teal-300">
+                  {booksReading} reading
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-neutral-800 text-[11px] font-semibold text-neutral-200">
+                  {booksFinished} finished
+                </span>
+              </div>
+            </div>
+          </motion.button>
+        </div>
+
+        <p className="text-[11px] text-neutral-600 mt-8 text-center">
+          Tip: Press 1 for Tasks, 2 for Kickboxing, 3 for Games, 4 for Books. Use the menu in the top-right corner to switch anytime.
+        </p>
+
+        {cloudConfigured && (
+          <div className="mt-5 flex items-center justify-center gap-2 text-xs">
+            {user ? (
+              <>
+                <Cloud className="w-3.5 h-3.5 text-emerald-400" />
+                <span className="text-neutral-400 truncate max-w-[14rem]">{user.email}</span>
+                <button
+                  type="button"
+                  disabled={signingOut}
+                  onClick={async () => {
+                    setSigningOut(true);
+                    await signOut();
+                    setSigningOut(false);
+                  }}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-neutral-900 border border-neutral-800 text-neutral-300 hover:text-red-400 disabled:opacity-50"
+                >
+                  <LogOut className="w-3 h-3" /> {signingOut ? "Signing out…" : "Sign out"}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={requestSignIn}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-red-500/10 border border-red-500/30 text-red-300 font-semibold"
+              >
+                <CloudOff className="w-3.5 h-3.5" /> Offline · sign in to sync
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

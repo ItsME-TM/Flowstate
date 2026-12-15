@@ -2,15 +2,15 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, LayoutGrid } from "lucide-react";
 import { Portal } from "@/components/Portal";
-import { SUB_APPS, getSubApp, type SubApp } from "@/lib/subApps";
+import { SUB_APPS, getSubApp, type AppView, type SubApp } from "@/lib/subApps";
 import { IOS_EASE } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 
 interface AppSwitcherProps {
   current: SubApp;
-  onSelect: (app: SubApp) => void;
+  onSelect: (view: AppView) => void;
   className?: string;
 }
 
@@ -63,9 +63,9 @@ export function AppSwitcher({ current, onSelect, className }: AppSwitcherProps) 
     };
   }, [open, place]);
 
-  const choose = (app: SubApp) => {
+  const choose = (view: AppView) => {
     setOpen(false);
-    if (app !== current) onSelect(app);
+    if (view !== current) onSelect(view);
   };
 
   return (
@@ -114,8 +114,23 @@ export function AppSwitcher({ current, onSelect, className }: AppSwitcherProps) 
                 style={{ top: position.top, right: position.right, width: MENU_WIDTH }}
                 className="fixed z-[61] origin-top-right max-w-[calc(100vw-16px)] p-1.5 rounded-2xl bg-neutral-900 border border-neutral-800 shadow-2xl shadow-black/60"
               >
-                <p className="px-2.5 pt-1.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-neutral-500">
-                  Show
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => choose("home")}
+                  className="w-full flex items-center gap-2.5 px-2 py-2 rounded-xl text-left transition-colors hover:bg-neutral-800/60"
+                >
+                  <span className="w-8 h-8 rounded-lg bg-neutral-800 border border-neutral-700 flex items-center justify-center flex-shrink-0">
+                    <LayoutGrid className="w-4 h-4 text-neutral-200" />
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-xs font-bold text-white truncate">All apps</span>
+                    <span className="block text-[10px] text-neutral-400 truncate">Back to the home screen</span>
+                  </span>
+                </button>
+                <div className="my-1 h-px bg-neutral-800" />
+                <p className="px-2.5 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                  Go to
                 </p>
                 {SUB_APPS.map((app) => {
                   const Icon = app.icon;
