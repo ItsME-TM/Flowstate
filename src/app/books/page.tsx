@@ -4,6 +4,7 @@ import React from "react";
 import { useRouter } from "next/navigation";
 import { MotionConfig } from "framer-motion";
 import { BooksApp } from "@/components/books/BooksApp";
+import { AppGate } from "@/components/AccessScreens";
 import { subAppHref } from "@/lib/subApps";
 
 export default function BooksRoutePage() {
@@ -16,5 +17,9 @@ export default function BooksRoutePage() {
 
 function BooksRouteInner() {
   const router = useRouter();
-  return <BooksApp onSwitchApp={(app) => router.push(subAppHref(app))} />;
+  return (
+    <AppGate app="books" onHome={() => router.push(subAppHref("home"))}>
+      <BooksApp onSwitchApp={(app) => router.push(subAppHref(app))} />
+    </AppGate>
+  );
 }

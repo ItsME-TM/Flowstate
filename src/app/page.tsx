@@ -24,7 +24,10 @@ import { KickboxingApp } from "@/components/kickboxing/KickboxingApp";
 import { GamesApp } from "@/components/games/GamesApp";
 import { BooksApp } from "@/components/books/BooksApp";
 import { AppLauncher } from "@/components/AppLauncher";
-import { isSubApp, type AppView } from "@/lib/subApps";
+import { isAppView, type AppView } from "@/lib/subApps";
+import { useAccess } from "@/context/AccessContext";
+import { AccessSplash, NoAccessScreen } from "@/components/AccessScreens";
+import { UsersAdmin } from "@/components/UsersAdmin";
 import { FlowStateProvider, useFlowState } from "@/context/FlowStateContext";
 import { isDateOverdue, getFormattedDate } from "@/lib/storage";
 import { TAB_TRANSITION } from "@/lib/animations";
@@ -85,7 +88,9 @@ function FlowStateApp() {
   const [currentDate, setCurrentDate] = useState<number>(3);
   // Opens on the home screen listing the apps; the menu in the top-right corner of each
   // app jumps to another app or back home.
-  const [appMode, setAppMode] = useState<AppView>(isSubApp(initialModeParam) ? initialModeParam : "home");
+  const [appMode, setAppMode] = useState<AppView>(isAppView(initialModeParam) ? initialModeParam : "home");
+  // Which apps this account may use (the admin picks them on the Users screen).
+  const access = useAccess();
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -168,6 +173,21 @@ function FlowStateApp() {
     ? tasks.find((t) => t.id === selectedTaskIdForDetail) || null
     : null;
 
+  if (!access.ready) return <AccessSplash />;
+
+  if (appMode === "users") {
+    return access.isAdmin ? (
+      <UsersAdmin onSwitchApp={setAppMode} />
+    ) : (
+      <NoAccessScreen app="users" onHome={() => setAppMode("home")} />
+    );
+  }
+
+  // An app this account doesn't have (an old link, or the admin switched it off).
+  if (appMode !== "home" && !access.canUse(appMode)) {
+    return <NoAccessScreen app={appMode} onHome={() => setAppMode("home")} />;
+  }
+
   if (appMode === "home") {
     return (
       <AppLauncher
@@ -177,6 +197,7 @@ function FlowStateApp() {
         onSelectKickboxing={() => setAppMode("kickboxing")}
         onSelectGames={() => setAppMode("games")}
         onSelectBooks={() => setAppMode("books")}
+        onOpenUsers={() => setAppMode("users")}
       />
     );
   }
@@ -197,8 +218,8 @@ function FlowStateApp() {
     <div
       className="fixed inset-0 w-full flex bg-neutral-950 text-white selection:bg-red-500/30 selection:text-white overflow-hidden">
       {/* Desktop persistent sidebar + mobile drawer */}
-      <DesktopSidebar onSwitchToKickboxing={() => setAppMode("kickboxing")} />
-      <MobileSidebarDrawer onSwitchToKickboxing={() => setAppMode("kickboxing")} />
+      <DesktopSidebar onSwitchToKickboxing={access.canUse("kickboxing") ? () => setAppMode("kickboxing") : undefined} />
+      <MobileSidebarDrawer onSwitchToKickboxing={access.canUse("kickboxing") ? () => setAppMode("kickboxing") : undefined} />
 
       <div className="flex-1 min-w-0 min-h-0 flex flex-col h-full">
       {/* Top Bar with View Mode Switcher */}
