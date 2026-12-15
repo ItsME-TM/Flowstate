@@ -27,7 +27,6 @@ import { AppLauncher } from "@/components/AppLauncher";
 import { isSubApp, type AppView } from "@/lib/subApps";
 import { FlowStateProvider, useFlowState } from "@/context/FlowStateContext";
 import { isDateOverdue, getFormattedDate } from "@/lib/storage";
-import { useStandaloneViewportFix } from "@/lib/useStandaloneViewportFix";
 import { TAB_TRANSITION } from "@/lib/animations";
 
 function FlowStateApp() {
@@ -80,9 +79,6 @@ function FlowStateApp() {
     updateProject,
     deleteProject,
   } = useFlowState();
-
-  // Fix iOS home-screen apps reporting a too-short viewport (black bar at the bottom)
-  useStandaloneViewportFix();
 
   const searchParams = useSearchParams();
   const initialModeParam = searchParams.get("mode");
