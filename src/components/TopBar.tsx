@@ -1,11 +1,13 @@
 "use client";
 
 import React from "react";
-import { LayoutList, Calendar, Search, LayoutGrid, Plus, Settings } from "lucide-react";
+import { LayoutList, Calendar, Search, Plus, Settings } from "lucide-react";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { ViewMode } from "@/types/flowstate";
 import { IOS_EASE, SPRING_BOUNCE } from "@/lib/animations";
+import { AppSwitcher } from "@/components/AppSwitcher";
+import type { SubApp } from "@/lib/subApps";
 
 interface TopBarProps {
   viewMode: ViewMode;
@@ -13,7 +15,8 @@ interface TopBarProps {
   onOpenSettings?: () => void;
   onSearch?: () => void;
   onAddTask?: () => void;
-  onOpenLauncher?: () => void;
+  /** Show another part of Flow State (the menu in the top-right corner). */
+  onSwitchApp?: (app: SubApp) => void;
   showViewSwitch?: boolean;
 }
 
@@ -23,29 +26,18 @@ export function TopBar({
   onOpenSettings,
   onSearch,
   onAddTask,
-  onOpenLauncher,
+  onSwitchApp,
   showViewSwitch = true,
 }: TopBarProps) {
   return (
     <header className="flex-shrink-0 flex items-center justify-between gap-3 px-4 lg:px-8 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] lg:pt-4 pb-3 max-w-5xl mx-auto w-full min-w-0 z-20">
-      {/* Mobile: App Launcher button + Brand logo */}
+      {/* Mobile: Brand logo */}
       <motion.div
         initial={{ opacity: 0, x: -10 }}
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.45, ease: IOS_EASE }}
         className="flex items-center gap-2 min-w-0 lg:hidden"
       >
-        {onOpenLauncher && (
-          <button
-            type="button"
-            onClick={onOpenLauncher}
-            className="p-2 rounded-full bg-neutral-900 border border-neutral-800 text-neutral-300 hover:text-white transition-colors flex-shrink-0"
-            title="Switch App"
-            aria-label="Open app launcher"
-          >
-            <LayoutGrid className="w-4 h-4" />
-          </button>
-        )}
         <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-red-600 to-red-400 flex items-center justify-center shadow-lg shadow-red-500/20 flex-shrink-0">
           <span className="text-white font-extrabold text-sm tracking-tighter">F</span>
         </div>
@@ -71,7 +63,7 @@ export function TopBar({
         )}
       </div>
 
-      {/* Right actions: View switcher (on Today) + Desktop Add Task + Mobile Search */}
+      {/* Right actions: View switcher (on Today) + Desktop Add Task + Mobile Search + App menu */}
       <div className="flex items-center gap-2 flex-shrink-0">
       {showViewSwitch && (
       <motion.div
@@ -159,6 +151,8 @@ export function TopBar({
           <Settings className="w-4 h-4" />
         </motion.button>
       )}
+
+      {onSwitchApp && <AppSwitcher current="tasks" onSelect={onSwitchApp} />}
       </div>
     </header>
   );

@@ -173,3 +173,29 @@ create policy "games_update_own" on public.games for update to authenticated usi
 create policy "games_delete_own" on public.games for delete to authenticated using ((select auth.uid()) = user_id);
 
 grant select, insert, update, delete on table public.games to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Book Collection
+-- ---------------------------------------------------------------------------
+-- One row per book (the app's own object in data: title, author, reading/finished, format, dates,
+-- rating, pages, notes and the cover found online). Each user sees and changes only their own books.
+
+create table if not exists public.books (
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  id         text not null,
+  data       jsonb not null,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, id)
+);
+
+alter table public.books enable row level security;
+drop policy if exists "books_select_own" on public.books;
+drop policy if exists "books_insert_own" on public.books;
+drop policy if exists "books_update_own" on public.books;
+drop policy if exists "books_delete_own" on public.books;
+create policy "books_select_own" on public.books for select to authenticated using ((select auth.uid()) = user_id);
+create policy "books_insert_own" on public.books for insert to authenticated with check ((select auth.uid()) = user_id);
+create policy "books_update_own" on public.books for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+create policy "books_delete_own" on public.books for delete to authenticated using ((select auth.uid()) = user_id);
+
+grant select, insert, update, delete on table public.books to authenticated;

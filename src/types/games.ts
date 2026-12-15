@@ -1,8 +1,8 @@
 export type GameStatus = "playing" | "finished";
 
-export type CoverSource = "steam" | "wikipedia";
+export type CoverSource = "steam" | "wikipedia" | "openlibrary" | "googlebooks";
 
-/** One cover the app found online for a game name. */
+/** One cover the app found online for a game or book name. */
 export interface CoverOption {
   /** Image URLs to try in order: the best quality first, smaller fallbacks after it. */
   urls: string[];
