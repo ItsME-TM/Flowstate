@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowLeft, Loader2, RefreshCw, ShieldCheck, Users } from "lucide-react";
+import { ArrowDownUp, ArrowLeft, Loader2, RefreshCw, Search, ShieldCheck, Users, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { SUB_APPS, isSubApp, type AppView, type SubApp } from "@/lib/subApps";
 import { IOS_EASE } from "@/lib/animations";
@@ -19,6 +19,24 @@ interface AccessRow {
   role: "admin" | "user";
   apps: SubApp[];
   created_at: string;
+}
+
+/** Which accounts the list shows: everyone, admins, accounts with no apps, or accounts with one app. */
+type AccessFilter = "all" | "admin" | "none" | SubApp;
+
+const FILTERS: { id: AccessFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "admin", label: "Admins" },
+  { id: "none", label: "No apps" },
+  ...SUB_APPS.map((app) => ({ id: app.id as AccessFilter, label: app.label })),
+];
+
+function matchesFilter(row: AccessRow, filter: AccessFilter): boolean {
+  if (filter === "all") return true;
+  if (filter === "admin") return row.role === "admin";
+  // The admin can use every app, so it counts for each app but never for "No apps".
+  if (filter === "none") return row.role !== "admin" && row.apps.length === 0;
+  return row.role === "admin" || row.apps.includes(filter);
 }
 
 function getErrorMessage(error: unknown): string {
@@ -39,6 +57,20 @@ export function UsersAdmin({ onSwitchApp }: { onSwitchApp: (view: AppView) => vo
   const [error, setError] = useState<string | null>(null);
   // "userId:app" while that switch is saving
   const [saving, setSaving] = useState<Set<string>>(new Set());
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<AccessFilter>("all");
+  const [newestFirst, setNewestFirst] = useState(false);
+
+  const shown = useMemo(() => {
+    if (!rows) return null;
+    const needle = query.trim().toLowerCase();
+    const list = rows.filter(
+      (row) => matchesFilter(row, filter) && (!needle || (row.email ?? "").toLowerCase().includes(needle))
+    );
+    return newestFirst ? [...list].reverse() : list;
+  }, [rows, query, filter, newestFirst]);
+
+  const filtering = query.trim() !== "" || filter !== "all";
 
   const load = useCallback(async () => {
     if (!supabase) return;
@@ -135,13 +167,98 @@ export function UsersAdmin({ onSwitchApp }: { onSwitchApp: (view: AppView) => vo
           <p className="mb-4 px-4 py-3 rounded-2xl bg-red-500/10 border border-red-500/30 text-xs text-red-300">{error}</p>
         )}
 
-        {rows === null ? (
+        {rows !== null && (
+          <div className="mb-4 space-y-3">
+            <div className="flex items-center gap-2">
+              <label className="flex-1 min-w-0 flex items-center gap-2 h-10 px-3 rounded-2xl bg-neutral-900 border border-neutral-800 focus-within:border-sky-500/60">
+                <Search className="w-4 h-4 text-neutral-500 flex-shrink-0" />
+                <input
+                  type="search"
+                  inputMode="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search by email"
+                  aria-label="Search accounts by email"
+                  className="flex-1 min-w-0 bg-transparent text-base sm:text-sm text-white placeholder:text-neutral-500 outline-none [&::-webkit-search-cancel-button]:hidden"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery("")}
+                    aria-label="Clear search"
+                    className="w-6 h-6 rounded-full flex items-center justify-center text-neutral-400 hover:text-white"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </label>
+              <button
+                type="button"
+                onClick={() => setNewestFirst((v) => !v)}
+                aria-label={newestFirst ? "Showing newest first, tap for oldest first" : "Showing oldest first, tap for newest first"}
+                className="h-10 px-3 rounded-2xl bg-neutral-900 border border-neutral-800 flex items-center gap-1.5 text-xs font-semibold text-neutral-300 hover:text-white flex-shrink-0"
+              >
+                <ArrowDownUp className="w-3.5 h-3.5" />
+                {newestFirst ? "Newest" : "Oldest"}
+              </button>
+            </div>
+
+            <div className="flex gap-2 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {FILTERS.map((f) => {
+                const active = filter === f.id;
+                const count = rows.filter((row) => matchesFilter(row, f.id)).length;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setFilter(f.id)}
+                    aria-pressed={active}
+                    className={cn(
+                      "flex-shrink-0 h-8 px-3 rounded-full border text-xs font-semibold transition-colors",
+                      active
+                        ? "bg-sky-500/20 border-sky-500/50 text-sky-200"
+                        : "bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white"
+                    )}
+                  >
+                    {f.label} <span className={active ? "text-sky-300/80" : "text-neutral-600"}>{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {filtering && shown && (
+              <p className="text-[11px] text-neutral-500">
+                Showing {shown.length} of {rows.length} accounts
+              </p>
+            )}
+          </div>
+        )}
+
+        {shown === null ? (
           <div className="flex justify-center py-16">
             <Loader2 className="w-5 h-5 text-neutral-500 animate-spin" aria-label="Loading accounts" />
           </div>
         ) : (
           <div className="space-y-3">
-            {rows.map((row) => (
+            {shown.length === 0 && (
+              <div className="py-12 text-center">
+                <p className="text-sm text-neutral-400">No accounts match.</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery("");
+                    setFilter("all");
+                  }}
+                  className="mt-3 text-xs font-semibold text-sky-300 hover:text-sky-200"
+                >
+                  Clear search and filters
+                </button>
+              </div>
+            )}
+            {shown.map((row) => (
               <motion.div
                 key={row.user_id}
                 initial={{ opacity: 0, y: 8 }}
