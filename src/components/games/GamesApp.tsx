@@ -24,6 +24,12 @@ import { IOS_EASE, SPRING_BOUNCE, SPRING_SHEET } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 import { useGamesCloudSync } from "./useGamesCloudSync";
 
+// iPhone Safari gives date boxes a fixed minimum width and centred text, so they spill out of a
+// half-width column. appearance-none + min-w-0 lets them shrink to the column; the CSS in
+// globals.css (.game-date) left-aligns the date inside.
+const DATE_INPUT =
+  "game-date mt-1 block w-full min-w-0 max-w-full h-[38px] appearance-none px-3 py-2 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-white text-left [color-scheme:dark] focus:outline-none focus:border-violet-500";
+
 const PLATFORMS = ["PC", "PlayStation", "Xbox", "Switch", "Mobile"];
 const RETRY_COVER_AFTER_MS = 24 * 60 * 60 * 1000;
 
@@ -437,27 +443,27 @@ function GameSheet({
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <label className="block">
+              <label className="block min-w-0">
                 <span className="text-[11px] font-semibold text-neutral-400">Started</span>
                 <input
                   type="date"
                   value={draft.startedOn}
                   onChange={(e) => update({ startedOn: e.target.value })}
-                  className="mt-1 w-full px-3 py-2 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-white [color-scheme:dark] focus:outline-none focus:border-violet-500"
+                  className={DATE_INPUT}
                 />
               </label>
               {draft.status === "finished" ? (
-                <label className="block">
+                <label className="block min-w-0">
                   <span className="text-[11px] font-semibold text-neutral-400">Finished</span>
                   <input
                     type="date"
                     value={draft.finishedOn}
                     onChange={(e) => update({ finishedOn: e.target.value })}
-                    className="mt-1 w-full px-3 py-2 rounded-xl bg-neutral-950 border border-neutral-800 text-xs text-white [color-scheme:dark] focus:outline-none focus:border-violet-500"
+                    className={DATE_INPUT}
                   />
                 </label>
               ) : (
-                <label className="block">
+                <label className="block min-w-0">
                   <span className="text-[11px] font-semibold text-neutral-400">Hours played</span>
                   <input
                     type="number"
@@ -473,8 +479,8 @@ function GameSheet({
             </div>
 
             {draft.status === "finished" && (
-              <div className="grid grid-cols-2 gap-3 items-end">
-                <div>
+              <div className="grid grid-cols-2 gap-3 items-start">
+                <div className="min-w-0">
                   <span className="text-[11px] font-semibold text-neutral-400">Your rating</span>
                   <div className="flex gap-1 mt-1">
                     {[1, 2, 3, 4, 5].map((n) => (
@@ -495,7 +501,7 @@ function GameSheet({
                     ))}
                   </div>
                 </div>
-                <label className="block">
+                <label className="block min-w-0">
                   <span className="text-[11px] font-semibold text-neutral-400">Hours played</span>
                   <input
                     type="number"
