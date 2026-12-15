@@ -23,7 +23,8 @@ import { SettingsSheet } from "@/components/SettingsSheet";
 import { KickboxingApp } from "@/components/kickboxing/KickboxingApp";
 import { GamesApp } from "@/components/games/GamesApp";
 import { BooksApp } from "@/components/books/BooksApp";
-import { DEFAULT_SUB_APP, isSubApp, type SubApp } from "@/lib/subApps";
+import { AppLauncher } from "@/components/AppLauncher";
+import { isSubApp, type AppView } from "@/lib/subApps";
 import { FlowStateProvider, useFlowState } from "@/context/FlowStateContext";
 import { isDateOverdue, getFormattedDate } from "@/lib/storage";
 import { useStandaloneViewportFix } from "@/lib/useStandaloneViewportFix";
@@ -86,8 +87,9 @@ function FlowStateApp() {
   const searchParams = useSearchParams();
   const initialModeParam = searchParams.get("mode");
   const [currentDate, setCurrentDate] = useState<number>(3);
-  // Tasks open first; the menu in the top-right corner switches to the other parts.
-  const [appMode, setAppMode] = useState<SubApp>(isSubApp(initialModeParam) ? initialModeParam : DEFAULT_SUB_APP);
+  // Opens on the home screen listing the apps; the menu in the top-right corner of each
+  // app jumps to another app or back home.
+  const [appMode, setAppMode] = useState<AppView>(isSubApp(initialModeParam) ? initialModeParam : "home");
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -163,10 +165,25 @@ function FlowStateApp() {
   ]);
 
   const hasOverdue = tasks.some((t) => !t.isCompleted && isDateOverdue(t.dueDate));
+  const overdueCount = tasks.filter((t) => !t.isCompleted && isDateOverdue(t.dueDate)).length;
+  const activeTasksCount = tasks.filter((t) => !t.isCompleted).length;
 
   const selectedTask = selectedTaskIdForDetail
     ? tasks.find((t) => t.id === selectedTaskIdForDetail) || null
     : null;
+
+  if (appMode === "home") {
+    return (
+      <AppLauncher
+        activeTasksCount={activeTasksCount}
+        overdueCount={overdueCount}
+        onSelectTasks={() => setAppMode("tasks")}
+        onSelectKickboxing={() => setAppMode("kickboxing")}
+        onSelectGames={() => setAppMode("games")}
+        onSelectBooks={() => setAppMode("books")}
+      />
+    );
+  }
 
   if (appMode === "games") {
     return <GamesApp onSwitchApp={setAppMode} />;

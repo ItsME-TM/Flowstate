@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 import { coverUrlsInUse, gameCoverStore } from "@/lib/coverCache";
 import { CoverImage } from "@/components/shared/CoverImage";
 import { AppSwitcher } from "@/components/AppSwitcher";
-import type { SubApp } from "@/lib/subApps";
+import type { AppView } from "@/lib/subApps";
 import { useGamesCloudSync } from "./useGamesCloudSync";
 
 // iPhone Safari gives date boxes a fixed minimum width and centred text, so they spill out of a
@@ -656,7 +656,7 @@ function GameSheet({
 
 interface GamesAppProps {
   /** Show another part of Flow State (picked in the top-right menu). */
-  onSwitchApp: (app: SubApp) => void;
+  onSwitchApp: (view: AppView) => void;
 }
 
 export function GamesApp({ onSwitchApp }: GamesAppProps) {

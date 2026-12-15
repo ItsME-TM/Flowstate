@@ -25,7 +25,7 @@ import { CoverImage } from "@/components/shared/CoverImage";
 import { useEntryCloudSync } from "@/components/shared/useEntryCloudSync";
 import { booksRowSync } from "@/lib/booksSync";
 import { bookCoverStore, coverUrlsInUse } from "@/lib/coverCache";
-import type { SubApp } from "@/lib/subApps";
+import type { AppView } from "@/lib/subApps";
 import { IOS_EASE, SPRING_BOUNCE, SPRING_SHEET } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 
@@ -643,7 +643,7 @@ function BookSheet({
 
 interface BooksAppProps {
   /** Show another part of Flow State (picked in the top-right menu). */
-  onSwitchApp: (app: SubApp) => void;
+  onSwitchApp: (view: AppView) => void;
 }
 
 export function BooksApp({ onSwitchApp }: BooksAppProps) {
