@@ -1,6 +1,7 @@
 import { Task, Project, ActivityLog, Page, PropertyDef, Block, TaskStatus } from "@/types/flowstate";
 import type { KickboxingProgress } from "@/types/kickboxing";
 import type { GameEntry } from "@/types/games";
+import type { BookEntry } from "@/types/books";
 
 const STORAGE_KEYS = {
   TASKS: "flowstate_tasks_v1",
@@ -10,6 +11,7 @@ const STORAGE_KEYS = {
   PROPERTIES: "flowstate_properties_v1",
   KICKBOXING: "flowstate_kickboxing_v1",
   GAMES: "flowstate_games_v1",
+  BOOKS: "flowstate_books_v1",
   /** Supabase user id whose data the cache above holds (unset = data made offline, not yet synced). */
   OWNER: "flowstate_cache_owner_v1",
 };
@@ -376,6 +378,26 @@ export class StorageService {
     }
   }
 
+  static getBooks(): BookEntry[] {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.BOOKS);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(parsed) ? (parsed as BookEntry[]).filter((b) => b && b.id && b.title) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  static saveBooks(books: BookEntry[]): void {
+    if (typeof window === "undefined") return;
+    try {
+      localStorage.setItem(STORAGE_KEYS.BOOKS, JSON.stringify(books));
+    } catch (e) {
+      console.error("Saving books failed:", e);
+    }
+  }
+
   /** Which account this device's cached data belongs to, if any. */
   static getCacheOwner(): string | null {
     if (typeof window === "undefined") return null;
@@ -395,7 +417,7 @@ export class StorageService {
     }
   }
 
-  /** Remove every account's data from this device (tasks, pages, Dojo progress, games and the owner tag). */
+  /** Remove every account's data from this device (tasks, pages, Dojo progress, games, books and the owner tag). */
   static clearAllLocalData(): void {
     if (typeof window === "undefined") return;
     Object.values(STORAGE_KEYS).forEach((key) => {

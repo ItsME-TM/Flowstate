@@ -10,7 +10,6 @@ import {
   Compass,
   Check,
   Play,
-  LayoutGrid,
   CheckSquare,
   RotateCw,
   CalendarCheck,
@@ -31,6 +30,8 @@ import { useExerciseCatalog } from "@/lib/exerciseCatalog";
 import { LESSON_MET, TIMER_WORKOUT_MET, caloriesFor, caloriesFromMetSeconds } from "@/lib/calories";
 import { IOS_EASE, SPRING_BOUNCE } from "@/lib/animations";
 import { cn } from "@/lib/utils";
+import { AppSwitcher } from "@/components/AppSwitcher";
+import type { SubApp } from "@/lib/subApps";
 
 type DojoTab = "today" | "progress" | "path" | "train" | "moves";
 
@@ -64,11 +65,12 @@ function getCloudSyncNote(cloudSync: CloudSyncState): CloudSyncNote {
 }
 
 interface KickboxingAppProps {
-  onOpenLauncher: () => void;
-  onSwitchToTasks: () => void;
+  /** Show another part of Flow State (picked in the top-right menu). */
+  onSwitchApp: (app: SubApp) => void;
 }
 
-export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingAppProps) {
+export function KickboxingApp({ onSwitchApp }: KickboxingAppProps) {
+  const onSwitchToTasks = () => onSwitchApp("tasks");
   const [tab, setTab] = useState<DojoTab>("today");
   const [progress, setProgress] = useState<KickboxingProgress>(DEFAULT_KICKBOXING_PROGRESS);
   const [loaded, setLoaded] = useState(false);
@@ -233,15 +235,6 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
               Kickboxing Dojo
             </span>
           </div>
-          <button
-            type="button"
-            onClick={onOpenLauncher}
-            className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-neutral-900 transition-colors"
-            title="Switch App"
-            aria-label="Open app launcher"
-          >
-            <LayoutGrid className="w-4 h-4" />
-          </button>
         </div>
 
         <div className="flex-1 overflow-y-auto px-2.5 pb-6 space-y-1">
@@ -312,15 +305,6 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
       {/* Top Header (compact on desktop, full safe-area on mobile) */}
       <header className="flex-shrink-0 flex items-center justify-between gap-2 px-4 lg:px-8 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] lg:pt-4 pb-3 max-w-5xl mx-auto w-full border-b border-neutral-900">
         <div className="flex items-center gap-2 min-w-0">
-          <button
-            type="button"
-            onClick={onOpenLauncher}
-            className="lg:hidden p-2 rounded-full bg-neutral-900 border border-neutral-800 text-neutral-300 hover:text-white transition-colors"
-            title="Switch App"
-            aria-label="Open app launcher"
-          >
-            <LayoutGrid className="w-4 h-4" />
-          </button>
           <div className="min-w-0">
             <h1 className="text-sm lg:text-lg font-extrabold text-white tracking-tight truncate">
               {TAB_TITLES[tab]}
@@ -340,6 +324,7 @@ export function KickboxingApp({ onOpenLauncher, onSwitchToTasks }: KickboxingApp
             <Trophy className="w-3.5 h-3.5 text-amber-400" />
             <span>{progress.xp}</span>
           </div>
+          <AppSwitcher current="kickboxing" onSelect={onSwitchApp} />
         </div>
       </header>
 

@@ -1,0 +1,157 @@
+"use client";
+
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Check, ChevronDown } from "lucide-react";
+import { Portal } from "@/components/Portal";
+import { SUB_APPS, getSubApp, type SubApp } from "@/lib/subApps";
+import { IOS_EASE } from "@/lib/animations";
+import { cn } from "@/lib/utils";
+
+interface AppSwitcherProps {
+  current: SubApp;
+  onSelect: (app: SubApp) => void;
+  className?: string;
+}
+
+const MENU_WIDTH = 256;
+
+/**
+ * The menu in the top-right corner that picks which part of Flow State is on screen.
+ * The list is portalled to <body> with a fixed position, so no header, animation or
+ * scroll area can clip it or paint over it.
+ */
+export function AppSwitcher({ current, onSelect, className }: AppSwitcherProps) {
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState<{ top: number; right: number } | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const active = getSubApp(current);
+  const ActiveIcon = active.icon;
+
+  const place = useCallback(() => {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setPosition({
+      top: rect.bottom + 8,
+      right: Math.max(8, window.innerWidth - rect.right),
+    });
+  }, []);
+
+  const toggle = () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    place();
+    setOpen(true);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [open, place]);
+
+  const choose = (app: SubApp) => {
+    setOpen(false);
+    if (app !== current) onSelect(app);
+  };
+
+  return (
+    <>
+      <motion.button
+        ref={buttonRef}
+        type="button"
+        onClick={toggle}
+        whileTap={{ scale: 0.95 }}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Switch app (now ${active.label})`}
+        title="Switch app"
+        className={cn(
+          "flex items-center gap-1.5 h-9 pl-1 pr-2 rounded-full bg-neutral-900/90 border border-neutral-800/90 glass text-neutral-200 hover:text-white hover:border-neutral-700 transition-colors flex-shrink-0",
+          className
+        )}
+      >
+        <span
+          className={cn(
+            "w-7 h-7 rounded-full bg-gradient-to-br flex items-center justify-center flex-shrink-0",
+            active.tile
+          )}
+        >
+          <ActiveIcon className={cn("w-3.5 h-3.5 text-white stroke-[2.4]", active.filledIcon && "fill-current")} />
+        </span>
+        <span className="hidden sm:inline text-xs font-semibold max-w-[8rem] truncate">{active.label}</span>
+        <ChevronDown className={cn("w-3.5 h-3.5 text-neutral-400 transition-transform", open && "rotate-180")} />
+      </motion.button>
+
+      <Portal>
+        <AnimatePresence>
+          {open && position && (
+            // Tap anywhere else to close
+            <div key="backdrop" className="fixed inset-0 z-[60]" onClick={() => setOpen(false)} aria-hidden="true" />
+          )}
+          {open && position && (
+              <motion.div
+                key="menu"
+                role="menu"
+                aria-label="Switch app"
+                initial={{ opacity: 0, y: -6, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.97 }}
+                transition={{ duration: 0.16, ease: IOS_EASE }}
+                style={{ top: position.top, right: position.right, width: MENU_WIDTH }}
+                className="fixed z-[61] origin-top-right max-w-[calc(100vw-16px)] p-1.5 rounded-2xl bg-neutral-900 border border-neutral-800 shadow-2xl shadow-black/60"
+              >
+                <p className="px-2.5 pt-1.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                  Show
+                </p>
+                {SUB_APPS.map((app) => {
+                  const Icon = app.icon;
+                  const selected = app.id === current;
+                  return (
+                    <button
+                      key={app.id}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={selected}
+                      onClick={() => choose(app.id)}
+                      className={cn(
+                        "w-full flex items-center gap-2.5 px-2 py-2 rounded-xl text-left transition-colors",
+                        selected ? "bg-neutral-800" : "hover:bg-neutral-800/60"
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "w-8 h-8 rounded-lg bg-gradient-to-br flex items-center justify-center flex-shrink-0",
+                          app.tile
+                        )}
+                      >
+                        <Icon className={cn("w-4 h-4 text-white stroke-[2.2]", app.filledIcon && "fill-current")} />
+                      </span>
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-xs font-bold text-white truncate">{app.label}</span>
+                        <span className="block text-[10px] text-neutral-400 truncate">{app.description}</span>
+                      </span>
+                      {selected && <Check className="w-4 h-4 text-emerald-400 flex-shrink-0" />}
+                    </button>
+                  );
+                })}
+              </motion.div>
+          )}
+        </AnimatePresence>
+      </Portal>
+    </>
+  );
+}

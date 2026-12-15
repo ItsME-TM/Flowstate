@@ -19,10 +19,11 @@ import { DatabaseView } from "@/components/DatabaseView";
 import { PageView } from "@/components/PageView";
 import { UndoToast } from "@/components/UndoToast";
 import { ReminderBanner } from "@/components/ReminderBanner";
-import { AppLauncher } from "@/components/AppLauncher";
 import { SettingsSheet } from "@/components/SettingsSheet";
 import { KickboxingApp } from "@/components/kickboxing/KickboxingApp";
 import { GamesApp } from "@/components/games/GamesApp";
+import { BooksApp } from "@/components/books/BooksApp";
+import { DEFAULT_SUB_APP, isSubApp, type SubApp } from "@/lib/subApps";
 import { FlowStateProvider, useFlowState } from "@/context/FlowStateContext";
 import { isDateOverdue, getFormattedDate } from "@/lib/storage";
 import { useStandaloneViewportFix } from "@/lib/useStandaloneViewportFix";
@@ -85,11 +86,8 @@ function FlowStateApp() {
   const searchParams = useSearchParams();
   const initialModeParam = searchParams.get("mode");
   const [currentDate, setCurrentDate] = useState<number>(3);
-  const [appMode, setAppMode] = useState<"launcher" | "tasks" | "kickboxing" | "games">(
-    initialModeParam === "tasks" || initialModeParam === "kickboxing" || initialModeParam === "games"
-      ? initialModeParam
-      : "launcher"
-  );
+  // Tasks open first; the menu in the top-right corner switches to the other parts.
+  const [appMode, setAppMode] = useState<SubApp>(isSubApp(initialModeParam) ? initialModeParam : DEFAULT_SUB_APP);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -165,50 +163,29 @@ function FlowStateApp() {
   ]);
 
   const hasOverdue = tasks.some((t) => !t.isCompleted && isDateOverdue(t.dueDate));
-  const overdueCount = tasks.filter((t) => !t.isCompleted && isDateOverdue(t.dueDate)).length;
-  const activeTasksCount = tasks.filter((t) => !t.isCompleted).length;
 
   const selectedTask = selectedTaskIdForDetail
     ? tasks.find((t) => t.id === selectedTaskIdForDetail) || null
     : null;
 
-  if (appMode === "launcher") {
-    return (
-      <AppLauncher
-        activeTasksCount={activeTasksCount}
-        overdueCount={overdueCount}
-        onSelectTasks={() => setAppMode("tasks")}
-        onSelectKickboxing={() => setAppMode("kickboxing")}
-        onSelectGames={() => setAppMode("games")}
-      />
-    );
+  if (appMode === "games") {
+    return <GamesApp onSwitchApp={setAppMode} />;
   }
 
-  if (appMode === "games") {
-    return <GamesApp onOpenLauncher={() => setAppMode("launcher")} />;
+  if (appMode === "books") {
+    return <BooksApp onSwitchApp={setAppMode} />;
   }
 
   if (appMode === "kickboxing") {
-    return (
-      <KickboxingApp
-        onOpenLauncher={() => setAppMode("launcher")}
-        onSwitchToTasks={() => setAppMode("tasks")}
-      />
-    );
+    return <KickboxingApp onSwitchApp={setAppMode} />;
   }
 
   return (
     <div
       className="fixed inset-0 w-full flex bg-neutral-950 text-white selection:bg-red-500/30 selection:text-white overflow-hidden">
       {/* Desktop persistent sidebar + mobile drawer */}
-      <DesktopSidebar
-        onOpenLauncher={() => setAppMode("launcher")}
-        onSwitchToKickboxing={() => setAppMode("kickboxing")}
-      />
-      <MobileSidebarDrawer
-        onOpenLauncher={() => setAppMode("launcher")}
-        onSwitchToKickboxing={() => setAppMode("kickboxing")}
-      />
+      <DesktopSidebar onSwitchToKickboxing={() => setAppMode("kickboxing")} />
+      <MobileSidebarDrawer onSwitchToKickboxing={() => setAppMode("kickboxing")} />
 
       <div className="flex-1 min-w-0 min-h-0 flex flex-col h-full">
       {/* Top Bar with View Mode Switcher */}
@@ -218,7 +195,7 @@ function FlowStateApp() {
         onOpenSettings={() => setSettingsOpen(true)}
         onSearch={() => setSearchOpen(true)}
         onAddTask={() => setAddTaskOpen(true)}
-        onOpenLauncher={() => setAppMode("launcher")}
+        onSwitchApp={setAppMode}
         showViewSwitch={activeTab === "today"}
       />
 

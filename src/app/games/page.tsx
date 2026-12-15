@@ -4,6 +4,7 @@ import React from "react";
 import { useRouter } from "next/navigation";
 import { MotionConfig } from "framer-motion";
 import { GamesApp } from "@/components/games/GamesApp";
+import { subAppHref } from "@/lib/subApps";
 
 export default function GamesRoutePage() {
   return (
@@ -15,5 +16,5 @@ export default function GamesRoutePage() {
 
 function GamesRouteInner() {
   const router = useRouter();
-  return <GamesApp onOpenLauncher={() => router.push("/")} />;
+  return <GamesApp onSwitchApp={(app) => router.push(subAppHref(app))} />;
 }

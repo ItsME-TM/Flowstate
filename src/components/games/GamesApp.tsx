@@ -7,7 +7,6 @@ import {
   Flag,
   Gamepad2,
   ImageOff,
-  LayoutGrid,
   Loader2,
   Plus,
   RefreshCw,
@@ -22,16 +21,10 @@ import { StorageService, getFormattedDate } from "@/lib/storage";
 import { Portal } from "@/components/Portal";
 import { IOS_EASE, SPRING_BOUNCE, SPRING_SHEET } from "@/lib/animations";
 import { cn } from "@/lib/utils";
-import {
-  type CoverLookup,
-  coverUrlsInUse,
-  dropSavedCover,
-  lookupCoverNow,
-  openSavedCover,
-  pruneCoverCache,
-  releaseCover,
-  saveCoverInBackground,
-} from "@/lib/coverCache";
+import { coverUrlsInUse, gameCoverStore } from "@/lib/coverCache";
+import { CoverImage } from "@/components/shared/CoverImage";
+import { AppSwitcher } from "@/components/AppSwitcher";
+import type { SubApp } from "@/lib/subApps";
 import { useGamesCloudSync } from "./useGamesCloudSync";
 
 // iPhone Safari gives date boxes a fixed minimum width and centred text, so they spill out of a
@@ -63,113 +56,6 @@ function formatDay(day?: string): string {
   return date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-function initials(title: string): string {
-  return (
-    title
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((w) => w[0]?.toUpperCase())
-      .join("") || "?"
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Cover image: shows the copy saved on this device when there is one. Otherwise walks the
-// cover's URL list (best quality first) until one loads, and (on cards) saves a copy of it.
-// ---------------------------------------------------------------------------
-
-function CoverPlaceholder({ title, className }: { title: string; className?: string }) {
-  return (
-    <div
-      className={cn(
-        "flex items-center justify-center bg-gradient-to-br from-violet-600/40 via-indigo-700/30 to-neutral-900",
-        className
-      )}
-    >
-      <span className="text-2xl font-extrabold text-white/70 tracking-tight">{initials(title)}</span>
-    </div>
-  );
-}
-
-function CoverImage({
-  title,
-  urls,
-  className,
-  saveCopy = false,
-}: {
-  title: string;
-  urls?: string[];
-  className?: string;
-  /** Save a copy on this device once it loads (cards only; picker thumbnails aren't kept). */
-  saveCopy?: boolean;
-}) {
-  const [index, setIndex] = useState(0);
-  const [saved, setSaved] = useState<CoverLookup>(() => lookupCoverNow(urls));
-  const urlsKey = urls?.join("|") ?? "";
-  const startsOnWeb = saved.kind === "web";
-
-  useEffect(() => {
-    if (!urlsKey || startsOnWeb) return;
-    let cancelled = false;
-    let opened: string | null = null;
-    openSavedCover(urlsKey.split("|")).then((copy) => {
-      if (cancelled) {
-        if (copy) releaseCover(copy.url);
-        return;
-      }
-      if (copy) {
-        opened = copy.url;
-        setSaved({ kind: "saved", url: copy.url, objectUrl: copy.objectUrl });
-      } else {
-        setSaved({ kind: "web" });
-      }
-    });
-    return () => {
-      cancelled = true;
-      if (opened) releaseCover(opened);
-    };
-  }, [urlsKey, startsOnWeb]);
-
-  if (saved.kind === "saved") {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element -- a blob: URL of the copy saved on this device
-      <img
-        src={saved.objectUrl}
-        alt={`${title} cover`}
-        decoding="async"
-        onError={() => {
-          void dropSavedCover(saved.url);
-          setSaved({ kind: "web" });
-        }}
-        className={cn("object-cover bg-neutral-900", className)}
-      />
-    );
-  }
-
-  // Still checking this device for a saved copy (a few milliseconds): keep the space plain.
-  if (saved.kind === "unknown") return <div className={cn("bg-neutral-900", className)} />;
-
-  const url = urls?.[index];
-  if (!url) return <CoverPlaceholder title={title} className={className} />;
-
-  return (
-    // eslint-disable-next-line @next/next/no-img-element -- covers come from other sites, so next/image would need every host listed
-    <img
-      src={url}
-      alt={`${title} cover`}
-      loading="lazy"
-      decoding="async"
-      referrerPolicy="no-referrer"
-      onLoad={() => {
-        if (saveCopy) saveCoverInBackground(url);
-      }}
-      onError={() => setIndex((i) => i + 1)}
-      className={cn("object-cover bg-neutral-900", className)}
-    />
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Card in the grid
 // ---------------------------------------------------------------------------
@@ -199,6 +85,7 @@ function GameCard({
       >
         <div className="relative aspect-[2/3] w-full">
           <CoverImage
+            store={gameCoverStore}
             key={game.cover?.urls.join("|") ?? "none"}
             title={game.title}
             urls={game.cover?.urls}
@@ -492,6 +379,7 @@ function GameSheet({
             <div className="flex gap-3">
               <div className="relative w-28 sm:w-32 aspect-[2/3] rounded-xl overflow-hidden border border-neutral-800 flex-shrink-0">
                 <CoverImage
+                  store={gameCoverStore}
                   key={draft.cover?.urls.join("|") ?? "none"}
                   title={draft.title || "Game"}
                   urls={draft.cover?.urls}
@@ -538,6 +426,7 @@ function GameSheet({
                             )}
                           >
                             <CoverImage
+                              store={gameCoverStore}
                               key={option.urls.join("|")}
                               title={option.label}
                               urls={option.urls}
@@ -766,10 +655,11 @@ function GameSheet({
 // ---------------------------------------------------------------------------
 
 interface GamesAppProps {
-  onOpenLauncher: () => void;
+  /** Show another part of Flow State (picked in the top-right menu). */
+  onSwitchApp: (app: SubApp) => void;
 }
 
-export function GamesApp({ onOpenLauncher }: GamesAppProps) {
+export function GamesApp({ onSwitchApp }: GamesAppProps) {
   const [games, setGames] = useState<GameEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [tab, setTab] = useState<GameStatus>("playing");
@@ -827,7 +717,7 @@ export function GamesApp({ onOpenLauncher }: GamesAppProps) {
   // Waits a moment so a burst of edits or a cloud sync is pruned once.
   useEffect(() => {
     if (!loaded) return;
-    const timer = window.setTimeout(() => void pruneCoverCache(coverUrlsInUse(games)), 3000);
+    const timer = window.setTimeout(() => void gameCoverStore.pruneCoverCache(coverUrlsInUse(games)), 3000);
     return () => window.clearTimeout(timer);
   }, [games, loaded]);
 
@@ -920,15 +810,9 @@ export function GamesApp({ onOpenLauncher }: GamesAppProps) {
 
       <header className="relative flex-shrink-0 flex items-center justify-between gap-2 px-4 lg:px-8 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] lg:pt-4 pb-3 max-w-5xl mx-auto w-full border-b border-neutral-900">
         <div className="flex items-center gap-2 min-w-0">
-          <button
-            type="button"
-            onClick={onOpenLauncher}
-            className="p-2 rounded-full bg-neutral-900 border border-neutral-800 text-neutral-300 hover:text-white transition-colors"
-            title="Switch App"
-            aria-label="Open app launcher"
-          >
-            <LayoutGrid className="w-4 h-4" />
-          </button>
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-500 via-indigo-500 to-fuchsia-600 flex items-center justify-center flex-shrink-0 shadow-lg shadow-violet-500/20">
+            <Gamepad2 className="w-4 h-4 text-white" />
+          </div>
           <div className="min-w-0">
             <h1 className="text-sm lg:text-lg font-extrabold tracking-tight truncate">Game Tracker</h1>
             <p className="text-[10px] lg:text-xs text-neutral-400 truncate">
@@ -936,13 +820,16 @@ export function GamesApp({ onOpenLauncher }: GamesAppProps) {
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setSheet({ gameId: null, status: tab })}
-          className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-full bg-violet-600 hover:bg-violet-500 text-xs font-bold"
-        >
-          <Plus className="w-4 h-4" /> Add game
-        </button>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <button
+            type="button"
+            onClick={() => setSheet({ gameId: null, status: tab })}
+            className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-full bg-violet-600 hover:bg-violet-500 text-xs font-bold"
+          >
+            <Plus className="w-4 h-4" /> Add game
+          </button>
+          <AppSwitcher current="games" onSelect={onSwitchApp} />
+        </div>
       </header>
 
       <main className="relative flex-1 min-h-0 w-full overflow-y-auto overscroll-y-contain">
