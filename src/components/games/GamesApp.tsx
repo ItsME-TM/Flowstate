@@ -3,8 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  Check,
   Clock,
+  Flag,
   Gamepad2,
   ImageOff,
   LayoutGrid,
@@ -236,10 +236,140 @@ function GameCard({
           className="absolute top-2 right-2 flex items-center gap-1 px-2 py-1 rounded-full bg-black/70 border border-white/15 backdrop-blur text-[10px] font-bold text-white hover:bg-emerald-600"
           aria-label={`Mark ${game.title} as finished`}
         >
-          <Check className="w-3 h-3" /> Finished
+          <Flag className="w-3 h-3" /> Mark finished
         </motion.button>
       )}
     </motion.div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Finish sheet: final hours, rating and date, then the game moves to Finished
+// ---------------------------------------------------------------------------
+
+interface FinishDetails {
+  hours?: number;
+  rating?: number;
+  finishedOn: string;
+}
+
+function FinishSheet({
+  game,
+  onClose,
+  onFinish,
+}: {
+  game: GameEntry;
+  onClose: () => void;
+  onFinish: (details: FinishDetails) => void;
+}) {
+  const [hours, setHours] = useState(game.hours ? String(game.hours) : "");
+  const [rating, setRating] = useState(game.rating ?? 0);
+  const [finishedOn, setFinishedOn] = useState(getFormattedDate(0));
+
+  const save = () => {
+    const parsed = Number.parseFloat(hours);
+    onFinish({
+      hours: Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * 10) / 10 : undefined,
+      rating: rating || undefined,
+      finishedOn: finishedOn || getFormattedDate(0),
+    });
+  };
+
+  return (
+    <Portal>
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.2 }}
+        className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-6"
+        onClick={onClose}
+      >
+        <motion.div
+          initial={{ y: "100%" }}
+          animate={{ y: 0 }}
+          exit={{ y: "100%" }}
+          transition={SPRING_SHEET}
+          onClick={(e) => e.stopPropagation()}
+          className="w-full max-w-sm flex flex-col rounded-t-3xl sm:rounded-3xl bg-neutral-900 border border-neutral-800 shadow-2xl overflow-hidden"
+        >
+          <div className="flex items-center justify-between px-5 pt-4 pb-1">
+            <div className="min-w-0">
+              <h2 className="text-base font-extrabold text-white">Finished it?</h2>
+              <p className="text-xs text-neutral-400 truncate">{game.title}</p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-full bg-neutral-800 text-neutral-400 hover:text-white"
+              aria-label="Close"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="px-5 py-3 space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block min-w-0">
+                <span className="text-[11px] font-semibold text-neutral-400">Total hours played</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  value={hours}
+                  onChange={(e) => setHours(e.target.value)}
+                  placeholder="0"
+                  className="mt-1 w-full h-[38px] px-3 py-2 rounded-xl bg-neutral-950 border border-neutral-800 text-sm text-white placeholder:text-neutral-600 focus:outline-none focus:border-violet-500"
+                />
+              </label>
+              <label className="block min-w-0">
+                <span className="text-[11px] font-semibold text-neutral-400">Finished on</span>
+                <input
+                  type="date"
+                  value={finishedOn}
+                  onChange={(e) => setFinishedOn(e.target.value)}
+                  className={DATE_INPUT}
+                />
+              </label>
+            </div>
+
+            <div>
+              <span className="text-[11px] font-semibold text-neutral-400">Your rating</span>
+              <div className="flex gap-1 mt-1">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setRating(rating === n ? 0 : n)}
+                    aria-label={`${n} star${n > 1 ? "s" : ""}`}
+                    className="p-0.5"
+                  >
+                    <Star className={cn("w-7 h-7", n <= rating ? "text-amber-400 fill-current" : "text-neutral-700")} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 px-5 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] border-t border-neutral-800">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2.5 rounded-xl bg-neutral-950 border border-neutral-800 text-xs font-bold text-neutral-300"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={save}
+              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-bold text-white"
+            >
+              <Trophy className="w-4 h-4" /> Mark as finished
+            </button>
+          </div>
+        </motion.div>
+      </motion.div>
+    </Portal>
   );
 }
 
@@ -645,6 +775,7 @@ export function GamesApp({ onOpenLauncher }: GamesAppProps) {
   const [tab, setTab] = useState<GameStatus>("playing");
   const [query, setQuery] = useState("");
   const [sheet, setSheet] = useState<{ gameId: string | null; status: GameStatus } | null>(null);
+  const [finishingId, setFinishingId] = useState<string | null>(null);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -754,15 +885,25 @@ export function GamesApp({ onOpenLauncher }: GamesAppProps) {
     setSheet(null);
   };
 
-  const markFinished = (game: GameEntry) => {
+  const finishingGame = finishingId ? games.find((g) => g.id === finishingId) ?? null : null;
+
+  const finishGame = (game: GameEntry, details: FinishDetails) => {
     const stamp = new Date().toISOString();
     setGames((all) =>
       all.map((g) =>
-        g.id === game.id ? { ...g, status: "finished", finishedOn: getFormattedDate(0), updatedAt: stamp } : g
+        g.id === game.id
+          ? {
+              ...g,
+              status: "finished",
+              finishedOn: details.finishedOn,
+              hours: details.hours,
+              rating: details.rating,
+              updatedAt: stamp,
+            }
+          : g
       )
     );
-    // Open it so the rating and hours can be added straight away.
-    setSheet({ gameId: game.id, status: "finished" });
+    setFinishingId(null);
   };
 
   const syncNote = !cloudSync.isSignedIn
@@ -883,7 +1024,7 @@ export function GamesApp({ onOpenLauncher }: GamesAppProps) {
                     key={game.id}
                     game={game}
                     onOpen={() => setSheet({ gameId: game.id, status: game.status })}
-                    onFinish={() => markFinished(game)}
+                    onFinish={() => setFinishingId(game.id)}
                   />
                 ))}
               </AnimatePresence>
@@ -928,6 +1069,17 @@ export function GamesApp({ onOpenLauncher }: GamesAppProps) {
                   }
                 : undefined
             }
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {finishingGame && (
+          <FinishSheet
+            key={finishingGame.id}
+            game={finishingGame}
+            onClose={() => setFinishingId(null)}
+            onFinish={(details) => finishGame(finishingGame, details)}
           />
         )}
       </AnimatePresence>
