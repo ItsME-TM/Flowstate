@@ -22,6 +22,16 @@ import { StorageService, getFormattedDate } from "@/lib/storage";
 import { Portal } from "@/components/Portal";
 import { IOS_EASE, SPRING_BOUNCE, SPRING_SHEET } from "@/lib/animations";
 import { cn } from "@/lib/utils";
+import {
+  type CoverLookup,
+  coverUrlsInUse,
+  dropSavedCover,
+  lookupCoverNow,
+  openSavedCover,
+  pruneCoverCache,
+  releaseCover,
+  saveCoverInBackground,
+} from "@/lib/coverCache";
 import { useGamesCloudSync } from "./useGamesCloudSync";
 
 // iPhone Safari gives date boxes a fixed minimum width and centred text, so they spill out of a
@@ -65,25 +75,83 @@ function initials(title: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// Cover image: walks the cover's URL list (best quality first) until one loads.
+// Cover image: shows the copy saved on this device when there is one. Otherwise walks the
+// cover's URL list (best quality first) until one loads, and (on cards) saves a copy of it.
 // ---------------------------------------------------------------------------
 
-function CoverImage({ title, urls, className }: { title: string; urls?: string[]; className?: string }) {
-  const [index, setIndex] = useState(0);
-  const url = urls?.[index];
+function CoverPlaceholder({ title, className }: { title: string; className?: string }) {
+  return (
+    <div
+      className={cn(
+        "flex items-center justify-center bg-gradient-to-br from-violet-600/40 via-indigo-700/30 to-neutral-900",
+        className
+      )}
+    >
+      <span className="text-2xl font-extrabold text-white/70 tracking-tight">{initials(title)}</span>
+    </div>
+  );
+}
 
-  if (!url) {
+function CoverImage({
+  title,
+  urls,
+  className,
+  saveCopy = false,
+}: {
+  title: string;
+  urls?: string[];
+  className?: string;
+  /** Save a copy on this device once it loads (cards only; picker thumbnails aren't kept). */
+  saveCopy?: boolean;
+}) {
+  const [index, setIndex] = useState(0);
+  const [saved, setSaved] = useState<CoverLookup>(() => lookupCoverNow(urls));
+  const urlsKey = urls?.join("|") ?? "";
+  const startsOnWeb = saved.kind === "web";
+
+  useEffect(() => {
+    if (!urlsKey || startsOnWeb) return;
+    let cancelled = false;
+    let opened: string | null = null;
+    openSavedCover(urlsKey.split("|")).then((copy) => {
+      if (cancelled) {
+        if (copy) releaseCover(copy.url);
+        return;
+      }
+      if (copy) {
+        opened = copy.url;
+        setSaved({ kind: "saved", url: copy.url, objectUrl: copy.objectUrl });
+      } else {
+        setSaved({ kind: "web" });
+      }
+    });
+    return () => {
+      cancelled = true;
+      if (opened) releaseCover(opened);
+    };
+  }, [urlsKey, startsOnWeb]);
+
+  if (saved.kind === "saved") {
     return (
-      <div
-        className={cn(
-          "flex items-center justify-center bg-gradient-to-br from-violet-600/40 via-indigo-700/30 to-neutral-900",
-          className
-        )}
-      >
-        <span className="text-2xl font-extrabold text-white/70 tracking-tight">{initials(title)}</span>
-      </div>
+      // eslint-disable-next-line @next/next/no-img-element -- a blob: URL of the copy saved on this device
+      <img
+        src={saved.objectUrl}
+        alt={`${title} cover`}
+        decoding="async"
+        onError={() => {
+          void dropSavedCover(saved.url);
+          setSaved({ kind: "web" });
+        }}
+        className={cn("object-cover bg-neutral-900", className)}
+      />
     );
   }
+
+  // Still checking this device for a saved copy (a few milliseconds): keep the space plain.
+  if (saved.kind === "unknown") return <div className={cn("bg-neutral-900", className)} />;
+
+  const url = urls?.[index];
+  if (!url) return <CoverPlaceholder title={title} className={className} />;
 
   return (
     // eslint-disable-next-line @next/next/no-img-element -- covers come from other sites, so next/image would need every host listed
@@ -93,6 +161,9 @@ function CoverImage({ title, urls, className }: { title: string; urls?: string[]
       loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
+      onLoad={() => {
+        if (saveCopy) saveCoverInBackground(url);
+      }}
       onError={() => setIndex((i) => i + 1)}
       className={cn("object-cover bg-neutral-900", className)}
     />
@@ -132,6 +203,7 @@ function GameCard({
             title={game.title}
             urls={game.cover?.urls}
             className="absolute inset-0 w-full h-full"
+            saveCopy
           />
           <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/90 via-black/50 to-transparent" />
           <div className="absolute inset-x-0 bottom-0 p-2.5">
@@ -618,6 +690,14 @@ export function GamesApp({ onOpenLauncher }: GamesAppProps) {
       .catch(() => {
         /* offline: try again next time the tracker opens */
       });
+  }, [games, loaded]);
+
+  // Delete saved cover copies that no game uses any more (game removed, or its cover changed).
+  // Waits a moment so a burst of edits or a cloud sync is pruned once.
+  useEffect(() => {
+    if (!loaded) return;
+    const timer = window.setTimeout(() => void pruneCoverCache(coverUrlsInUse(games)), 3000);
+    return () => window.clearTimeout(timer);
   }, [games, loaded]);
 
   const playing = useMemo(
