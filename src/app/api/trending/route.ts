@@ -162,12 +162,26 @@ async function tmdbTrending(kind: "movie" | "tv"): Promise<TrendItem[] | null> {
 const WIKI_HEADERS = { "User-Agent": "FlowState/1.0 (personal trending page)", Accept: "application/json" };
 
 async function wikiJson<T>(url: string): Promise<T | null> {
-  try {
-    const res = await fetch(url, { headers: WIKI_HEADERS, next: { revalidate: HOURS.movies * 3600 } });
-    return res.ok ? ((await res.json()) as T) : null;
-  } catch {
-    return null;
+  // Wikimedia slows down busy callers, so a refused call is tried once more after a short pause.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(url, { headers: WIKI_HEADERS, next: { revalidate: HOURS.movies * 3600 } });
+      if (res.ok) return (await res.json()) as T;
+      console.warn("wikimedia", res.status, url.slice(0, 140));
+      if (res.status !== 429 && res.status < 500) return null;
+    } catch (e) {
+      console.warn("wikimedia failed", String(e), url.slice(0, 140));
+    }
+    await new Promise((r) => setTimeout(r, 900));
   }
+  return null;
+}
+
+/** Runs the calls a few at a time rather than all at once. */
+async function inTurns<T, R>(list: T[], size: number, run: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  for (const group of chunks(list, size)) out.push(...(await Promise.all(group.map(run))));
+  return out;
 }
 
 function chunks<T>(list: T[], size: number): T[][] {
@@ -221,11 +235,9 @@ interface WikidataEntity {
 }
 
 async function wikidata(ids: string[], props: string): Promise<Record<string, WikidataEntity>> {
-  const parts = await Promise.all(
-    chunks(Array.from(new Set(ids)), 50).map((group) =>
-      wikiJson<{ entities?: Record<string, WikidataEntity> }>(
-        `https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&languages=en&props=${props}&ids=${group.join("|")}`
-      )
+  const parts = await inTurns(chunks(Array.from(new Set(ids)), 50), 2, (group) =>
+    wikiJson<{ entities?: Record<string, WikidataEntity> }>(
+      `https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&languages=en&languagefallback=1&props=${props}&ids=${group.join("|")}`
     )
   );
   return Object.assign({}, ...parts.map((p) => p?.entities ?? {}));
@@ -259,15 +271,13 @@ const NOT_A_FILM = /film series|franchise|filmmaker|film director|film producer|
 async function wikipediaMovies(): Promise<TrendItem[]> {
   const views = await wikiMostRead();
   if (views.size === 0) return [];
-  const ranked = Array.from(views.entries()).sort((a, b) => b[1] - a[1]).slice(0, 600);
+  const ranked = Array.from(views.entries()).sort((a, b) => b[1] - a[1]).slice(0, 500);
 
   // Short descriptions say "2026 American film by …", which picks out the films.
   const pages = (
-    await Promise.all(
-      chunks(ranked.map(([t]) => t), 50).map((group) =>
-        wikiJson<WikiQuery>(
-          `${WIKI_API}&prop=description|pageimages|pageprops&ppprop=wikibase_item&piprop=thumbnail&pithumbsize=400&titles=${encodeURIComponent(group.join("|"))}`
-        )
+    await inTurns(chunks(ranked.map(([t]) => t), 50), 3, (group) =>
+      wikiJson<WikiQuery>(
+        `${WIKI_API}&prop=description|pageimages|pageprops&ppprop=wikibase_item&piprop=thumbnail&pithumbsize=400&pilicense=any&titles=${encodeURIComponent(group.join("|"))}`
       )
     )
   ).flatMap((r) => {
@@ -292,14 +302,10 @@ async function wikipediaMovies(): Promise<TrendItem[]> {
   if (films.length === 0) return [];
 
   // Two-sentence summaries, director, genres, release date and who released it.
-  const [intros, entities] = await Promise.all([
-    Promise.all(
-      chunks(films.map((f) => f.page.pageid!), 20).map((group) =>
-        wikiJson<WikiQuery>(`${WIKI_API}&prop=extracts&exintro=1&explaintext=1&exsentences=2&exlimit=20&pageids=${group.join("|")}`)
-      )
-    ),
-    wikidata(films.flatMap((f) => (f.page.pageprops?.wikibase_item ? [f.page.pageprops.wikibase_item] : [])), "claims"),
-  ]);
+  const intros = await inTurns(chunks(films.map((f) => f.page.pageid!), 20), 2, (group) =>
+    wikiJson<WikiQuery>(`${WIKI_API}&prop=extracts&exintro=1&explaintext=1&exsentences=2&exlimit=20&pageids=${group.join("|")}`)
+  );
+  const entities = await wikidata(films.flatMap((f) => (f.page.pageprops?.wikibase_item ? [f.page.pageprops.wikibase_item] : [])), "claims");
   const summaries = new Map<number, string>();
   for (const r of intros) for (const p of r?.query?.pages ?? []) if (p.pageid && p.extract) summaries.set(p.pageid, p.extract);
   const linked = Object.values(entities).flatMap((e) => [...claimIds(e, "P57"), ...claimIds(e, "P136"), ...claimIds(e, "P750")]);

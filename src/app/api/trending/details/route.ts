@@ -24,8 +24,10 @@ async function getText(url: string, init: RequestInit = {}): Promise<string | nu
       headers: { ...UA, ...(init.headers ?? {}) },
       next: { revalidate: HOURS * 3600 },
     });
+    if (!res.ok) console.warn("details source", res.status, url.slice(0, 140));
     return res.ok ? await res.text() : null;
-  } catch {
+  } catch (e) {
+    console.warn("details source failed", String(e), url.slice(0, 140));
     return null;
   }
 }
@@ -312,7 +314,7 @@ async function wikidata(ids: string[], props: string): Promise<Record<string, Wi
   const unique = Array.from(new Set(ids)).slice(0, 50);
   if (unique.length === 0) return {};
   const data = await getJson<{ entities?: Record<string, WikidataEntity> }>(
-    `https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&languages=en&props=${props}&ids=${unique.join("|")}`,
+    `https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&languages=en&languagefallback=1&props=${props}&ids=${unique.join("|")}`,
     { headers: WIKI_HEADERS }
   );
   return data?.entities ?? {};

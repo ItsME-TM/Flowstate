@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 const URLS = [
   "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&prop=extracts|pageprops&ppprop=wikibase_item&explaintext=1&exsectionformat=wiki&pageids=67687922",
   "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&redirects=1&prop=extracts&exintro=1&explaintext=1&exsentences=2&exlimit=20&pageids=67687922|80887313",
-  "https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&languages=en&props=labels&ids=Q42",
+  "https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&languages=en&languagefallback=1&props=labels|claims&ids=Q105549519",
   "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&prop=pageimages&piprop=thumbnail|name&pithumbsize=400&pilicense=any&pageids=67687922",
 ];
 
