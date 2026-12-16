@@ -462,6 +462,7 @@ export const POSE_OVERLAYS: Record<AnimPoseKey, OverlaySpec> = {
   "slip-left": { badgeLabel: "Slip Lead", headTrail: true, centerLine: true },
   "slip-right": { badgeLabel: "Slip Rear", headTrail: true, centerLine: true },
   weave: { badgeLabel: "Bob & Weave", headTrail: true, centerLine: true },
+  parry: { badgeLabel: "Parry" },
   "parry-check": { badgeLabel: "Parry & Check", pivotFoot: "rear", pivotLabel: "BASE" },
   teep: { badgeLabel: "TK · Teep Kick", strikeSide: "lead-foot" },
   roundhouse: {
@@ -558,6 +559,7 @@ const PROCEDURAL_POSE_FALLBACK: Partial<Record<AnimPoseKey, AnimPoseKey>> = {
   "low-kick": "roundhouse",
   "side-kick": "teep",
   "shin-check": "parry-check",
+  parry: "parry-check",
   sprawl: "squat-kick",
   "shadow-boxing": "guard",
   "high-knees": "knee",

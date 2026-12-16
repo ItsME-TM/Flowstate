@@ -13,6 +13,7 @@ export type AnimPoseKey =
   | "slip-left"
   | "slip-right"
   | "weave"
+  | "parry"
   | "parry-check"
   | "teep"
   | "roundhouse"
@@ -123,6 +124,8 @@ export interface SessionInterval {
   tip?: string;
   /** Effort (MET) for calorie estimates; defaults to the block's typical effort. */
   met?: number;
+  /** Muscles an exercise works, e.g. "Chest, shoulders, triceps" (Fighter Body exercises). */
+  muscles?: string;
 }
 
 export interface SessionBlock {

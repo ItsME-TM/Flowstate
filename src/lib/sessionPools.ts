@@ -81,8 +81,8 @@ export const COMBO_POOL: ComboTemplate[] = [
   { callout: "3 - Pivot - 2", spoken: "Hook, pivot, cross!", sequence: ["lead-hook", "pivot-step", "cross"], requires: [PIVOT, HOOKS], tag: "defense" },
   { callout: "Roll - 2 - Pivot", spoken: "Roll, cross, pivot out!", sequence: ["weave", "cross", "pivot-step"], requires: [PIVOT], tag: "defense" },
   { callout: "1 - 2 - Lean - 2", spoken: "One, two, lean back, cross!", sequence: ["jab", "cross", "lean-off-line", "cross"], requires: [PIVOT], tag: "defense" },
-  { callout: "Parry - 2", spoken: "Parry, cross!", sequence: ["parry-check", "cross"], requires: [CHECK], tag: "defense" },
-  { callout: "Parry - 1 - 2", spoken: "Parry, one, two!", sequence: ["parry-check", "jab", "cross"], requires: [CHECK], tag: "defense" },
+  { callout: "Parry - 2", spoken: "Parry, cross!", sequence: ["parry", "cross"], requires: [CHECK], tag: "defense" },
+  { callout: "Parry - 1 - 2", spoken: "Parry, one, two!", sequence: ["parry", "jab", "cross"], requires: [CHECK], tag: "defense" },
   { callout: "Shin Check - 1 - 2", spoken: "Shin check, one, two!", sequence: ["shin-check", "jab", "cross"], requires: [CHECK], tag: "defense" },
   { callout: "Slip - 2 - 3 - Kick", spoken: "Slip, cross, hook, kick!", sequence: ["slip-right", "cross", "lead-hook", "roundhouse"], requires: [COUNTER], tag: "defense" },
   { callout: "Roll - 2 - 3 - Kick", spoken: "Roll, cross, hook, kick!", sequence: ["weave", "cross", "lead-hook", "roundhouse"], requires: [COUNTER], tag: "defense" },
@@ -116,7 +116,7 @@ export const COMBO_POOL: ComboTemplate[] = [
   { callout: "Squat - Teep", spoken: "Squat, front kick!", sequence: ["squat-kick", "teep"], requires: [LEG_POWER], tag: "kicks" },
 
   // Close range: elbows and knees
-  { callout: "Parry - 2 - Knee", spoken: "Parry, cross, knee!", sequence: ["parry-check", "cross", "knee"], requires: [SWITCH_KNEE, CHECK], tag: "close" },
+  { callout: "Parry - 2 - Knee", spoken: "Parry, cross, knee!", sequence: ["parry", "cross", "knee"], requires: [SWITCH_KNEE, CHECK], tag: "close" },
   { callout: "Knee - Knee", spoken: "Knee, knee!", sequence: ["knee", "knee"], requires: [SWITCH_KNEE], tag: "close" },
   { callout: "1 - 2 - Knee", spoken: "One, two, knee!", sequence: ["jab", "cross", "knee"], requires: [SWITCH_KNEE], tag: "close" },
   { callout: "Knee - 2 - 3", spoken: "Knee, cross, hook!", sequence: ["knee", "cross", "lead-hook"], requires: [SWITCH_KNEE, HOOKS], tag: "close" },
