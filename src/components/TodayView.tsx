@@ -11,6 +11,7 @@ import {
   Plus,
 } from "lucide-react";
 import { Task, Project, Priority } from "@/types/flowstate";
+import { compareByTime } from "@/lib/taskTime";
 import { TaskItem } from "./TaskItem";
 import { OverdueSection } from "./OverdueSection";
 import { isDateOverdue, isDateToday, getFormattedDate, formatFriendlyDate } from "@/lib/storage";
@@ -69,7 +70,7 @@ export const TodayView = React.memo(function TodayView({
             !t.isCompleted &&
             (isDateToday(t.dueDate) || (!t.dueDate && !isDateOverdue(t.dueDate)))
         )
-        .sort((a, b) => (a.priority || 4) - (b.priority || 4)),
+        .sort(compareByTime),
     [tasks]
   );
   const filteredTodayActiveTasks = useMemo(() => {

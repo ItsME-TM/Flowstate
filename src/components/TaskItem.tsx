@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { Task, Project } from "@/types/flowstate";
 import { formatFriendlyDate, isDateOverdue } from "@/lib/storage";
 import { describeRecurrence } from "@/lib/recurrence";
+import { formatTime12 } from "@/lib/taskTime";
 import { IOS_EASE, SPRING_BOUNCE } from "@/lib/animations";
 
 interface TaskItemProps {
@@ -127,8 +128,8 @@ export const TaskItem = React.memo(function TaskItem({
               <Calendar className="w-3 h-3" />
               <span>{formatFriendlyDate(task.dueDate)}</span>
               {task.dueTime && (
-                <span className="opacity-75 font-mono text-[11px] ml-0.5">
-                  {task.dueTime}
+                <span className="opacity-90 text-[11px] ml-0.5">
+                  {formatTime12(task.dueTime) || task.dueTime}
                 </span>
               )}
             </span>

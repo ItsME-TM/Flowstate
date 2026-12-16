@@ -11,6 +11,7 @@ import {
   Flag,
   Repeat,
   Bell,
+  Clock,
 } from "lucide-react";
 import { Project, Priority, Task, Recurrence } from "@/types/flowstate";
 import { getFormattedDate, formatFriendlyDate } from "@/lib/storage";
@@ -20,6 +21,7 @@ import { IOS_EASE, SPRING_SHEET, SPRING_BOUNCE } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 import { useVisualViewportStyle, scrollFocusedIntoView } from "@/lib/useVisualViewport";
 import { parseQuickTaskInput } from "@/lib/taskParser";
+import { TASK_LENGTHS, formatLength, formatTime12 } from "@/lib/taskTime";
 
 interface AddTaskSheetProps {
   isOpen: boolean;
@@ -67,7 +69,7 @@ function AddTaskSheetContent({
   const [durationMinutes, setDurationMinutes] = useState(25);
   const [dueDate, setDueDate] = useState(prefill?.dueDate || getFormattedDate(0));
   const [dueTime, setDueTime] = useState(prefill?.dueTime || "");
-  const [showMore, setShowMore] = useState(Boolean(prefill?.dueTime));
+  const [showMore, setShowMore] = useState(false);
   const [recurrence, setRecurrence] = useState<Recurrence | undefined>(undefined);
   const [showRepeat, setShowRepeat] = useState(false);
   const [reminderLocal, setReminderLocal] = useState("");
@@ -292,6 +294,52 @@ function AddTaskSheetContent({
                 </label>
               </div>
 
+              {/* Time (optional) and, once a time is set, how long the task takes */}
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0">
+                <label
+                  className={cn(
+                    chip(!!dueTime, "bg-neutral-700 border-neutral-500 text-white"),
+                    "relative flex items-center gap-1.5 cursor-pointer"
+                  )}
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>{dueTime ? formatTime12(dueTime) : "Add time"}</span>
+                  <input
+                    type="time"
+                    value={dueTime}
+                    onChange={(e) => setDueTime(e.target.value)}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer text-base"
+                    aria-label="Pick a time"
+                  />
+                </label>
+                {dueTime ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setDueTime("")}
+                      className="p-2 rounded-full text-neutral-400 hover:text-white bg-neutral-800 flex-shrink-0"
+                      aria-label="Remove time"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="text-[11px] text-neutral-500 font-semibold flex-shrink-0">for</span>
+                    {TASK_LENGTHS.map((mins) => (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() => setDurationMinutes(mins)}
+                        className={chip(durationMinutes === mins, "bg-neutral-700 border-neutral-500 text-white")}
+                        aria-label={`Takes ${formatLength(mins)}`}
+                      >
+                        {formatLength(mins)}
+                      </button>
+                    ))}
+                  </>
+                ) : (
+                  <span className="text-[11px] text-neutral-500 flex-shrink-0">No time: shows as any time that day</span>
+                )}
+              </div>
+
               {/* Priority */}
               <div className="flex items-center gap-1">
                 {([1, 2, 3, 4] as Priority[]).map((p) => (
@@ -452,6 +500,7 @@ function AddTaskSheetContent({
                         className="w-full bg-neutral-950/40 border border-neutral-800/80 rounded-xl px-3.5 py-2.5 text-xs text-neutral-300 placeholder-neutral-500 outline-none focus:border-neutral-700 select-text"
                       />
 
+                      {!dueTime && (
                       <div>
                         <label className="text-[11px] font-semibold text-neutral-400 block mb-1.5 uppercase tracking-wider">
                           Sprint duration
@@ -474,18 +523,7 @@ function AddTaskSheetContent({
                           ))}
                         </div>
                       </div>
-
-                      <div>
-                        <label className="text-[11px] font-semibold text-neutral-400 block mb-1.5 uppercase tracking-wider">
-                          Scheduled time (optional)
-                        </label>
-                        <input
-                          type="time"
-                          value={dueTime}
-                          onChange={(e) => setDueTime(e.target.value)}
-                          className="block w-full min-w-0 max-w-full appearance-none bg-neutral-800 border border-neutral-700 rounded-xl px-3 py-2 text-xs text-white outline-none font-mono focus:border-red-500"
-                        />
-                      </div>
+                      )}
 
                       <div>
                         <label className="text-[11px] font-semibold text-neutral-400 flex items-center gap-1 mb-1.5 uppercase tracking-wider">

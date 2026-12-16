@@ -13,6 +13,7 @@ import {
   formatFriendlyDate,
 } from "@/lib/storage";
 import { SPRING_BOUNCE } from "@/lib/animations";
+import { compareByDateAndTime } from "@/lib/taskTime";
 
 interface UpcomingViewProps {
   tasks: Task[];
@@ -64,14 +65,17 @@ export const UpcomingView = React.memo(function UpcomingView({
   }, [tasks]);
 
   const futureTasks = useMemo(
-    () => tasks.filter((t) => !t.isCompleted && t.dueDate && t.dueDate > todayKey),
+    () =>
+      tasks
+        .filter((t) => !t.isCompleted && t.dueDate && t.dueDate > todayKey)
+        .sort(compareByDateAndTime),
     [tasks, todayKey]
   );
 
   const displayedTasks = useMemo(
     () =>
       selectedDate
-        ? tasks.filter((t) => !t.isCompleted && t.dueDate === selectedDate)
+        ? tasks.filter((t) => !t.isCompleted && t.dueDate === selectedDate).sort(compareByDateAndTime)
         : futureTasks,
     [selectedDate, tasks, futureTasks]
   );

@@ -29,7 +29,7 @@ import { useAccess } from "@/context/AccessContext";
 import { AccessSplash, NoAccessScreen } from "@/components/AccessScreens";
 import { UsersAdmin } from "@/components/UsersAdmin";
 import { FlowStateProvider, useFlowState } from "@/context/FlowStateContext";
-import { isDateOverdue, getFormattedDate } from "@/lib/storage";
+import { isDateOverdue } from "@/lib/storage";
 import { TAB_TRANSITION } from "@/lib/animations";
 
 function FlowStateApp() {
@@ -264,9 +264,8 @@ function FlowStateApp() {
                   onTaskPress={openTaskDetail}
                   onStartFocus={startFocusSession}
                   onTaskToggle={toggleTaskComplete}
-                  onQuickScheduleHour={(timeStr) =>
-                    openAddTaskWithPrefill({ dueDate: getFormattedDate(0), dueTime: timeStr })
-                  }
+                  onSetTime={(id, dueDate, dueTime) => updateTask(id, { dueDate, dueTime })}
+                  onQuickSchedule={(dueDate, dueTime) => openAddTaskWithPrefill({ dueDate, dueTime })}
                 />
               )}
             </motion.div>
