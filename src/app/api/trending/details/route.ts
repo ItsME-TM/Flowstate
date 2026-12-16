@@ -316,10 +316,20 @@ function wikiTitle(url: string | null): string | null {
     const u = new URL(url);
     if (u.hostname !== "en.wikipedia.org" || !u.pathname.startsWith("/wiki/")) return null;
     const title = decodeURIComponent(u.pathname.slice(6));
-    return title && !title.includes(":") ? title : null;
+    // Film titles can have a colon; Wikipedia's own pages (File:, Help: and so on) are skipped.
+    const namespace = /^(file|image|special|talk|user|wikipedia|template|category|help|portal|draft|module|mediawiki)( talk)?:/i;
+    return title && !namespace.test(title) ? title : null;
   } catch {
     return null;
   }
+}
+
+/** Removes the spaces left where links were, as in "Hindi -language" or "Utekar ,". */
+function tidy(text: string | undefined): string | undefined {
+  return text
+    ?.replace(/\s+([,.;:!?)\]])/g, "$1")
+    .replace(/([(\[])\s+/g, "$1")
+    .replace(/(\w) -(\w)/g, "$1-$2");
 }
 
 /** Plain text of an infobox value, split into its list items. */
@@ -328,7 +338,7 @@ function infoboxValues(html: string): string[] {
     .replace(/<br\s*\/?>/gi, "|")
     .replace(/<\/li>/gi, "|")
     .replace(/<\/div>/gi, "|");
-  return (plainText(marked, 2000) ?? "")
+  return (tidy(plainText(marked, 2000)) ?? "")
     .replace(/\(\s*\d{4}-\d{2}-\d{2}\s*\)/g, "")
     .split("|")
     .map((v) => v.replace(/\s+/g, " ").trim())
@@ -366,7 +376,9 @@ async function wikipediaDetails(url: string | null): Promise<TrendDetails | null
   let total = 0;
   for (const m of body.matchAll(/<(h2|p|li)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
     const tag = m[1].toLowerCase();
-    const text = plainText(m[2], 3000);
+    // A cast line keeps only its own text, not the list nested under it.
+    const inner = tag === "li" ? m[2].split(/<ul\b/i)[0] : m[2];
+    const text = tidy(plainText(inner, 3000));
     if (!text) continue;
     if (tag === "h2") {
       section = text;
