@@ -250,7 +250,7 @@
     "muscles": "Glutes, adductors, lateral footwork",
     "spoken": "Lateral hops! Side to side.",
     "cues": [
-      "Push off the outside foot, land soft and balanced.",
+      "Hop side to side off both feet, land soft and balanced.",
       "Stay low like cutting an angle in the ring."
     ],
     "commonMistake": "Standing up straight between hops.",
@@ -842,5 +842,995 @@
     ],
     "commonMistake": "Rushing so the push-up part disappears.",
     "sortOrder": 480
+  },
+  {
+    "id": "knee-push-up",
+    "name": "Knee Push-Up",
+    "style": "calisthenics",
+    "focus": "upper",
+    "level": 1,
+    "animKey": "push-up",
+    "met": 3.8,
+    "muscles": "Chest, shoulders, triceps",
+    "spoken": "Knee push-ups! Straight line from knees to head.",
+    "cues": [
+      "Knees on the floor, hands under the shoulders.",
+      "Keep hips in line with your back, chest to the floor.",
+      "Push up fast, control the way down."
+    ],
+    "commonMistake": "Bending at the hips so only the head moves.",
+    "sortOrder": 490
+  },
+  {
+    "id": "straight-punch-burnout",
+    "name": "Straight Punch Burnout",
+    "style": "conditioning",
+    "focus": "upper",
+    "level": 1,
+    "animKey": "cross",
+    "met": 7.0,
+    "muscles": "Shoulders, chest, arm speed",
+    "spoken": "Straight punch burnout! Fast one twos, nonstop!",
+    "cues": [
+      "Fast 1-2s, turn the hips a little on every cross.",
+      "Hands snap straight back to the chin.",
+      "Breathe out on every punch."
+    ],
+    "commonMistake": "Dropping the hands between punches as the shoulders tire.",
+    "sortOrder": 500
+  },
+  {
+    "id": "hook-burnout",
+    "name": "Hook Burnout",
+    "style": "conditioning",
+    "focus": "upper",
+    "level": 1,
+    "animKey": "lead-hook",
+    "met": 7.0,
+    "muscles": "Shoulders, obliques, rotation",
+    "spoken": "Hook burnout! Left, right, keep turning!",
+    "cues": [
+      "Elbows at shoulder height, short tight hooks.",
+      "Pivot the feet and turn the hips with every hook.",
+      "Chin tucked behind the shoulder."
+    ],
+    "commonMistake": "Swinging wide with straight arms.",
+    "sortOrder": 510
+  },
+  {
+    "id": "uppercut-burnout",
+    "name": "Uppercut Burnout",
+    "style": "conditioning",
+    "focus": "upper",
+    "level": 2,
+    "animKey": "rear-uppercut",
+    "met": 7.0,
+    "muscles": "Shoulders, biceps, legs",
+    "spoken": "Uppercut burnout! Drive up from the legs!",
+    "cues": [
+      "Dip the knees a little and drive each uppercut up.",
+      "Palm faces you, elbow stays tucked.",
+      "Keep the other hand on the chin."
+    ],
+    "commonMistake": "Dropping the hand to the waist before every uppercut.",
+    "sortOrder": 520
+  },
+  {
+    "id": "push-up-one-two",
+    "name": "Push-Up + 1-2",
+    "style": "conditioning",
+    "focus": "upper",
+    "level": 2,
+    "animKey": "push-up",
+    "met": 8.0,
+    "muscles": "Chest, triceps, explosive hands",
+    "spoken": "Push-up, stand up, one two! Again!",
+    "cues": [
+      "One full push-up, jump the feet in and stand in your stance.",
+      "Throw a sharp 1-2, then drop straight back down.",
+      "Hands back to the chin before you drop."
+    ],
+    "commonMistake": "Rushing the push-up into a half rep.",
+    "sortOrder": 530
+  },
+  {
+    "id": "push-up-shoulder-tap",
+    "name": "Push-Up + Shoulder Tap",
+    "style": "calisthenics",
+    "focus": "upper",
+    "level": 2,
+    "animKey": "push-up",
+    "met": 8.0,
+    "muscles": "Chest, shoulders, core",
+    "spoken": "Push-up, then tap, tap! Hips still!",
+    "cues": [
+      "One push-up, then tap each shoulder once.",
+      "Feet a little wider so the hips stay level.",
+      "Squeeze the glutes the whole set."
+    ],
+    "commonMistake": "Twisting the hips on every tap.",
+    "sortOrder": 540
+  },
+  {
+    "id": "spiderman-push-up",
+    "name": "Spiderman Push-Up",
+    "style": "calisthenics",
+    "focus": "upper",
+    "level": 2,
+    "animKey": "push-up",
+    "met": 8.0,
+    "muscles": "Chest, shoulders, obliques",
+    "spoken": "Spiderman push-ups! Knee to elbow on the way down!",
+    "cues": [
+      "As you lower, bring one knee out to the same elbow.",
+      "Switch legs every rep.",
+      "Keep the body flat, don't twist."
+    ],
+    "commonMistake": "Letting the hips sag while the knee comes up.",
+    "sortOrder": 550
+  },
+  {
+    "id": "hindu-push-up",
+    "name": "Hindu Push-Up",
+    "style": "calisthenics",
+    "focus": "upper",
+    "level": 2,
+    "animKey": "pike-walk",
+    "met": 8.0,
+    "muscles": "Shoulders, chest, spine mobility",
+    "spoken": "Hindu push-ups! Swoop down and up!",
+    "cues": [
+      "Start in a pike, hips high.",
+      "Swoop the chest low past the hands, then look up.",
+      "Push the hips back up to the pike."
+    ],
+    "commonMistake": "Locking the elbows and skipping the swoop.",
+    "sortOrder": 560
+  },
+  {
+    "id": "plank-jab-reach",
+    "name": "Plank Jab Reach",
+    "style": "calisthenics",
+    "focus": "upper",
+    "level": 1,
+    "animKey": "plank-tap",
+    "met": 3.8,
+    "muscles": "Shoulders, core, anti-rotation",
+    "spoken": "Plank jab reach! Punch forward, hips still!",
+    "cues": [
+      "High plank, reach one hand straight forward like a jab.",
+      "Bring it back and switch hands.",
+      "Hips stay square to the floor."
+    ],
+    "commonMistake": "Rocking the hips with every reach.",
+    "sortOrder": 570
+  },
+  {
+    "id": "dive-bomber-push-up",
+    "name": "Dive-Bomber Push-Up",
+    "style": "calisthenics",
+    "focus": "upper",
+    "level": 3,
+    "animKey": "pike-walk",
+    "met": 8.0,
+    "muscles": "Shoulders, chest, triceps",
+    "spoken": "Dive bombers! Swoop down, then reverse it!",
+    "cues": [
+      "From a pike, swoop the chest down and forward.",
+      "Reverse the same path back to the pike.",
+      "Move slowly, the shoulders do the work."
+    ],
+    "commonMistake": "Turning it into a plain push-up with the hips low.",
+    "sortOrder": 580
+  },
+  {
+    "id": "clap-push-up",
+    "name": "Clap Push-Up",
+    "style": "calisthenics",
+    "focus": "upper",
+    "level": 3,
+    "animKey": "jump-push-up",
+    "met": 8.0,
+    "muscles": "Chest, triceps, punching power",
+    "spoken": "Clap push-ups! Explode, clap, land soft!",
+    "cues": [
+      "Lower under control, explode so the hands leave the floor.",
+      "Quick clap, then catch yourself with bent elbows.",
+      "Reset if the form breaks."
+    ],
+    "commonMistake": "Landing on straight, locked arms.",
+    "sortOrder": 590
+  },
+  {
+    "id": "bear-crawl-shoulder-tap",
+    "name": "Bear Hold Shoulder Taps",
+    "style": "calisthenics",
+    "focus": "upper",
+    "level": 3,
+    "animKey": "plank-tap",
+    "met": 5.0,
+    "muscles": "Shoulders, core, hips",
+    "spoken": "Bear hold taps! Knees an inch off the floor!",
+    "cues": [
+      "Knees hovering just off the floor, back flat.",
+      "Tap the opposite shoulder without moving the hips.",
+      "Breathe steadily, slow taps."
+    ],
+    "commonMistake": "Hips shooting up so the knees lift too high.",
+    "sortOrder": 600
+  },
+  {
+    "id": "squat-front-kick",
+    "name": "Squat + Front Kick",
+    "style": "conditioning",
+    "focus": "legs",
+    "level": 1,
+    "animKey": "squat-kick",
+    "met": 7.0,
+    "muscles": "Quads, glutes, hip flexors",
+    "spoken": "Squat, then front kick! Alternate legs!",
+    "cues": [
+      "Squat to parallel with the hands in guard.",
+      "Stand up and snap a front kick with the ball of the foot.",
+      "Switch kicking leg every rep."
+    ],
+    "commonMistake": "Dropping the hands during the squat.",
+    "sortOrder": 610
+  },
+  {
+    "id": "teep-reps",
+    "name": "Alternating Teeps",
+    "style": "conditioning",
+    "focus": "legs",
+    "level": 1,
+    "animKey": "teep",
+    "met": 7.0,
+    "muscles": "Hip flexors, glutes, balance",
+    "spoken": "Teeps! Chamber, push, back to stance!",
+    "cues": [
+      "Knee up to the chest first, then push the foot out.",
+      "Strike with the ball of the foot.",
+      "Re-chamber and land back in stance."
+    ],
+    "commonMistake": "Swinging the leg up straight like a soccer kick.",
+    "sortOrder": 620
+  },
+  {
+    "id": "knee-strike-drill",
+    "name": "Knee Strike Drill",
+    "style": "conditioning",
+    "focus": "legs",
+    "level": 1,
+    "animKey": "knee",
+    "met": 7.0,
+    "muscles": "Hip flexors, abs, glutes",
+    "spoken": "Knees! Drive the hips forward!",
+    "cues": [
+      "Pull the imaginary head down as the knee drives up.",
+      "Rise onto the ball of the standing foot.",
+      "Alternate knees at a steady pace."
+    ],
+    "commonMistake": "Leaning forward over the knee instead of pushing the hips.",
+    "sortOrder": 630
+  },
+  {
+    "id": "lateral-lunge",
+    "name": "Lateral Lunge",
+    "style": "calisthenics",
+    "focus": "legs",
+    "level": 1,
+    "animKey": "reverse-lunge",
+    "met": 5.0,
+    "muscles": "Inner thighs, glutes, quads",
+    "spoken": "Side lunges! Sit into one hip!",
+    "cues": [
+      "Step wide to the side, sit the hips back over that foot.",
+      "Other leg stays straight, both feet flat.",
+      "Push back to the middle, switch sides."
+    ],
+    "commonMistake": "Letting the bent knee cave inward.",
+    "sortOrder": 640
+  },
+  {
+    "id": "wall-sit",
+    "name": "Wall Sit",
+    "style": "calisthenics",
+    "focus": "legs",
+    "level": 1,
+    "animKey": "squat-kick",
+    "met": 3.8,
+    "muscles": "Quads, glutes, endurance",
+    "spoken": "Wall sit! Hold it, breathe!",
+    "cues": [
+      "Back flat on a wall, thighs parallel to the floor.",
+      "Knees over the ankles.",
+      "Hands in guard, breathe slowly."
+    ],
+    "commonMistake": "Sliding too high so the legs stop working.",
+    "sortOrder": 650
+  },
+  {
+    "id": "calf-raises",
+    "name": "Calf Raises",
+    "style": "calisthenics",
+    "focus": "legs",
+    "level": 1,
+    "animKey": "guard",
+    "met": 2.8,
+    "muscles": "Calves, ankle strength",
+    "spoken": "Calf raises! Up on the toes, slow down!",
+    "cues": [
+      "Rise onto the balls of your feet as high as you can.",
+      "Pause at the top, lower slowly.",
+      "This is the spring in your footwork."
+    ],
+    "commonMistake": "Bouncing quickly without the pause.",
+    "sortOrder": 660
+  },
+  {
+    "id": "squat-pulse",
+    "name": "Squat Pulses",
+    "style": "calisthenics",
+    "focus": "legs",
+    "level": 1,
+    "animKey": "squat-kick",
+    "met": 5.0,
+    "muscles": "Quads, glutes",
+    "spoken": "Squat pulses! Stay low, small pulses!",
+    "cues": [
+      "Sit into a half squat and stay there.",
+      "Pulse up and down a few centimetres.",
+      "Chest up, hands in guard."
+    ],
+    "commonMistake": "Standing up fully between pulses.",
+    "sortOrder": 670
+  },
+  {
+    "id": "roundhouse-reps",
+    "name": "Roundhouse Kick Reps",
+    "style": "conditioning",
+    "focus": "legs",
+    "level": 2,
+    "animKey": "roundhouse",
+    "met": 7.0,
+    "muscles": "Glutes, hips, obliques",
+    "spoken": "Roundhouse reps! Pivot and turn it over!",
+    "cues": [
+      "Step out, pivot hard on the standing foot.",
+      "Turn the hip over, swing through with the shin.",
+      "Switch legs halfway."
+    ],
+    "commonMistake": "Not pivoting the standing foot.",
+    "sortOrder": 680
+  },
+  {
+    "id": "low-kick-reps",
+    "name": "Low Kick Reps",
+    "style": "conditioning",
+    "focus": "legs",
+    "level": 2,
+    "animKey": "low-kick",
+    "met": 7.0,
+    "muscles": "Glutes, hips, shin conditioning",
+    "spoken": "Low kicks! Chop the thigh!",
+    "cues": [
+      "Small step out, pivot, chop down with the shin.",
+      "Hands stay high the whole time.",
+      "Bring the leg straight back to stance."
+    ],
+    "commonMistake": "Kicking with the foot instead of the shin.",
+    "sortOrder": 690
+  },
+  {
+    "id": "side-kick-reps",
+    "name": "Side Kick Reps",
+    "style": "conditioning",
+    "focus": "legs",
+    "level": 2,
+    "animKey": "side-kick",
+    "met": 7.0,
+    "muscles": "Glutes, hips, balance",
+    "spoken": "Side kicks! Chamber, heel out!",
+    "cues": [
+      "Chamber the knee and turn the hip sideways.",
+      "Drive the heel straight out.",
+      "Re-chamber before you put the foot down."
+    ],
+    "commonMistake": "Pointing the toes up so it becomes a push.",
+    "sortOrder": 700
+  },
+  {
+    "id": "curtsy-lunge",
+    "name": "Curtsy Lunge",
+    "style": "calisthenics",
+    "focus": "legs",
+    "level": 2,
+    "animKey": "reverse-lunge",
+    "met": 5.0,
+    "muscles": "Glutes, outer hips, quads",
+    "spoken": "Curtsy lunges! Step back and across!",
+    "cues": [
+      "Step one foot back and behind the other.",
+      "Drop the back knee, front knee over the toes.",
+      "Alternate sides."
+    ],
+    "commonMistake": "Twisting the hips toward the back leg.",
+    "sortOrder": 710
+  },
+  {
+    "id": "cossack-squat",
+    "name": "Cossack Squat",
+    "style": "calisthenics",
+    "focus": "legs",
+    "level": 2,
+    "animKey": "squat-kick",
+    "met": 5.0,
+    "muscles": "Inner thighs, hips, mobility",
+    "spoken": "Cossack squats! Deep side to side!",
+    "cues": [
+      "Very wide stance, sit deep over one leg.",
+      "Other leg straight, toes up.",
+      "Shift across low to the other side."
+    ],
+    "commonMistake": "Lifting the heel of the bent leg.",
+    "sortOrder": 720
+  },
+  {
+    "id": "broad-jump",
+    "name": "Broad Jump",
+    "style": "calisthenics",
+    "focus": "legs",
+    "level": 2,
+    "animKey": "jump-squat",
+    "met": 8.0,
+    "muscles": "Glutes, quads, explosive power",
+    "spoken": "Broad jumps! Swing and jump forward!",
+    "cues": [
+      "Swing the arms and jump forward as far as you can.",
+      "Land soft with bent knees.",
+      "Walk back and go again."
+    ],
+    "commonMistake": "Landing with straight legs.",
+    "sortOrder": 730
+  },
+  {
+    "id": "glute-bridge-march",
+    "name": "Glute Bridge March",
+    "style": "calisthenics",
+    "focus": "legs",
+    "level": 2,
+    "animKey": "glute-bridge",
+    "met": 3.8,
+    "muscles": "Glutes, hamstrings, core",
+    "spoken": "Bridge march! Hips up, lift one foot at a time!",
+    "cues": [
+      "Hold the bridge up high.",
+      "Lift one foot a little, put it down, switch.",
+      "Hips stay level the whole time."
+    ],
+    "commonMistake": "Letting the hips drop on the lifted side.",
+    "sortOrder": 740
+  },
+  {
+    "id": "jumping-lunge",
+    "name": "Jumping Lunges",
+    "style": "calisthenics",
+    "focus": "legs",
+    "level": 3,
+    "animKey": "reverse-lunge",
+    "met": 8.0,
+    "muscles": "Quads, glutes, explosive power",
+    "spoken": "Jumping lunges! Switch in the air!",
+    "cues": [
+      "Drop into a lunge, jump and switch the legs.",
+      "Land softly straight into the next lunge.",
+      "Keep the chest up."
+    ],
+    "commonMistake": "Front knee caving in on the landing.",
+    "sortOrder": 750
+  },
+  {
+    "id": "switch-kick-burnout",
+    "name": "Switch Kick Burnout",
+    "style": "conditioning",
+    "focus": "legs",
+    "level": 3,
+    "animKey": "switch-kick",
+    "met": 8.0,
+    "muscles": "Hips, glutes, calves, cardio",
+    "spoken": "Switch kicks! Quick switch, snap the kick!",
+    "cues": [
+      "Low, fast switch of the feet.",
+      "Pivot and whip the lead leg through.",
+      "Land back in stance and go again."
+    ],
+    "commonMistake": "Jumping high on the switch.",
+    "sortOrder": 760
+  },
+  {
+    "id": "sit-up-punches",
+    "name": "Sit-Up Punches",
+    "style": "conditioning",
+    "focus": "core",
+    "level": 1,
+    "animKey": "sit-up",
+    "met": 5.0,
+    "muscles": "Abs, shoulders",
+    "spoken": "Sit-up punches! Sit up, one two, down!",
+    "cues": [
+      "Sit up and throw a fast 1-2 at the top.",
+      "Lower slowly with the hands in guard.",
+      "Exhale on every punch."
+    ],
+    "commonMistake": "Throwing the arms forward to pull yourself up.",
+    "sortOrder": 770
+  },
+  {
+    "id": "dead-bug",
+    "name": "Dead Bug",
+    "style": "calisthenics",
+    "focus": "core",
+    "level": 1,
+    "animKey": "bicycle-crunch",
+    "met": 3.8,
+    "muscles": "Deep abs, lower back control",
+    "spoken": "Dead bugs! Low back flat on the floor!",
+    "cues": [
+      "Arms up, knees over hips.",
+      "Lower the opposite arm and leg slowly.",
+      "Low back stays pressed into the floor."
+    ],
+    "commonMistake": "Arching the lower back as the leg goes down.",
+    "sortOrder": 780
+  },
+  {
+    "id": "side-plank",
+    "name": "Side Plank",
+    "style": "calisthenics",
+    "focus": "core",
+    "level": 1,
+    "animKey": "forearm-plank",
+    "met": 3.8,
+    "muscles": "Obliques, shoulders, hips",
+    "spoken": "Side plank! Hips high, switch halfway!",
+    "cues": [
+      "Elbow under the shoulder, body in one line.",
+      "Push the hips up toward the ceiling.",
+      "Switch sides halfway."
+    ],
+    "commonMistake": "Letting the hips sag to the floor.",
+    "sortOrder": 790
+  },
+  {
+    "id": "heel-taps",
+    "name": "Heel Taps",
+    "style": "calisthenics",
+    "focus": "core",
+    "level": 1,
+    "animKey": "sit-up",
+    "met": 3.8,
+    "muscles": "Obliques",
+    "spoken": "Heel taps! Side to side!",
+    "cues": [
+      "Lie back, knees bent, shoulders slightly up.",
+      "Reach to tap one heel, then the other.",
+      "Keep the shoulders off the floor."
+    ],
+    "commonMistake": "Dropping the head and shoulders between taps.",
+    "sortOrder": 800
+  },
+  {
+    "id": "standing-oblique-knees",
+    "name": "Standing Oblique Knees",
+    "style": "conditioning",
+    "focus": "core",
+    "level": 1,
+    "animKey": "knee",
+    "met": 5.0,
+    "muscles": "Obliques, hip flexors",
+    "spoken": "Oblique knees! Elbow to knee, crunch the side!",
+    "cues": [
+      "Hands behind the head, knee comes up and out.",
+      "Crunch the elbow down to meet the knee.",
+      "Alternate sides."
+    ],
+    "commonMistake": "Pulling the neck instead of crunching the side.",
+    "sortOrder": 810
+  },
+  {
+    "id": "bird-dog",
+    "name": "Bird Dog",
+    "style": "calisthenics",
+    "focus": "core",
+    "level": 1,
+    "animKey": "forearm-plank",
+    "met": 3.0,
+    "muscles": "Lower back, glutes, balance",
+    "spoken": "Bird dogs! Opposite arm and leg, hold!",
+    "cues": [
+      "On hands and knees, reach one arm and the opposite leg out.",
+      "Hold for a second, keep the hips square.",
+      "Switch sides."
+    ],
+    "commonMistake": "Twisting the hips as the leg lifts.",
+    "sortOrder": 820
+  },
+  {
+    "id": "hollow-hold",
+    "name": "Hollow Body Hold",
+    "style": "calisthenics",
+    "focus": "core",
+    "level": 2,
+    "animKey": "sit-up",
+    "met": 3.8,
+    "muscles": "Deep abs, hip flexors",
+    "spoken": "Hollow hold! Low back down, legs long!",
+    "cues": [
+      "Lift the shoulders and legs off the floor.",
+      "Low back pressed down, arms by the ears.",
+      "Bend the knees if the back lifts."
+    ],
+    "commonMistake": "Arching the lower back off the floor.",
+    "sortOrder": 830
+  },
+  {
+    "id": "leg-raises",
+    "name": "Lying Leg Raises",
+    "style": "calisthenics",
+    "focus": "core",
+    "level": 2,
+    "animKey": "bicycle-crunch",
+    "met": 3.8,
+    "muscles": "Lower abs, hip flexors",
+    "spoken": "Leg raises! Slow down, don't drop!",
+    "cues": [
+      "Legs straight, lift them to vertical.",
+      "Lower slowly until just above the floor.",
+      "Hands under the hips if you need support."
+    ],
+    "commonMistake": "Swinging the legs and arching the back.",
+    "sortOrder": 840
+  },
+  {
+    "id": "side-plank-hip-dips",
+    "name": "Side Plank Hip Dips",
+    "style": "calisthenics",
+    "focus": "core",
+    "level": 2,
+    "animKey": "forearm-plank",
+    "met": 3.8,
+    "muscles": "Obliques, hips",
+    "spoken": "Hip dips! Drop and drive up!",
+    "cues": [
+      "Side plank, lower the hip toward the floor.",
+      "Drive it back up high, switch halfway.",
+      "Shoulder stays over the elbow."
+    ],
+    "commonMistake": "Rotating forward instead of dipping straight down.",
+    "sortOrder": 850
+  },
+  {
+    "id": "plank-jacks",
+    "name": "Plank Jacks",
+    "style": "conditioning",
+    "focus": "core",
+    "level": 2,
+    "animKey": "plank-tap",
+    "met": 8.0,
+    "muscles": "Abs, shoulders, cardio",
+    "spoken": "Plank jacks! Jump the feet out and in!",
+    "cues": [
+      "High plank, jump the feet wide and back together.",
+      "Hips stay level, no bouncing.",
+      "Light, quick feet."
+    ],
+    "commonMistake": "Hips bouncing up with every jump.",
+    "sortOrder": 860
+  },
+  {
+    "id": "cross-body-climbers",
+    "name": "Cross-Body Mountain Climbers",
+    "style": "conditioning",
+    "focus": "core",
+    "level": 2,
+    "animKey": "mountain-climbers",
+    "met": 8.0,
+    "muscles": "Obliques, shoulders, cardio",
+    "spoken": "Cross climbers! Knee to the opposite elbow!",
+    "cues": [
+      "Drive each knee toward the opposite elbow.",
+      "Hands under the shoulders, hips low.",
+      "Fast but controlled."
+    ],
+    "commonMistake": "Hips piking up as you speed up.",
+    "sortOrder": 870
+  },
+  {
+    "id": "toe-touches",
+    "name": "Toe Touch Crunch",
+    "style": "calisthenics",
+    "focus": "core",
+    "level": 2,
+    "animKey": "sit-up",
+    "met": 3.8,
+    "muscles": "Upper abs",
+    "spoken": "Toe touches! Reach up, legs straight!",
+    "cues": [
+      "Legs straight up, reach the hands to the toes.",
+      "Lift the shoulders, not the neck.",
+      "Lower slowly."
+    ],
+    "commonMistake": "Bending the legs to make the reach easier.",
+    "sortOrder": 880
+  },
+  {
+    "id": "weave-twists",
+    "name": "Bob & Weave Twists",
+    "style": "conditioning",
+    "focus": "core",
+    "level": 2,
+    "animKey": "weave",
+    "met": 5.5,
+    "muscles": "Obliques, legs, head movement",
+    "spoken": "Bob and weave! Roll under, come up ready!",
+    "cues": [
+      "Bend the knees and roll in a U under an imaginary hook.",
+      "Come up on the other side with hands high.",
+      "Keep the eyes forward."
+    ],
+    "commonMistake": "Bending at the waist and looking at the floor.",
+    "sortOrder": 890
+  },
+  {
+    "id": "hollow-rocks",
+    "name": "Hollow Rocks",
+    "style": "calisthenics",
+    "focus": "core",
+    "level": 3,
+    "animKey": "sit-up",
+    "met": 5.0,
+    "muscles": "Deep abs, full core",
+    "spoken": "Hollow rocks! Rock like a banana!",
+    "cues": [
+      "Hold the hollow position and rock back and forth.",
+      "Keep the shape, don't fold.",
+      "Small, controlled rocks."
+    ],
+    "commonMistake": "Folding at the hips and losing the hollow shape.",
+    "sortOrder": 900
+  },
+  {
+    "id": "windshield-wipers",
+    "name": "Windshield Wipers",
+    "style": "calisthenics",
+    "focus": "core",
+    "level": 3,
+    "animKey": "bicycle-crunch",
+    "met": 3.8,
+    "muscles": "Obliques, lower abs",
+    "spoken": "Windshield wipers! Legs side to side, slow!",
+    "cues": [
+      "Lie back, legs up, arms out wide.",
+      "Lower both legs to one side, then the other.",
+      "Shoulders stay on the floor."
+    ],
+    "commonMistake": "Dropping the legs fast with no control.",
+    "sortOrder": 910
+  },
+  {
+    "id": "boxer-shuffle",
+    "name": "Boxer Shuffle",
+    "style": "conditioning",
+    "focus": "cardio",
+    "level": 1,
+    "animKey": "jump-rope",
+    "met": 8.0,
+    "muscles": "Calves, footwork, heart rate",
+    "spoken": "Boxer shuffle! Light feet, hands up!",
+    "cues": [
+      "Bounce in your stance, small quick steps.",
+      "Move forward, back and side to side.",
+      "Hands stay in guard."
+    ],
+    "commonMistake": "Flat feet and hands drifting down.",
+    "sortOrder": 920
+  },
+  {
+    "id": "butt-kicks",
+    "name": "Butt Kicks",
+    "style": "calisthenics",
+    "focus": "cardio",
+    "level": 1,
+    "animKey": "high-knees",
+    "met": 8.0,
+    "muscles": "Hamstrings, calves, heart rate",
+    "spoken": "Butt kicks! Heels to the glutes, fast!",
+    "cues": [
+      "Kick the heels up toward the glutes.",
+      "Quick feet, stay on the balls of the feet.",
+      "Pump the arms."
+    ],
+    "commonMistake": "Leaning forward and stomping.",
+    "sortOrder": 930
+  },
+  {
+    "id": "half-burpee",
+    "name": "Half Burpee",
+    "style": "calisthenics",
+    "focus": "cardio",
+    "level": 1,
+    "animKey": "burpee",
+    "met": 5.0,
+    "muscles": "Full body, heart rate",
+    "spoken": "Half burpees! Hands down, feet back, stand up!",
+    "cues": [
+      "Hands down, jump or step the feet back to a plank.",
+      "Bring the feet in and stand up.",
+      "No push-up, no jump, keep it moving."
+    ],
+    "commonMistake": "Hips sagging in the plank.",
+    "sortOrder": 940
+  },
+  {
+    "id": "lateral-shuffle",
+    "name": "Lateral Shuffle",
+    "style": "conditioning",
+    "focus": "cardio",
+    "level": 1,
+    "animKey": "side-jumps",
+    "met": 8.0,
+    "muscles": "Legs, footwork, heart rate",
+    "spoken": "Lateral shuffle! Stay low, side to side!",
+    "cues": [
+      "Stay low in your stance and shuffle sideways.",
+      "Don't cross the feet.",
+      "Touch the floor at each end if you can."
+    ],
+    "commonMistake": "Standing up tall and crossing the feet.",
+    "sortOrder": 950
+  },
+  {
+    "id": "speed-punches",
+    "name": "Speed Punches",
+    "style": "conditioning",
+    "focus": "cardio",
+    "level": 1,
+    "animKey": "jab",
+    "met": 7.0,
+    "muscles": "Shoulders, heart rate",
+    "spoken": "Speed punches! Light and fast, nonstop!",
+    "cues": [
+      "Small, fast straight punches with no power.",
+      "Stay on your toes and keep breathing.",
+      "Hands back to the face each time."
+    ],
+    "commonMistake": "Locking the elbows and holding your breath.",
+    "sortOrder": 960
+  },
+  {
+    "id": "kickboxing-shadow",
+    "name": "Kickboxing Shadow Round",
+    "style": "conditioning",
+    "focus": "cardio",
+    "level": 2,
+    "animKey": "shadow-boxing",
+    "met": 7.0,
+    "muscles": "Full body, footwork, heart rate",
+    "spoken": "Shadow round! Punches, kicks, move your feet!",
+    "cues": [
+      "Mix punches, kicks and defense freely.",
+      "Move after every combo, never stand still.",
+      "Picture an opponent in front of you."
+    ],
+    "commonMistake": "Throwing the same combo over and over.",
+    "sortOrder": 970
+  },
+  {
+    "id": "skipping-knees",
+    "name": "Skipping Knees",
+    "style": "conditioning",
+    "focus": "cardio",
+    "level": 2,
+    "animKey": "knee",
+    "met": 8.0,
+    "muscles": "Hip flexors, abs, heart rate",
+    "spoken": "Skipping knees! Fast knees, switch every time!",
+    "cues": [
+      "Quick hop-switch, drive a knee up every time.",
+      "Hands pull down like holding a clinch.",
+      "Stay light and fast."
+    ],
+    "commonMistake": "Knees staying low as you tire.",
+    "sortOrder": 980
+  },
+  {
+    "id": "ski-jumps",
+    "name": "Ski Jumps",
+    "style": "calisthenics",
+    "focus": "cardio",
+    "level": 2,
+    "animKey": "side-jumps",
+    "met": 8.0,
+    "muscles": "Legs, coordination, heart rate",
+    "spoken": "Ski jumps! Feet together, side to side!",
+    "cues": [
+      "Feet together, jump side to side over a line.",
+      "Land soft and bounce straight back.",
+      "Arms swing for rhythm."
+    ],
+    "commonMistake": "Landing heavy on the heels.",
+    "sortOrder": 990
+  },
+  {
+    "id": "pop-squats",
+    "name": "Pop Squats",
+    "style": "calisthenics",
+    "focus": "cardio",
+    "level": 2,
+    "animKey": "jump-squat",
+    "met": 8.0,
+    "muscles": "Legs, heart rate",
+    "spoken": "Pop squats! Jump feet in and out!",
+    "cues": [
+      "Jump the feet wide into a squat, then jump them in.",
+      "Touch the floor at the bottom if you can.",
+      "Keep the chest up."
+    ],
+    "commonMistake": "Knees caving in on the wide landing.",
+    "sortOrder": 1000
+  },
+  {
+    "id": "fighter-burpee",
+    "name": "Fighter Burpee",
+    "style": "conditioning",
+    "focus": "cardio",
+    "level": 3,
+    "animKey": "burpee",
+    "met": 8.0,
+    "muscles": "Full body, conditioning",
+    "spoken": "Fighter burpees! Down, up, one two three!",
+    "cues": [
+      "Full burpee with chest to the floor.",
+      "Pop up into your stance and throw a 1-2-3.",
+      "Straight back down."
+    ],
+    "commonMistake": "Skipping the stance and throwing lazy punches.",
+    "sortOrder": 1010
+  },
+  {
+    "id": "sprawl-one-two-three",
+    "name": "Sprawl + 1-2-3",
+    "style": "conditioning",
+    "focus": "cardio",
+    "level": 3,
+    "animKey": "sprawl",
+    "met": 8.0,
+    "muscles": "Full body, takedown defense",
+    "spoken": "Sprawl, up, one two three!",
+    "cues": [
+      "Sprawl hard, hips down.",
+      "Pop up into stance and throw a sharp 1-2-3.",
+      "Go straight into the next sprawl."
+    ],
+    "commonMistake": "Staying on the floor too long after the sprawl.",
+    "sortOrder": 1020
+  },
+  {
+    "id": "rope-sprints",
+    "name": "Jump Rope Sprints",
+    "style": "conditioning",
+    "focus": "cardio",
+    "level": 3,
+    "animKey": "jump-rope",
+    "met": 11.8,
+    "muscles": "Calves, heart rate",
+    "spoken": "Rope sprints! As fast as you can!",
+    "cues": [
+      "Fastest pace you can hold, tiny hops.",
+      "Wrists turn the rope, elbows stay in.",
+      "Stay on the balls of your feet."
+    ],
+    "commonMistake": "Jumping high and burning out in ten seconds.",
+    "sortOrder": 1030
   }
 ]

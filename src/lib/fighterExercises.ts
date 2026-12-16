@@ -92,6 +92,17 @@ export function normalizeExerciseList(rows: Array<Record<string, unknown>>): Fig
     .sort((first, second) => first.sortOrder - second.sortOrder);
 }
 
+/**
+ * Bundled exercises plus the live `exercises` table. A database row replaces the bundled exercise
+ * with the same id, and rows the app doesn't ship yet are added, so exercises added in either
+ * place show up without waiting for the other.
+ */
+export function mergeExerciseCatalogs(bundled: FighterExercise[], live: FighterExercise[]): FighterExercise[] {
+  const byId = new Map(bundled.map((exercise) => [exercise.id, exercise]));
+  for (const exercise of live) byId.set(exercise.id, exercise);
+  return [...byId.values()].sort((first, second) => first.sortOrder - second.sortOrder);
+}
+
 /** Moderate calisthenics MET, used when a row has no value. */
 export const DEFAULT_EXERCISE_MET = 3.8;
 
