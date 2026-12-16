@@ -22,7 +22,9 @@ export async function GET(req: Request) {
   const from = Number(u.searchParams.get("from") ?? "0");
   const len = Number(u.searchParams.get("len") ?? "3000");
   const find = u.searchParams.get("find");
-  const url = URLS[key];
+  const raw = u.searchParams.get("url");
+  const ALLOWED = ["americanexpress.lk", "hsbc.lk", "peoplesbank.lk", "dfcc.lk", "seylan.lk", "sampath.lk", "combank.lk", "nationstrust.com", "dineandsave.visa.com", "hnb.lk", "ndbbank.com", "boc.lk"];
+  const url = raw && ALLOWED.some((h) => new URL(raw).hostname === h || new URL(raw).hostname.endsWith(`.${h}`)) ? raw : URLS[key];
   if (!url) return NextResponse.json({ error: "unknown" }, { status: 400 });
   try {
     const res = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (compatible; FlowState/1.0)", Accept: "*/*" }, cache: "no-store" });
