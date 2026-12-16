@@ -260,6 +260,8 @@ export function FeedSection({
           <p className="text-center text-[11px] text-neutral-600 pt-2">
             Updated {ago(entry.updatedAt)} · from {entry.source}
             {section === "food" && " · check the deal's page before you go"}
+            <br />
+            Press and hold an item for its full details
           </p>
         )}
       </div>
@@ -280,7 +282,8 @@ export function FeedSection({
           </motion.div>
         )}
       </AnimatePresence>
-    <AnimatePresence>
+
+      <AnimatePresence>
         {opened && (
           <DetailSheet
             key={opened.id}
