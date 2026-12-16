@@ -99,7 +99,7 @@ export function TopBar({
             "relative z-10 flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-colors select-none",
             viewMode === "calendar" ? "text-white" : "text-neutral-400 hover:text-white"
           )}
-          aria-label="Timeline Calendar view"
+          aria-label="Calendar view"
         >
           {viewMode === "calendar" && (
             <motion.div
@@ -109,7 +109,7 @@ export function TopBar({
             />
           )}
           <Calendar className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Timeline</span>
+          <span className="hidden sm:inline">Calendar</span>
         </button>
       </motion.div>
       )}
