@@ -8,6 +8,7 @@ import { getFormattedDate, formatFriendlyDate } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import {
   addDays,
+  compareByDateAndTime,
   formatLength,
   formatTime12,
   layoutTimedTasks,
@@ -28,6 +29,8 @@ interface CalendarTimelineViewProps {
   onSetTime?: (id: string, dueDate: string, dueTime: string) => void;
   /** Tap on an empty spot: add a task on that day at that time. */
   onQuickSchedule?: (dueDate: string, dueTime: string) => void;
+  /** Move every open overdue task to the given day (yyyy-mm-dd). */
+  onMoveOverdue?: (targetDate: string) => void;
 }
 
 /** Height of one hour on the day grid, in px. */
@@ -55,6 +58,7 @@ export function CalendarTimelineView({
   onTaskToggle,
   onSetTime,
   onQuickSchedule,
+  onMoveOverdue,
 }: CalendarTimelineViewProps) {
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
 
@@ -97,6 +101,17 @@ export function CalendarTimelineView({
     [dayTasks]
   );
   const blocks = useMemo(() => layoutTimedTasks(timedTasks), [timedTasks]);
+
+  // Open tasks from earlier days, shown on today only (as the Today list does).
+  const overdueTasks = useMemo(
+    () =>
+      isToday
+        ? tasks
+            .filter((t) => !t.isCompleted && !!t.dueDate && t.dueDate < today)
+            .sort(compareByDateAndTime)
+        : [],
+    [tasks, isToday, today]
+  );
 
   const openTimed = timedTasks.filter((t) => !t.isCompleted);
   const plannedMinutes = openTimed.reduce((sum, t) => sum + taskLength(t), 0);
@@ -240,6 +255,56 @@ export function CalendarTimelineView({
                   .join(" · ")}
           </p>
         </div>
+
+        {/* Overdue: open tasks from earlier days (today only) */}
+        {overdueTasks.length > 0 && (
+          <div className="mb-4 p-3 rounded-2xl bg-red-500/5 border border-red-500/30">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-red-300">
+                Overdue ({overdueTasks.length})
+              </p>
+              {onMoveOverdue && (
+                <button
+                  type="button"
+                  onClick={() => onMoveOverdue(today)}
+                  className="px-2.5 py-1.5 rounded-full bg-red-500 text-white text-[11px] font-semibold flex-shrink-0"
+                >
+                  Move all to today
+                </button>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              {overdueTasks.map((t) => {
+                const proj = projectMap.get(t.projectId);
+                return (
+                  <div key={t.id} className="flex items-center gap-2 p-2 rounded-xl bg-neutral-800/60 border border-neutral-700/60">
+                    <button
+                      type="button"
+                      onClick={() => onTaskToggle(t.id)}
+                      className="w-5 h-5 rounded-full border-2 border-neutral-500 flex-shrink-0 hover:border-red-400"
+                      aria-label={`Complete ${t.title}`}
+                    />
+                    <button type="button" onClick={() => onTaskPress(t.id)} className="min-w-0 flex-1 text-left">
+                      <p className="text-sm text-white truncate">{t.title}</p>
+                      <p className="flex items-center gap-1.5 text-[10px] text-neutral-400">
+                        <span className="text-red-300">
+                          {formatFriendlyDate(t.dueDate)}
+                          {t.dueTime ? ` ${formatTime12(t.dueTime)}` : ""}
+                        </span>
+                        {proj && (
+                          <>
+                            <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: proj.color }} />
+                            <span className="truncate">{proj.name}</span>
+                          </>
+                        )}
+                      </p>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Tasks with no time yet */}
         {anyTimeTasks.length > 0 && (

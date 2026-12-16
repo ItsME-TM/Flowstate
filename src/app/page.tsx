@@ -266,6 +266,7 @@ function FlowStateApp() {
                   onTaskToggle={toggleTaskComplete}
                   onSetTime={(id, dueDate, dueTime) => updateTask(id, { dueDate, dueTime })}
                   onQuickSchedule={(dueDate, dueTime) => openAddTaskWithPrefill({ dueDate, dueTime })}
+                  onMoveOverdue={rescheduleOverdueTasks}
                 />
               )}
             </motion.div>
