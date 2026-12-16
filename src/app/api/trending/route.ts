@@ -1,5 +1,5 @@
 // Trending feeds for Movies, TV, Food deals and Tech (Music stays on /api/songs).
-// Sources are free; Movies and TV use TMDB when TMDB_API_KEY is set, and Movies otherwise uses Wikipedia's most-read films. Answers are cached on Vercel for a few hours.
+// Sources are free; Movies and TV use TMDB when TMDB_API_KEY is set, and Movies otherwise uses Wikipedia's most-read new films. Answers are cached on Vercel for a few hours.
 import { NextResponse } from "next/server";
 import {
   blocks,
@@ -156,188 +156,103 @@ async function tmdbTrending(kind: "movie" | "tv"): Promise<TrendItem[] | null> {
 }
 
 // ---------- Movies without a key: the new films people are reading about most on Wikipedia ----------
-// Wikipedia's daily most-read list covers every film, whether it's in cinemas or on Netflix, Prime Video,
-// Disney+ or anywhere else. Wikidata adds the director, genres and who released it. Both are free with no key.
+// Wikipedia's daily "most read" list covers every film, whether it's in cinemas or on Netflix, Prime Video,
+// Disney+ or anywhere else. It comes from Wikipedia's cached feed, which is free with no key.
 
 const WIKI_HEADERS = { "User-Agent": "FlowState/1.0 (personal trending page)", Accept: "application/json" };
 
-async function wikiJson<T>(url: string): Promise<T | null> {
-  // Wikimedia slows down busy callers, so a refused call is tried once more after a short pause.
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const res = await fetch(url, { headers: WIKI_HEADERS, next: { revalidate: HOURS.movies * 3600 } });
-      if (res.ok) return (await res.json()) as T;
-      console.warn("wikimedia", res.status, url.slice(0, 140));
-      if (res.status !== 429 && res.status < 500) return null;
-    } catch (e) {
-      console.warn("wikimedia failed", String(e), url.slice(0, 140));
-    }
-    await new Promise((r) => setTimeout(r, 900));
-  }
-  return null;
-}
-
-/** Runs the calls a few at a time rather than all at once. */
-async function inTurns<T, R>(list: T[], size: number, run: (item: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = [];
-  for (const group of chunks(list, size)) out.push(...(await Promise.all(group.map(run))));
-  return out;
-}
-
-function chunks<T>(list: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
-  return out;
-}
-
-/** Views over the last three days for Wikipedia's most-read articles, keyed by title. */
-async function wikiMostRead(): Promise<Map<string, number>> {
-  const days = [1, 2, 3].map((back) => {
-    const d = new Date(Date.now() - back * 86_400_000);
-    return `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${String(d.getUTCDate()).padStart(2, "0")}`;
-  });
-  const lists = await Promise.all(
-    days.map((day) =>
-      wikiJson<{ items?: Array<{ articles?: Array<{ article: string; views: number }> }> }>(
-        `https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access/${day}`
-      )
-    )
-  );
-  const views = new Map<string, number>();
-  for (const list of lists) {
-    for (const a of list?.items?.[0]?.articles ?? []) {
-      if (a.article.includes(":") || a.article === "Main_Page") continue;
-      const title = a.article.replace(/_/g, " ");
-      views.set(title, (views.get(title) ?? 0) + a.views);
-    }
-  }
-  return views;
-}
-
-interface WikiPage {
+interface WikiRead {
+  title?: string;
   pageid?: number;
-  title: string;
+  views?: number;
   description?: string;
   extract?: string;
   thumbnail?: { source?: string };
-  pageprops?: { wikibase_item?: string };
-  missing?: boolean;
-}
-interface WikiQuery {
-  query?: { pages?: WikiPage[]; redirects?: Array<{ from: string; to: string }>; normalized?: Array<{ from: string; to: string }> };
+  originalimage?: { source?: string };
+  titles?: { normalized?: string };
+  content_urls?: { desktop?: { page?: string } };
 }
 
-const WIKI_API = "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&redirects=1";
-
-interface WikidataEntity {
-  labels?: { en?: { value?: string } };
-  claims?: Record<string, Array<{ mainsnak?: { datavalue?: { value?: { id?: string; time?: string } | string } } }>>;
+async function wikiDay(back: number): Promise<WikiRead[]> {
+  const d = new Date(Date.now() - back * 86_400_000);
+  const day = `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${String(d.getUTCDate()).padStart(2, "0")}`;
+  try {
+    const res = await fetch(`https://en.wikipedia.org/api/rest_v1/feed/featured/${day}`, {
+      headers: WIKI_HEADERS,
+      next: { revalidate: HOURS.movies * 3600 },
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { mostread?: { articles?: WikiRead[] } };
+    return data.mostread?.articles ?? [];
+  } catch {
+    return [];
+  }
 }
 
-async function wikidata(ids: string[], props: string): Promise<Record<string, WikidataEntity>> {
-  const parts = await inTurns(chunks(Array.from(new Set(ids)), 50), 2, (group) =>
-    wikiJson<{ entities?: Record<string, WikidataEntity> }>(
-      `https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&languages=en&languagefallback=1&props=${props}&ids=${group.join("|")}`
-    )
-  );
-  return Object.assign({}, ...parts.map((p) => p?.entities ?? {}));
-}
-
-function claimIds(entity: WikidataEntity | undefined, prop: string): string[] {
-  return (entity?.claims?.[prop] ?? []).flatMap((c) => {
-    const v = c.mainsnak?.datavalue?.value;
-    return typeof v === "object" && v?.id ? [v.id] : [];
-  });
-}
-
-function claimDate(entity: WikidataEntity | undefined, prop: string): string | undefined {
-  const days = (entity?.claims?.[prop] ?? []).flatMap((c) => {
-    const v = c.mainsnak?.datavalue?.value;
-    const m = typeof v === "object" ? v?.time?.match(/^\+(\d{4})-(\d{2})-(\d{2})/) : null;
-    return m && m[2] !== "00" && m[3] !== "00" ? [`${m[1]}-${m[2]}-${m[3]}`] : [];
-  });
-  return days.sort()[0];
-}
-
-/** "superhero film" -> "Superhero"; "science fiction film" -> "Science fiction". */
-function genreName(label: string): string {
-  const name = label.replace(/\s+(film|movie)s?$/i, "").trim();
-  return name ? name[0].toUpperCase() + name.slice(1) : label;
-}
-
-const FILM = /^(\d{4})\b[^.]*\bfilm\b/i;
-const NOT_A_FILM = /film series|franchise|filmmaker|film director|film producer|film festival|film award/i;
+const FILM = /\bfilm\b/i;
+const NOT_A_FILM = /film series|franchise|filmmaker|director|producer|actor|actress|festival|award|critic|composer|born|\d{4}[–-]\d{2,4}|list of/i;
+const KINDS: Array<[RegExp, string]> = [
+  [/superhero|marvel|dc studios/i, "Superhero"],
+  [/animated|animation/i, "Animated"],
+  [/horror/i, "Horror"],
+  [/christmas|holiday/i, "Christmas"],
+  [/documentary/i, "Documentary"],
+  [/science fiction|sci-fi/i, "Science fiction"],
+  [/comedy/i, "Comedy"],
+  [/thriller/i, "Thriller"],
+  [/action/i, "Action"],
+  [/musical/i, "Musical"],
+  [/indian|telugu|tamil|malayalam|hindi|kannada|bollywood/i, "Indian"],
+  [/drama|biographical/i, "Drama"],
+];
 
 async function wikipediaMovies(): Promise<TrendItem[]> {
-  const views = await wikiMostRead();
-  if (views.size === 0) return [];
-  const ranked = Array.from(views.entries()).sort((a, b) => b[1] - a[1]).slice(0, 500);
-
-  // Short descriptions say "2026 American film by …", which picks out the films.
-  const pages = (
-    await inTurns(chunks(ranked.map(([t]) => t), 50), 3, (group) =>
-      wikiJson<WikiQuery>(
-        `${WIKI_API}&prop=description|pageimages|pageprops&ppprop=wikibase_item&piprop=thumbnail&pithumbsize=400&pilicense=any&titles=${encodeURIComponent(group.join("|"))}`
-      )
-    )
-  ).flatMap((r) => {
-    const back = new Map<string, string>();
-    for (const n of [...(r?.query?.normalized ?? []), ...(r?.query?.redirects ?? [])]) back.set(n.to, back.get(n.from) ?? n.from);
-    return (r?.query?.pages ?? []).map((p) => ({ page: p, asked: back.get(p.title) ?? p.title }));
-  });
-
+  // The last ten days, so a film that trended earlier in the week still shows.
+  const days = await Promise.all(Array.from({ length: 10 }, (_, i) => wikiDay(i + 1)));
   const thisYear = new Date().getUTCFullYear();
-  const seen = new Set<number>();
-  const films = pages
-    .filter(({ page }) => {
-      const m = page.description?.match(FILM);
-      if (!m || page.missing || !page.pageid || NOT_A_FILM.test(page.description ?? "")) return false;
-      if (Number(m[1]) < thisYear - 1 || seen.has(page.pageid)) return false;
-      seen.add(page.pageid);
-      return true;
-    })
-    .map(({ page, asked }) => ({ page, views: views.get(asked) ?? views.get(page.title) ?? 0 }))
+  const films = new Map<string, { read: WikiRead; views: number; days: number }>();
+  for (const list of days) {
+    for (const a of list) {
+      const desc = a.description ?? "";
+      const title = a.title ?? "";
+      if (!title || !FILM.test(desc) || NOT_A_FILM.test(desc)) continue;
+      const year = Number(desc.match(/\b(19|20)\d{2}\b/)?.[0] ?? title.match(/\((\d{4}) film\)/)?.[1] ?? thisYear);
+      if (year < thisYear - 1) continue;
+      const seen = films.get(title);
+      if (seen) {
+        seen.views += a.views ?? 0;
+        seen.days += 1;
+      } else films.set(title, { read: a, views: a.views ?? 0, days: 1 });
+    }
+  }
+  return Array.from(films.values())
     .sort((a, b) => b.views - a.views)
-    .slice(0, 40);
-  if (films.length === 0) return [];
-
-  // Two-sentence summaries, director, genres, release date and who released it.
-  const intros = await inTurns(chunks(films.map((f) => f.page.pageid!), 20), 2, (group) =>
-    wikiJson<WikiQuery>(`${WIKI_API}&prop=extracts&exintro=1&explaintext=1&exsentences=2&exlimit=20&pageids=${group.join("|")}`)
-  );
-  const entities = await wikidata(films.flatMap((f) => (f.page.pageprops?.wikibase_item ? [f.page.pageprops.wikibase_item] : [])), "claims");
-  const summaries = new Map<number, string>();
-  for (const r of intros) for (const p of r?.query?.pages ?? []) if (p.pageid && p.extract) summaries.set(p.pageid, p.extract);
-  const linked = Object.values(entities).flatMap((e) => [...claimIds(e, "P57"), ...claimIds(e, "P136"), ...claimIds(e, "P750")]);
-  const labels = await wikidata(linked, "labels");
-  const label = (id: string) => labels[id]?.labels?.en?.value;
-
-  return films.map(({ page }, i): TrendItem => {
-    const entity = entities[page.pageprops?.wikibase_item ?? ""];
-    const title = page.title.replace(/\s*\((?:\d{4} )?(?:[\w-]+ )?film\)$/i, "");
-    const directors = claimIds(entity, "P57").map(label).filter(Boolean) as string[];
-    const genres = Array.from(new Set(claimIds(entity, "P136").map(label).filter(Boolean).map((g) => genreName(g!))));
-    const from = Array.from(new Set(claimIds(entity, "P750").map(label).filter(Boolean) as string[])).slice(0, 2);
-    const released = claimDate(entity, "P577");
-    const url = `https://en.wikipedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, "_"))}`;
-    return {
-      id: `movie-wiki-${page.pageid}`,
-      section: "movies",
-      title,
-      subtitle: directors.length ? `Directed by ${directors.slice(0, 2).join(" & ")}` : page.description,
-      summary: plainText(summaries.get(page.pageid!), 220),
-      image: safeUrl(page.thumbnail?.source),
-      url,
-      date: toIso(released),
-      group: genres[0],
-      badge: `#${i + 1}`,
-      note: from.length ? `From ${from.join(" and ")}` : undefined,
-      links: [
-        { label: "Trailer", url: youtubeSearch(`${title} official trailer`) },
-        { label: "Where to watch", url: `https://www.justwatch.com/lk/search?q=${encodeURIComponent(title)}` },
-      ],
-    };
-  });
+    .slice(0, 40)
+    .map(({ read, views }, i): TrendItem => {
+      const shown = (read.titles?.normalized ?? read.title ?? "").replace(/_/g, " ");
+      const title = shown.replace(/\s*\((?:\d{4} )?(?:[\w-]+ )?film\)$/i, "");
+      const desc = read.description ?? "";
+      const kind = KINDS.find(([re]) => re.test(desc))?.[1];
+      const url =
+        safeUrl(read.content_urls?.desktop?.page) ??
+        `https://en.wikipedia.org/wiki/${encodeURIComponent((read.title ?? shown).replace(/ /g, "_"))}`;
+      return {
+        id: `movie-wiki-${read.pageid ?? i}`,
+        section: "movies",
+        title,
+        subtitle: desc ? desc[0].toUpperCase() + desc.slice(1) : undefined,
+        summary: plainText(read.extract, 220),
+        image: safeUrl(read.thumbnail?.source ?? read.originalimage?.source),
+        url,
+        group: kind,
+        badge: `#${i + 1}`,
+        note: `${views >= 1_000_000 ? `${(views / 1_000_000).toFixed(1)}M` : `${Math.round(views / 1000)}K`} reads this week`,
+        links: [
+          { label: "Trailer", url: youtubeSearch(`${title} official trailer`) },
+          { label: "Where to watch", url: `https://www.justwatch.com/lk/search?q=${encodeURIComponent(title)}` },
+        ],
+      };
+    });
 }
 
 // ---------- Movies: Apple's US top movies chart ----------
@@ -853,7 +768,7 @@ async function movies(): Promise<Feed> {
   const trending = await tmdbTrending("movie");
   if (trending?.length) return { items: trending, source: `${TMDB_NOTE}, trending this week` };
   const read = await wikipediaMovies();
-  if (read.length >= 8) return { items: read, source: "New films people are reading about most on Wikipedia, with Wikidata" };
+  if (read.length >= 6) return { items: read, source: "New films people are reading about most on Wikipedia this week" };
   return { items: await appleMovies(), source: "Apple TV top movies (US)" };
 }
 

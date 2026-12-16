@@ -303,104 +303,107 @@ async function mazeDetails(id: string): Promise<TrendDetails | null> {
 
 // ---------- films from Wikipedia ----------
 
-const WIKI_HEADERS = { "User-Agent": "FlowState/1.0 (personal trending page)", Accept: "application/json" };
-
-interface WikidataEntity {
-  labels?: { en?: { value?: string } };
-  claims?: Record<string, Array<{ mainsnak?: { datavalue?: { value?: { id?: string; time?: string; amount?: string } | string } } }>>;
-}
-
-async function wikidata(ids: string[], props: string): Promise<Record<string, WikidataEntity>> {
-  const unique = Array.from(new Set(ids)).slice(0, 50);
-  if (unique.length === 0) return {};
-  const data = await getJson<{ entities?: Record<string, WikidataEntity> }>(
-    `https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&languages=en&languagefallback=1&props=${props}&ids=${unique.join("|")}`,
-    { headers: WIKI_HEADERS }
-  );
-  return data?.entities ?? {};
-}
-
-function claimValues(entity: WikidataEntity | undefined, prop: string) {
-  return (entity?.claims?.[prop] ?? []).map((c) => c.mainsnak?.datavalue?.value).filter((v) => typeof v === "object" && v) as Array<{
-    id?: string;
-    time?: string;
-    amount?: string;
-  }>;
-}
+const WIKI_HEADERS = { "User-Agent": "FlowState/1.0 (personal trending page)", Accept: "text/html" };
 
 /** Sections worth reading in the sheet, in the order they appear in the article. */
 const WIKI_SECTIONS = /^(premise|plot|synopsis|story|release|reception|critical response|box office)$/i;
+const FULL_SECTIONS = /^(premise|plot|synopsis|story)$/i;
 
-async function wikipediaDetails(pageid: string): Promise<TrendDetails | null> {
-  const data = await getJson<{
-    query?: { pages?: Array<{ title?: string; extract?: string; pageprops?: { wikibase_item?: string } }> };
-  }>(
-    `https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&prop=extracts|pageprops&ppprop=wikibase_item&explaintext=1&exsectionformat=wiki&pageids=${encodeURIComponent(pageid)}`,
-    { headers: WIKI_HEADERS }
-  );
-  const page = data?.query?.pages?.[0];
-  if (!page?.extract) return null;
+/** The article's title from its Wikipedia link. */
+function wikiTitle(url: string | null): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    if (u.hostname !== "en.wikipedia.org" || !u.pathname.startsWith("/wiki/")) return null;
+    const title = decodeURIComponent(u.pathname.slice(6));
+    return title && !title.includes(":") ? title : null;
+  } catch {
+    return null;
+  }
+}
 
-  // Split the article into its intro and its == sections ==.
+/** Plain text of an infobox value, split into its list items. */
+function infoboxValues(html: string): string[] {
+  const marked = html
+    .replace(/<br\s*\/?>/gi, "|")
+    .replace(/<\/li>/gi, "|")
+    .replace(/<\/div>/gi, "|");
+  return (plainText(marked, 2000) ?? "")
+    .replace(/\(\s*\d{4}-\d{2}-\d{2}\s*\)/g, "")
+    .split("|")
+    .map((v) => v.replace(/\s+/g, " ").trim())
+    .filter((v) => v.length > 0);
+}
+
+async function wikipediaDetails(url: string | null): Promise<TrendDetails | null> {
+  const title = wikiTitle(url);
+  if (!title) return null;
+  const raw = await getText(`https://en.wikipedia.org/api/rest_v1/page/html/${encodeURIComponent(title.replace(/ /g, "_"))}`, {
+    headers: WIKI_HEADERS,
+  });
+  if (!raw) return null;
+  // Footnote markers, hidden text and styles are dropped before reading.
+  const html = raw
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<sup\b[^>]*>[\s\S]*?<\/sup>/gi, " ")
+    .replace(/<span[^>]*display:\s*none[^>]*>[\s\S]*?<\/span>/gi, " ");
+
+  // The infobox: Directed by, Starring, Release date and the rest.
+  const box: Record<string, string[]> = {};
+  for (const m of html.matchAll(/<th[^>]*infobox-label[^>]*>([\s\S]*?)<\/th>\s*<td[^>]*infobox-data[^>]*>([\s\S]*?)<\/td>/gi)) {
+    const label = plainText(m[1], 60)?.toLowerCase();
+    if (label && !box[label]) box[label] = infoboxValues(m[2]);
+  }
+  const pick = (...labels: string[]) => labels.map((l) => box[l]).find((v) => v?.length) ?? [];
+
+  // The text: intro, then plot and a little on release and reception.
+  const body = html.replace(/<table\b[\s\S]*?<\/table>/gi, " ").replace(/<div[^>]*role="navigation"[\s\S]*?<\/div>/gi, " ");
   const paragraphs: string[] = [];
-  const people: string[] = [];
+  const cast: string[] = [];
   let section = "";
   let inSection = 0;
   let total = 0;
-  for (const raw of page.extract.split("\n")) {
-    const line = raw.trim();
-    if (!line) continue;
-    const heading = line.match(/^(=+)\s*(.*?)\s*=+$/);
-    if (heading) {
-      if (heading[1].length === 2) {
-        section = heading[2];
-        inSection = 0;
-        if (WIKI_SECTIONS.test(section)) paragraphs.push(`## ${section}`);
+  for (const m of body.matchAll(/<(h2|p|li)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
+    const tag = m[1].toLowerCase();
+    const text = plainText(m[2], 3000);
+    if (!text) continue;
+    if (tag === "h2") {
+      section = text;
+      inSection = 0;
+      if (WIKI_SECTIONS.test(section)) paragraphs.push(`## ${section}`);
+      continue;
+    }
+    if (tag === "li") {
+      if (/^cast$/i.test(section) && cast.length < 12) {
+        const person = text.split(/[:,.] /)[0].trim();
+        if (/ as /.test(person) && person.length <= 80) cast.push(person);
       }
       continue;
     }
-    if (/^cast$/i.test(section)) {
-      const person = line.split(/:\s/)[0].replace(/\s+/g, " ");
-      if (people.length < 12 && / as /.test(person) && person.length <= 80) people.push(person);
-      continue;
-    }
-    const keep = section === "" || (WIKI_SECTIONS.test(section) && (/^(premise|plot|synopsis|story)$/i.test(section) || inSection < 2));
-    if (!keep || line.length < 40 || total > 9000) continue;
-    paragraphs.push(line);
+    const keep = section === "" || (WIKI_SECTIONS.test(section) && (FULL_SECTIONS.test(section) || inSection < 2));
+    if (!keep || text.length < 40 || total > 9000) continue;
+    paragraphs.push(text);
     inSection += 1;
-    total += line.length;
+    total += text.length;
   }
   while (paragraphs.length && paragraphs[paragraphs.length - 1].startsWith("## ")) paragraphs.pop();
-  // Drop a heading left with nothing under it.
   const cleaned = paragraphs.filter((p, i) => !(p.startsWith("## ") && (paragraphs[i + 1] ?? "## ").startsWith("## ")));
 
-  const entity = (await wikidata(page.pageprops?.wikibase_item ? [page.pageprops.wikibase_item] : [], "claims"))[
-    page.pageprops?.wikibase_item ?? ""
-  ];
-  const ids = (prop: string) => claimValues(entity, prop).flatMap((v) => (v.id ? [v.id] : []));
-  const labels = await wikidata([...ids("P57"), ...ids("P136"), ...ids("P750")], "labels");
-  const names = (prop: string, n: number) =>
-    Array.from(new Set(ids(prop).map((id) => labels[id]?.labels?.en?.value).filter(Boolean) as string[])).slice(0, n);
-  const released = claimValues(entity, "P577")
-    .flatMap((v) => {
-      const m = v.time?.match(/^\+(\d{4})-(\d{2})-(\d{2})/);
-      return m && m[2] !== "00" && m[3] !== "00" ? [`${m[1]}-${m[2]}-${m[3]}`] : [];
-    })
-    .sort()[0];
-  const minutes = Number(claimValues(entity, "P2047")[0]?.amount ?? NaN);
-  const genres = names("P136", 3).map((g) => g.replace(/\s+film$/i, "")).map((g) => g[0].toUpperCase() + g.slice(1));
-
+  const starring = pick("starring");
+  const released = pick("release date", "release dates")[0];
   return {
     paragraphs: cleaned,
     facts: [
-      ...fact("Released", longDate(released)),
-      ...fact("Runtime", Number.isFinite(minutes) && minutes > 0 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : undefined),
-      ...fact("Genres", genres.join(", ")),
-      ...fact("Director", names("P57", 2).join(", ")),
-      ...fact("From", names("P750", 3).join(", ")),
+      ...fact("Released", released),
+      ...fact("Runtime", pick("running time")[0]),
+      ...fact("Director", pick("directed by").slice(0, 2).join(", ")),
+      ...fact("From", pick("distributed by", "production companies", "production company").slice(0, 3).join(", ")),
+      ...fact("Country", pick("country", "countries").slice(0, 2).join(", ")),
+      ...fact("Language", pick("language", "languages").slice(0, 2).join(", ")),
     ],
-    people: people.length ? people : undefined,
-    source: "Wikipedia and Wikidata",
+    people: cast.length ? cast : starring.length ? starring.slice(0, 12) : undefined,
+    source: "Wikipedia",
   };
 }
 
@@ -413,7 +416,7 @@ export async function GET(req: Request) {
   let details: TrendDetails | null = null;
   const tmdbId = id.match(/^(movie|tv)-tmdb-(\d+)$/);
   if (tmdbId) details = await tmdbDetails(tmdbId[1] as "movie" | "tv", tmdbId[2]);
-  else if (section === "movies" && /^movie-wiki-\d+$/.test(id)) details = await wikipediaDetails(id.slice(11));
+  else if (section === "movies" && /^movie-wiki-\d+$/.test(id)) details = await wikipediaDetails(params.get("url"));
   else if (section === "movies" && /^movie-\d+$/.test(id)) details = await appleDetails(id.slice(6));
   else if (section === "tv" && /^tv-\d+$/.test(id)) details = await mazeDetails(id.slice(3));
   else details = await pageDetails(section, params.get("url"));
