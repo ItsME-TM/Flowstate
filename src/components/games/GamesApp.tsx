@@ -27,6 +27,7 @@ import { CoverImage } from "@/components/shared/CoverImage";
 import { AppSwitcher } from "@/components/AppSwitcher";
 import type { AppView } from "@/lib/subApps";
 import { useGamesCloudSync } from "./useGamesCloudSync";
+import { FriendsButton, FriendsScreen } from "./GameFriends";
 
 // iPhone Safari gives date boxes a fixed minimum width and centred text, so they spill out of a
 // half-width column. appearance-none + min-w-0 lets them shrink to the column; the CSS in
@@ -677,6 +678,8 @@ export function GamesApp({ onSwitchApp }: GamesAppProps) {
   const [query, setQuery] = useState("");
   const [sheet, setSheet] = useState<{ gameId: string | null; status: GameStatus } | null>(null);
   const [finishingId, setFinishingId] = useState<string | null>(null);
+  const [showFriends, setShowFriends] = useState(false);
+  const [friendsSeen, setFriendsSeen] = useState(0);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -839,6 +842,7 @@ export function GamesApp({ onSwitchApp }: GamesAppProps) {
           >
             <Plus className="w-4 h-4" /> Add game
           </button>
+          <FriendsButton onClick={() => setShowFriends(true)} refreshKey={friendsSeen} />
           <AppSwitcher current="games" onSelect={onSwitchApp} />
         </div>
       </header>
@@ -967,6 +971,17 @@ export function GamesApp({ onSwitchApp }: GamesAppProps) {
                   }
                 : undefined
             }
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showFriends && (
+          <FriendsScreen
+            onClose={() => {
+              setShowFriends(false);
+              setFriendsSeen((n) => n + 1);
+            }}
           />
         )}
       </AnimatePresence>
