@@ -6,6 +6,7 @@ import { Clapperboard, Cpu, EyeOff, Heart, Tv, Undo2, UtensilsCrossed, type Luci
 import type { FeedSection as Section, TrendItem, TrendResponse } from "@/lib/trending";
 import { IOS_EASE } from "@/lib/animations";
 import { cn } from "@/lib/utils";
+import { DetailSheet } from "./DetailSheet";
 
 // Trending > Movies, TV, Food deals and Tech: one list each from /api/trending, with filter chips
 // (genre, channel, bank or news site), save and hide. Saved and hidden items stay on this device.
@@ -76,6 +77,7 @@ export function FeedSection({
   const [error, setError] = useState<Partial<Record<Section, string>>>({});
   const [lastHidden, setLastHidden] = useState<TrendItem | null>(null);
   const [ready, setReady] = useState(false);
+  const [opened, setOpened] = useState<TrendItem | null>(null);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -247,6 +249,7 @@ export function FeedSection({
                   canHide={filter !== "saved"}
                   onSave={() => toggleSave(item)}
                   onHide={() => hide(item)}
+                  onOpen={() => setOpened(item)}
                 />
               ))}
             </AnimatePresence>
@@ -256,7 +259,9 @@ export function FeedSection({
         {entry && filter !== "saved" && (
           <p className="text-center text-[11px] text-neutral-600 pt-2">
             Updated {ago(entry.updatedAt)} · from {entry.source}
-            {section === "food" && " · check the bank's page before you go"}
+            {section === "food" && " · check the deal's page before you go"}
+            <br />
+            Press and hold an item for its full details
           </p>
         )}
       </div>
@@ -277,6 +282,18 @@ export function FeedSection({
           </motion.div>
         )}
       </AnimatePresence>
+
+      <AnimatePresence>
+        {opened && (
+          <DetailSheet
+            key={opened.id}
+            item={opened}
+            saved={savedIds.has(opened.id)}
+            onSave={() => toggleSave(opened)}
+            onClose={() => setOpened(null)}
+          />
+        )}
+      </AnimatePresence>
     </>
   );
 }
@@ -287,14 +304,17 @@ function FeedRow({
   canHide,
   onSave,
   onHide,
+  onOpen,
 }: {
   item: TrendItem;
   saved: boolean;
   canHide: boolean;
   onSave: () => void;
   onHide: () => void;
+  onOpen: () => void;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
+  const hold = useLongPress(onOpen);
   const Icon = EMPTY_ICON[item.section];
   const poster = item.section === "movies" || item.section === "tv";
   const meta =
@@ -314,7 +334,12 @@ function FeedRow({
       initial={false}
       exit={{ opacity: 0, height: 0, marginTop: 0 }}
       transition={{ duration: 0.2, ease: IOS_EASE }}
-      className="p-2.5 rounded-2xl bg-neutral-900/70 border border-neutral-800"
+      {...hold.handlers}
+      style={{ WebkitTouchCallout: "none" }}
+      className={cn(
+        "p-2.5 rounded-2xl bg-neutral-900/70 border border-neutral-800 select-none transition-transform duration-200",
+        hold.pressing && "scale-[0.98] border-pink-500/40"
+      )}
     >
       <div className="flex gap-3">
         <a
@@ -391,4 +416,64 @@ function FeedRow({
       )}
     </motion.li>
   );
+}
+
+/**
+ * Press and hold (about half a second) opens the full details. A long press on a phone
+ * also fires the browser's own menu and, on release, a click on the link under the
+ * finger; both are swallowed so only the details open. Right-click does the same on a computer.
+ */
+function useLongPress(onLongPress: () => void) {
+  const timer = useRef<number | null>(null);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const fired = useRef(false);
+  const [pressing, setPressing] = useState(false);
+
+  const cancel = useCallback(() => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+    start.current = null;
+    setPressing(false);
+  }, []);
+
+  useEffect(() => cancel, [cancel]);
+
+  const fire = useCallback(() => {
+    cancel();
+    fired.current = true;
+    navigator.vibrate?.(10);
+    onLongPress();
+  }, [cancel, onLongPress]);
+
+  const handlers = {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      // The heart and hide buttons keep their own tap.
+      if ((e.target as HTMLElement).closest("button")) return;
+      fired.current = false;
+      start.current = { x: e.clientX, y: e.clientY };
+      setPressing(true);
+      timer.current = window.setTimeout(fire, 480);
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      if (!start.current) return;
+      if (Math.abs(e.clientX - start.current.x) > 10 || Math.abs(e.clientY - start.current.y) > 10) cancel();
+    },
+    onPointerUp: cancel,
+    onPointerCancel: cancel,
+    onPointerLeave: cancel,
+    onContextMenu: (e: React.MouseEvent) => {
+      e.preventDefault();
+      if (!fired.current) fire();
+    },
+    onClickCapture: (e: React.MouseEvent) => {
+      if (fired.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        fired.current = false;
+      }
+    },
+  };
+
+  return { handlers, pressing };
 }

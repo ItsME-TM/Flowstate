@@ -32,6 +32,20 @@ export interface TrendItem {
   links?: TrendLink[];
 }
 
+/** Full details shown when an item is pressed and held. */
+export interface DetailFact {
+  label: string;
+  value: string;
+}
+
+export interface TrendDetails {
+  /** Plain paragraphs; a line starting "## " is a heading. */
+  paragraphs: string[];
+  facts: DetailFact[];
+  people?: string[];
+  source?: string;
+}
+
 export interface TrendResponse {
   section: FeedSection;
   items: TrendItem[];
