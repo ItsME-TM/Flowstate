@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Clapperboard, Cpu, Music2, RefreshCw, TrendingUp, Tv, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import { Clapperboard, Cpu, Music2, RefreshCw, Swords, TrendingUp, Tv, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import { AppSwitcher } from "@/components/AppSwitcher";
 import { MusicSection } from "@/components/songs/MusicSection";
 import { FeedSection } from "@/components/trending/FeedSection";
@@ -20,6 +20,7 @@ const SECTIONS: Array<{ id: TrendSection; label: string; icon: LucideIcon; blurb
   { id: "tv", label: "TV", icon: Tv, blurb: "Shows with new episodes this week" },
   { id: "food", label: "Food deals", icon: UtensilsCrossed, blurb: "Restaurant card offers in Sri Lanka" },
   { id: "tech", label: "Tech", icon: Cpu, blurb: "Latest tech news" },
+  { id: "ufc", label: "UFC", icon: Swords, blurb: "Upcoming UFC events and fight cards" },
 ];
 
 function isSection(value: unknown): value is TrendSection {
@@ -28,7 +29,7 @@ function isSection(value: unknown): value is TrendSection {
 
 export function TrendingApp({ onSwitchApp }: { onSwitchApp: (view: AppView) => void }) {
   const [section, setSection] = useState<TrendSection>("music");
-  const [ticks, setTicks] = useState<Record<TrendSection, number>>({ music: 0, movies: 0, tv: 0, food: 0, tech: 0 });
+  const [ticks, setTicks] = useState<Record<TrendSection, number>>({ music: 0, movies: 0, tv: 0, food: 0, tech: 0, ufc: 0 });
   const [loading, setLoading] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
 
@@ -94,7 +95,7 @@ export function TrendingApp({ onSwitchApp }: { onSwitchApp: (view: AppView) => v
           </div>
         </div>
 
-        <nav className="grid grid-cols-5 gap-1 mt-3 max-w-3xl mx-auto" aria-label="Trending sections">
+        <nav className="grid grid-cols-6 gap-1 mt-3 max-w-3xl mx-auto" aria-label="Trending sections">
           {SECTIONS.map(({ id, label, icon: Icon }) => {
             const on = id === section;
             return (

@@ -26,7 +26,18 @@ function itemFacts(item: TrendItem): DetailFact[] {
       ...(when ? [{ label: "Published", value: when }] : []),
     ];
   }
+  if (item.section === "ufc") {
+    return [
+      ...(item.times ?? []).map((t) => ({ label: t.label, value: localTime(t.at) })),
+      ...(item.subtitle ? [{ label: "Where", value: item.subtitle }] : []),
+    ];
+  }
   return [];
+}
+
+/** A UFC start time in the reader's own time zone, e.g. "Sun 17 Jan, 5:30 am". */
+export function localTime(at: string): string {
+  return new Date(at).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
 }
 
 export function DetailSheet({
@@ -49,6 +60,7 @@ export function DetailSheet({
     if (memo.has(item.id)) return;
     const controller = new AbortController();
     const query = new URLSearchParams({ section: item.section, id: item.id, ...(item.url ? { url: item.url } : {}) });
+    if (item.section === "ufc") query.set("tz", Intl.DateTimeFormat().resolvedOptions().timeZone);
     fetch(`/api/trending/details?${query.toString()}`, { signal: controller.signal })
       .then(async (res) => {
         const data = (await res.json()) as TrendDetails & { error?: string };

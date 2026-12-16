@@ -51,3 +51,22 @@ export async function sendTelegramTest() {
   const { error } = await client().rpc("telegram_send_my_test");
   if (error) throw error;
 }
+
+export interface UfcReminderStatus {
+  /** Reminders for UFC events are on for this account. */
+  on: boolean;
+  /** This account has a Telegram chat linked and reminders enabled. */
+  linked: boolean;
+}
+
+/** Fails when the UFC reminder setup isn't in the database yet; the switch then stays hidden. */
+export async function getUfcReminders(): Promise<UfcReminderStatus> {
+  const { data, error } = await client().rpc("ufc_my_reminders");
+  if (error) throw error;
+  return data as UfcReminderStatus;
+}
+
+export async function setUfcReminders(on: boolean) {
+  const { error } = await client().rpc("ufc_set_my_reminders", { p_on: on });
+  if (error) throw error;
+}

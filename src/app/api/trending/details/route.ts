@@ -2,6 +2,7 @@
 // plot, cast and where to watch for movies and shows, the full article for tech news,
 // and the full terms for a food deal. Pages are read only from the sources the lists use.
 import { NextResponse } from "next/server";
+import { fightLine, ufcEvent } from "@/lib/ufc";
 import { decodeEntities, isFeedSection, plainText, type DetailFact, type FeedSection, type TrendDetails } from "@/lib/trending";
 
 export const revalidate = 21600;
@@ -15,6 +16,7 @@ const ALLOWED_HOSTS: Record<FeedSection, RegExp> = {
   tv: /^$/,
   tech: /(^|\.)(theverge\.com|techcrunch\.com|engadget\.com)$/i,
   food: /(^|\.)(mypromo\.lk|dfcc\.lk|americanexpress\.lk|nationstrust\.com|anybanq\.lk)$/i,
+  ufc: /(^|\.)ufc\.com$/i,
 };
 
 async function getText(url: string, init: RequestInit = {}): Promise<string | null> {
@@ -419,6 +421,41 @@ async function wikipediaDetails(url: string | null): Promise<TrendDetails | null
   };
 }
 
+// ---------- UFC: the full fight card ----------
+
+function validZone(tz: string | null): string {
+  if (!tz) return "UTC";
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: tz });
+    return tz;
+  } catch {
+    return "UTC";
+  }
+}
+
+async function ufcDetails(id: string, tz: string): Promise<TrendDetails | null> {
+  const event = await ufcEvent(id.slice(4), HOURS);
+  if (!event) return null;
+  const when = (at: string | undefined) =>
+    at
+      ? new Date(at).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: tz })
+      : undefined;
+  const paragraphs: string[] = [];
+  const names = [...new Set(event.fights.map((f) => f.card))];
+  for (const name of names) {
+    const card = event.cards.find((c) => c.name === name);
+    const time = when(card?.at);
+    paragraphs.push(`## ${name}${time ? ` · ${time}` : ""}`);
+    paragraphs.push(...event.fights.filter((f) => f.card === name).map(fightLine));
+  }
+  const on = [...new Set(event.cards.map((c) => c.on).filter(Boolean))].join(", ");
+  return {
+    paragraphs,
+    facts: [...fact("Fights", event.fights.length || undefined), ...fact("Watch on", on)],
+    source: "UFC.com",
+  };
+}
+
 export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   const section = params.get("section");
@@ -431,6 +468,7 @@ export async function GET(req: Request) {
   else if (section === "movies" && /^movie-wiki-\d+$/.test(id)) details = await wikipediaDetails(params.get("url"));
   else if (section === "movies" && /^movie-\d+$/.test(id)) details = await appleDetails(id.slice(6));
   else if (section === "tv" && /^tv-\d+$/.test(id)) details = await mazeDetails(id.slice(3));
+  else if (section === "ufc" && /^ufc-[a-z0-9-]+$/.test(id)) details = await ufcDetails(id, validZone(params.get("tz")));
   else details = await pageDetails(section, params.get("url"));
 
   if (!details || (details.paragraphs.length === 0 && details.facts.length === 0)) {
