@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  Activity,
   Check,
   ChevronRight,
   Flame,
@@ -47,6 +48,7 @@ import { cn } from "@/lib/utils";
 import type { TrainingDayStats } from "@/lib/workoutLog";
 import type { FighterExercise } from "@/lib/fighterExercises";
 import { caloriesFromMetSeconds, getIntervalMet } from "@/lib/calories";
+import { getSessionBodyParts } from "@/lib/sessionMuscles";
 
 export interface CloudSyncNote {
   text: string;
@@ -134,6 +136,9 @@ export function DailySessionView({
       ),
     [today, completedLessonIds, sessionLengthMinutes, sessionDates, exerciseCatalog]
   );
+
+  // Which body parts today's plan trains most, shown on the plan card.
+  const bodyParts = useMemo(() => getSessionBodyParts(session, exerciseCatalog).slice(0, 4), [session, exerciseCatalog]);
 
   const [skipWarmup, setSkipWarmup] = useState(false);
   const [phase, setPhase] = useState<SessionPhase>("overview");
@@ -423,6 +428,11 @@ export function DailySessionView({
                   <p className="text-sm font-extrabold text-white leading-tight truncate">
                     {isPrep ? playlist[0]?.label : currentInterval?.label}
                   </p>
+                  {!isPrep && !isRest && currentInterval?.muscles && (
+                    <p className="text-[10px] text-sky-300/90 leading-snug truncate mt-0.5">
+                      Works: {currentInterval.muscles}
+                    </p>
+                  )}
                   {!isPrep && currentInterval?.tip && (
                     <p className="text-[11px] text-amber-200/80 leading-snug line-clamp-2 mt-0.5">
                       {currentInterval.tip}
@@ -589,6 +599,31 @@ export function DailySessionView({
               ))}
             </div>
           </div>
+
+          {bodyParts.length > 0 && (
+            <div className="p-2.5 rounded-xl bg-neutral-950/70 border border-neutral-800 space-y-1.5">
+              <p className="flex items-center gap-1.5 text-[11px] font-semibold text-neutral-300">
+                <Activity className="w-3.5 h-3.5 text-sky-400" />
+                Works most today
+              </p>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+                {bodyParts.map((share) => (
+                  <div key={share.part} className="min-w-0">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-white font-semibold truncate">{share.label}</span>
+                      <span className="font-mono text-neutral-400">{share.percent}%</span>
+                    </div>
+                    <div className="h-1 mt-0.5 rounded-full bg-neutral-800 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-sky-400"
+                        style={{ width: `${Math.round((share.percent / bodyParts[0].percent) * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="space-y-1.5">
             {session.blocks.map((block: SessionBlock) => {

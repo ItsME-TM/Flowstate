@@ -395,7 +395,7 @@ export const CURRICULUM_UNITS: CurriculumUnit[] = [
         subtitle: "Protect the jawline and keep elbows tight",
         xpReward: 25,
         durationLabel: "2 min",
-        sequence: ["guard", "parry-check"],
+        sequence: ["guard", "parry"],
         moveIds: ["stance", "parry-check"],
         quiz: {
           prompt: "Where should your elbows sit in a solid kickboxing guard?",
@@ -567,7 +567,7 @@ export const CURRICULUM_UNITS: CurriculumUnit[] = [
         subtitle: "Deflect jabs and block low kicks with your shin",
         xpReward: 35,
         durationLabel: "3 min",
-        sequence: ["parry-check", "shin-check"],
+        sequence: ["parry", "shin-check"],
         moveIds: ["parry-check", "shin-check"],
         quiz: {
           prompt: "How should you angle your shin when checking a roundhouse kick?",
@@ -891,7 +891,7 @@ export const HOME_WORKOUTS: WorkoutProgram[] = [
       { callout: "1 - 2 - 3 - Roundhouse", spoken: "One, two, hook, roundhouse kick!", sequence: ["jab", "cross", "lead-hook", "roundhouse"] },
       { callout: "Teep - 2 - 3", spoken: "Teep, cross, lead hook!", sequence: ["teep", "cross", "lead-hook"] },
       { callout: "1 - 2 - Switch Kick", spoken: "One, two, switch kick!", sequence: ["jab", "cross", "switch-kick"] },
-      { callout: "Parry - 2 - Knee", spoken: "Parry, cross, spear knee!", sequence: ["parry-check", "cross", "knee"] },
+      { callout: "Parry - 2 - Knee", spoken: "Parry, cross, spear knee!", sequence: ["parry", "cross", "knee"] },
     ],
     finisherNote: "Stay on the balls of your feet during rest — breathe in nose, out mouth.",
   },
@@ -964,7 +964,7 @@ export const HOME_WORKOUTS: WorkoutProgram[] = [
     combos: [
       { callout: "Slip - 2 - 3", spoken: "Slip, cross, hook!", sequence: ["slip-right", "cross", "lead-hook"] },
       { callout: "Roll - 3 - 4", spoken: "Roll under, hook, hook!", sequence: ["weave", "lead-hook", "rear-hook"] },
-      { callout: "Parry - 1 - 2", spoken: "Parry, one, two!", sequence: ["parry-check", "jab", "cross"] },
+      { callout: "Parry - 1 - 2", spoken: "Parry, one, two!", sequence: ["parry", "jab", "cross"] },
       { callout: "1 - 2 - Pivot", spoken: "One, two, pivot out!", sequence: ["jab", "cross", "pivot-step"] },
       { callout: "Shin Check - 1 - 2", spoken: "Shin check, one, two!", sequence: ["shin-check", "jab", "cross"] },
       { callout: "1 - 2 - Lean - 2", spoken: "One, two, lean back, cross!", sequence: ["jab", "cross", "lean-off-line", "cross"] },

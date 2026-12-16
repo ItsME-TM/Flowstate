@@ -23,7 +23,7 @@ export const FIGHTER_PACKED_CLIPS_FILE = "clips.json";
 // Model files are stored in the browser's Cache Storage after the first visit.
 // Bump the version whenever character.fbx or clips.json change, so browsers fetch the new files.
 export const FIGHTER_ASSET_CACHE_PREFIX = "flowstate-fighter-";
-export const FIGHTER_ASSET_CACHE_VERSION = 6;
+export const FIGHTER_ASSET_CACHE_VERSION = 7;
 export const FIGHTER_ASSET_CACHE_NAME = `${FIGHTER_ASSET_CACHE_PREFIX}v${FIGHTER_ASSET_CACHE_VERSION}`;
 
 export interface FighterClipSpec {
@@ -58,7 +58,11 @@ export const FIGHTER_CLIPS: Record<AnimPoseKey, FighterClipSpec> = {
   "slip-left": { file: "slip-left.fbx", mixamoSearch: "Dodging To The Right In Place (Mirror on)", apexFraction: 0.4 },
   "slip-right": { file: "slip-right.fbx", mixamoSearch: "Dodging To The Right In Place", apexFraction: 0.4 },
   weave: { file: "weave.fbx", mixamoSearch: "Boxing Dodge Advance", apexFraction: 0.45 },
-  "parry-check": { file: "parry-check.fbx", mixamoSearch: "Body Block", apexFraction: 0.3 },
+  parry: { file: "parry.fbx", mixamoSearch: "Body Block", apexFraction: 0.3 },
+  // Built in clips.json from two clips: the arms and torso of "Body Block" (the parry) on the legs of
+  // "shin-check", so the lead knee comes up for the check. "Body Block" alone never lifted the leg.
+  // After rebuilding clips.json, run scripts/compose-parry-check.py again to rebuild this clip.
+  "parry-check": { file: "parry-check.fbx", mixamoSearch: "Body Block + Lead shin check", apexFraction: 0.4 },
   teep: { file: "teep.fbx", mixamoSearch: "Male Thrust Kick With The Lead Foot", apexFraction: 0.45 },
   roundhouse: { file: "roundhouse.fbx", mixamoSearch: "Roundhouse Kick With The Rear Foot", apexFraction: 0.5 },
   "switch-kick": { file: "switch-kick.fbx", mixamoSearch: "Roundhouse Kick With Front Foot Advancing", apexFraction: 0.55 },

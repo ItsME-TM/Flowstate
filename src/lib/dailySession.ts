@@ -368,6 +368,7 @@ function buildFighterBodyBlock(
         sequence: [exercise.animKey],
         tip: exercise.cues[0],
         met: exercise.met,
+        muscles: exercise.muscles,
       });
       intervals.push({
         label: "Rest",
