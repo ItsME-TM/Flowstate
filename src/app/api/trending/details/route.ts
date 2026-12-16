@@ -84,7 +84,7 @@ function pageParagraphs(html: string): string[] {
     if (!text || seen.has(text) || BOILERPLATE.test(text)) continue;
     if (!heading && text.length < (m[1].toLowerCase() === "p" ? 25 : 12)) continue;
     // Body text ends like a sentence; the site's own headline links don't.
-    if (!heading && m[1].toLowerCase() === "p" && !SENTENCE_END.test(text)) continue;
+    if (!heading && m[1].toLowerCase() === "p" && text.length < 90 && !SENTENCE_END.test(text)) continue;
     if (heading && text.length < 4) continue;
     seen.add(text);
     out.push(heading ? `## ${text}` : text);
