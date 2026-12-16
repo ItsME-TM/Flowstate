@@ -30,6 +30,7 @@ const URLS = [
 export async function GET(req: Request) {
   const only = new URL(req.url).searchParams.get("u");
   const show = new URL(req.url).searchParams.get("show");
+  const find = new URL(req.url).searchParams.get("find");
   const list = only ? [only] : URLS;
   const out = await Promise.all(
     list.map(async (url) => {
@@ -51,6 +52,9 @@ export async function GET(req: Request) {
             offer: count("offer"), deal: count("deal"), pct: count("%"), rs: count("rs."), next: count("__next_data__"),
           },
           apis,
+          hits: find
+            ? Array.from(text.matchAll(new RegExp(find, "gi"))).slice(0, 40).map((m) => text.slice(Math.max(0, (m.index ?? 0) - 150), (m.index ?? 0) + 250))
+            : undefined,
           sample: show ? text.slice(Number(show) || 0, (Number(show) || 0) + 6000) : undefined,
         };
       } catch (e) {
