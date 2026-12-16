@@ -100,14 +100,15 @@ export async function ufcUpcoming(revalidateHours = 6): Promise<UfcEvent[]> {
       text(chunk.match(/c-card-event--result__headline[^>]*>([\s\S]*?)<\/h3>/)?.[1]) ??
       decodeEntities(chunk.match(/data-fight-label="([^"]+)"/)?.[1] ?? "") ??
       undefined;
-    const venue =
+    const venueRaw =
       text(chunk.match(/c-card-event--result__location[^>]*>([\s\S]*?)<\/div>\s*<\/div>/)?.[1]) ??
       text(chunk.match(/field--name-venue[^>]*>([\s\S]*?)<\/div>/)?.[1]);
+    const venue = venueRaw?.replace(/\s+,/g, ",").replace(/\s+/g, " ").trim();
     const image = chunk.match(/<img[^>]+src="(https:\/\/ufc\.com\/images\/[^"]+)"/)?.[1];
     events.push({
       slug,
       name: eventName(slug),
-      headline: headline || undefined,
+      headline: headline && !/^TBD vs TBD$/i.test(headline) ? headline : undefined,
       startsAt,
       mainCardAt: main,
       venue: venue || undefined,
@@ -120,33 +121,26 @@ export async function ufcUpcoming(revalidateHours = 6): Promise<UfcEvent[]> {
   return events.sort((a, b) => a.startsAt.localeCompare(b.startsAt)).slice(0, 12);
 }
 
-const CARD_IDS: Array<[string, string]> = [
-  ["main-card", "Main Card"],
-  ["prelims-card", "Prelims"],
-  ["early-prelims", "Early Prelims"],
-];
-
-/** The full fight card of one event, with each part's start time. */
+/** The full fight card of one event, with each part's start time when UFC has set it. */
 export async function ufcEvent(slug: string, revalidateHours = 6): Promise<Pick<UfcEvent, "cards" | "fights" | "headline" | "venue"> | null> {
   if (!/^[a-z0-9-]+$/i.test(slug)) return null;
   const html = await page(`/event/${slug}`, revalidateHours);
   if (!html) return null;
 
-  // Where each part of the card begins in the page.
-  const starts = CARD_IDS.flatMap(([id, name]) => {
-    const at = html.search(new RegExp(`id="${id}"`));
-    return at >= 0 ? [{ at, name }] : [];
-  }).sort((a, b) => a.at - b.at);
-
-  const cards: UfcCard[] = starts.map(({ at, name }, i) => {
-    const part = html.slice(at, starts[i + 1]?.at ?? at + 4000);
-    const head = part.slice(0, 4000);
+  // Each part of the card (Main Card, Prelims, Early Prelims) opens with a broadcaster block that
+  // carries its name and start time. Far-off events have one unnamed block for the whole card.
+  const starts = [...html.matchAll(/class="c-event-fight-card-broadcaster__container"/g)].map((m) => {
+    const at = m.index ?? 0;
+    const head = html.slice(at, at + 2500);
+    const name = text(head.match(/broadcaster__card-title[^>]*>([\s\S]*?)<\/div>/)?.[1]);
     return {
-      name,
-      at: iso(head.match(/c-event-fight-card-broadcaster__time[^>]*data-timestamp="(\d+)"/)?.[1]),
-      on: text(head.match(/c-event-fight-card-broadcaster__name[^>]*>([\s\S]*?)<\/div>/)?.[1]),
+      at,
+      name: name || "Fight card",
+      time: iso(head.match(/broadcaster__time[^>]*data-timestamp="(\d+)"/)?.[1]),
+      on: text(head.match(/broadcaster__name[^>]*>([\s\S]*?)<\/div>/)?.[1]),
     };
   });
+  const cards: UfcCard[] = starts.map((s) => ({ name: s.name, at: s.time, on: s.on || undefined }));
 
   const fights: UfcFight[] = [];
   const blocks = html.split(/class="c-listing-fight"/).slice(1);
@@ -155,10 +149,8 @@ export async function ufcEvent(slug: string, revalidateHours = 6): Promise<Pick<
     const card = [...starts].reverse().find((s) => s.at <= offset)?.name ?? "Fight card";
     offset += block.length + 'class="c-listing-fight"'.length;
     const name = (side: "red" | "blue") => {
-      const m = block.match(
-        new RegExp(`c-listing-fight__corner-name--${side}"[\\s\\S]*?<\\/div>`)
-      )?.[0];
-      return text(m?.replace(/<\/span>/g, " </span>"))?.replace(/\s+/g, " ");
+      const m = block.match(new RegExp(`c-listing-fight__corner-name--${side}"[^>]*>([\\s\\S]*?)<\\/div>`))?.[1];
+      return text(m?.replace(/<\/span>/g, " </span>"))?.replace(/\s+/g, " ").trim();
     };
     const red = name("red");
     const blue = name("blue");

@@ -154,6 +154,14 @@ declare
   v_text   text;
   v_sent   integer := 0;
 begin
+  -- Most minutes nothing is due: stop after one small look at the events table.
+  if not exists (
+    select 1 from public.ufc_events
+    where starts_at > now() - interval '5 minutes' and starts_at < now() + interval '2 days'
+  ) or not exists (select 1 from public.ufc_reminder_users) then
+    return 0;
+  end if;
+
   for s in
     select t.* from public.telegram_settings t
     join public.ufc_reminder_users u on u.user_id = t.user_id
@@ -182,10 +190,11 @@ begin
                             || coalesce(' <i>(' || public.telegram_html_escape(f->>'weight') || ')</i>', ''), E'\n' order by n)
             into v_fights
           from jsonb_array_elements(ev.fights) with ordinality as x(f, n)
-          where f->>'card' = 'Main Card';
+          -- The main card when UFC has split the card, otherwise the top five fights.
+          where case when ev.fights @> '[{"card": "Main Card"}]' then f->>'card' = 'Main Card' else n <= 5 end;
           v_text := '🥊 Tomorrow: ' || v_title || E'\n' || v_times
                     || coalesce(E'\n' || public.telegram_html_escape(ev.venue), '')
-                    || coalesce(E'\n\n<b>Main card</b>\n' || v_fights, '');
+                    || coalesce(E'\n\n<b>Fights</b>\n' || v_fights, '');
           perform public.telegram_send(s.chat_id, v_text);
           insert into public.telegram_sent (user_id, key) values (s.user_id, v_key) on conflict do nothing;
           v_sent := v_sent + 1;
