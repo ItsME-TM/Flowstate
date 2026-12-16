@@ -299,6 +299,109 @@ async function mazeDetails(id: string): Promise<TrendDetails | null> {
 
 // ---------- route ----------
 
+// ---------- films from Wikipedia ----------
+
+const WIKI_HEADERS = { "User-Agent": "FlowState/1.0 (personal trending page)", Accept: "application/json" };
+
+interface WikidataEntity {
+  labels?: { en?: { value?: string } };
+  claims?: Record<string, Array<{ mainsnak?: { datavalue?: { value?: { id?: string; time?: string; amount?: string } | string } } }>>;
+}
+
+async function wikidata(ids: string[], props: string): Promise<Record<string, WikidataEntity>> {
+  const unique = Array.from(new Set(ids)).slice(0, 50);
+  if (unique.length === 0) return {};
+  const data = await getJson<{ entities?: Record<string, WikidataEntity> }>(
+    `https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&languages=en&props=${props}&ids=${unique.join("|")}`,
+    { headers: WIKI_HEADERS }
+  );
+  return data?.entities ?? {};
+}
+
+function claimValues(entity: WikidataEntity | undefined, prop: string) {
+  return (entity?.claims?.[prop] ?? []).map((c) => c.mainsnak?.datavalue?.value).filter((v) => typeof v === "object" && v) as Array<{
+    id?: string;
+    time?: string;
+    amount?: string;
+  }>;
+}
+
+/** Sections worth reading in the sheet, in the order they appear in the article. */
+const WIKI_SECTIONS = /^(premise|plot|synopsis|story|release|reception|critical response|box office)$/i;
+
+async function wikipediaDetails(pageid: string): Promise<TrendDetails | null> {
+  const data = await getJson<{
+    query?: { pages?: Array<{ title?: string; extract?: string; pageprops?: { wikibase_item?: string } }> };
+  }>(
+    `https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&prop=extracts|pageprops&ppprop=wikibase_item&explaintext=1&exsectionformat=wiki&pageids=${encodeURIComponent(pageid)}`,
+    { headers: WIKI_HEADERS }
+  );
+  const page = data?.query?.pages?.[0];
+  if (!page?.extract) return null;
+
+  // Split the article into its intro and its == sections ==.
+  const paragraphs: string[] = [];
+  const people: string[] = [];
+  let section = "";
+  let inSection = 0;
+  let total = 0;
+  for (const raw of page.extract.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    const heading = line.match(/^(=+)\s*(.*?)\s*=+$/);
+    if (heading) {
+      if (heading[1].length === 2) {
+        section = heading[2];
+        inSection = 0;
+        if (WIKI_SECTIONS.test(section)) paragraphs.push(`## ${section}`);
+      }
+      continue;
+    }
+    if (/^cast$/i.test(section)) {
+      const person = line.split(/:\s/)[0].replace(/\s+/g, " ");
+      if (people.length < 12 && / as /.test(person) && person.length <= 80) people.push(person);
+      continue;
+    }
+    const keep = section === "" || (WIKI_SECTIONS.test(section) && (/^(premise|plot|synopsis|story)$/i.test(section) || inSection < 2));
+    if (!keep || line.length < 40 || total > 9000) continue;
+    paragraphs.push(line);
+    inSection += 1;
+    total += line.length;
+  }
+  while (paragraphs.length && paragraphs[paragraphs.length - 1].startsWith("## ")) paragraphs.pop();
+  // Drop a heading left with nothing under it.
+  const cleaned = paragraphs.filter((p, i) => !(p.startsWith("## ") && (paragraphs[i + 1] ?? "## ").startsWith("## ")));
+
+  const entity = (await wikidata(page.pageprops?.wikibase_item ? [page.pageprops.wikibase_item] : [], "claims"))[
+    page.pageprops?.wikibase_item ?? ""
+  ];
+  const ids = (prop: string) => claimValues(entity, prop).flatMap((v) => (v.id ? [v.id] : []));
+  const labels = await wikidata([...ids("P57"), ...ids("P136"), ...ids("P750")], "labels");
+  const names = (prop: string, n: number) =>
+    Array.from(new Set(ids(prop).map((id) => labels[id]?.labels?.en?.value).filter(Boolean) as string[])).slice(0, n);
+  const released = claimValues(entity, "P577")
+    .flatMap((v) => {
+      const m = v.time?.match(/^\+(\d{4})-(\d{2})-(\d{2})/);
+      return m && m[2] !== "00" && m[3] !== "00" ? [`${m[1]}-${m[2]}-${m[3]}`] : [];
+    })
+    .sort()[0];
+  const minutes = Number(claimValues(entity, "P2047")[0]?.amount ?? NaN);
+  const genres = names("P136", 3).map((g) => g.replace(/\s+film$/i, "")).map((g) => g[0].toUpperCase() + g.slice(1));
+
+  return {
+    paragraphs: cleaned,
+    facts: [
+      ...fact("Released", longDate(released)),
+      ...fact("Runtime", Number.isFinite(minutes) && minutes > 0 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : undefined),
+      ...fact("Genres", genres.join(", ")),
+      ...fact("Director", names("P57", 2).join(", ")),
+      ...fact("From", names("P750", 3).join(", ")),
+    ],
+    people: people.length ? people : undefined,
+    source: "Wikipedia and Wikidata",
+  };
+}
+
 export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   const section = params.get("section");
@@ -308,6 +411,7 @@ export async function GET(req: Request) {
   let details: TrendDetails | null = null;
   const tmdbId = id.match(/^(movie|tv)-tmdb-(\d+)$/);
   if (tmdbId) details = await tmdbDetails(tmdbId[1] as "movie" | "tv", tmdbId[2]);
+  else if (section === "movies" && /^movie-wiki-\d+$/.test(id)) details = await wikipediaDetails(id.slice(11));
   else if (section === "movies" && /^movie-\d+$/.test(id)) details = await appleDetails(id.slice(6));
   else if (section === "tv" && /^tv-\d+$/.test(id)) details = await mazeDetails(id.slice(3));
   else details = await pageDetails(section, params.get("url"));
