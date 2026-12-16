@@ -1,0 +1,28 @@
+# Saves the upcoming UFC events and fight cards for Flow State's Telegram reminders.
+# Runs twice a week (Monday and Thursday, 08:30 Sri Lanka time) and can be run by hand
+# from the Actions tab. The reminders themselves are sent by the database every minute.
+name: UFC refresh
+
+on:
+  schedule:
+    - cron: "0 3 * * 1,4"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Save upcoming UFC events
+        env:
+          UFC_REFRESH_SECRET: ${{ secrets.UFC_REFRESH_SECRET }}
+        run: |
+          if [ -z "$UFC_REFRESH_SECRET" ]; then
+            echo "Add the repository secret UFC_REFRESH_SECRET first." >&2
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error --max-time 90 --retry 2 --retry-delay 20 \
+            -X POST "https://flowstate-ten-umber.vercel.app/api/trending/ufc/refresh" \
+            -H "Authorization: Bearer $UFC_REFRESH_SECRET"

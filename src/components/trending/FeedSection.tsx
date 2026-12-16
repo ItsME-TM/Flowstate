@@ -2,13 +2,14 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Clapperboard, Cpu, EyeOff, Heart, Tv, Undo2, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import { Clapperboard, Cpu, EyeOff, Heart, Swords, Tv, Undo2, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import type { FeedSection as Section, TrendItem, TrendResponse } from "@/lib/trending";
 import { IOS_EASE } from "@/lib/animations";
 import { cn } from "@/lib/utils";
-import { DetailSheet } from "./DetailSheet";
+import { DetailSheet, localTime } from "./DetailSheet";
+import { UfcReminders } from "./UfcReminders";
 
-// Trending > Movies, TV, Food deals and Tech: one list each from /api/trending, with filter chips
+// Trending > Movies, TV, Food deals, Tech and UFC: one list each from /api/trending, with filter chips
 // (genre, channel, bank or news site), save and hide. Saved and hidden items stay on this device.
 
 const CACHE_KEY = "flowstate_trending_cache_v1";
@@ -19,10 +20,11 @@ const STALE_MS: Record<Section, number> = {
   tv: 3 * 3600_000,
   food: 3 * 3600_000,
   tech: 30 * 60_000,
+  ufc: 3 * 3600_000,
 };
 
-const EMPTY_ICON: Record<Section, LucideIcon> = { movies: Clapperboard, tv: Tv, food: UtensilsCrossed, tech: Cpu };
-const NOUN: Record<Section, string> = { movies: "movies", tv: "shows", food: "offers", tech: "stories" };
+const EMPTY_ICON: Record<Section, LucideIcon> = { movies: Clapperboard, tv: Tv, food: UtensilsCrossed, tech: Cpu, ufc: Swords };
+const NOUN: Record<Section, string> = { movies: "movies", tv: "shows", food: "offers", tech: "stories", ufc: "events" };
 
 type Cache = Partial<Record<Section, TrendResponse & { fetchedAt: number }>>;
 
@@ -53,6 +55,18 @@ function ago(iso?: string): string {
   if (hours < 24) return `${hours} h ago`;
   const days = Math.round(hours / 24);
   return days < 7 ? `${days} d ago` : new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+/** "Today", "Tomorrow" or "In 5 days", for an event still to come. */
+function until(iso?: string): string {
+  if (!iso) return "";
+  const start = new Date(iso);
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((day(start) - day(new Date())) / 86_400_000);
+  if (start.getTime() < Date.now()) return "On now";
+  if (days <= 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  return `In ${days} days`;
 }
 
 function shortDate(iso?: string): string {
@@ -190,6 +204,7 @@ export function FeedSection({
   return (
     <>
       <div className="space-y-3">
+        {section === "ufc" && <UfcReminders />}
         <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4 pb-0.5">
           {["all", ...chips, "saved"].map((id) => {
             const active = filter === id;
@@ -324,6 +339,8 @@ function FeedRow({
       ? [item.group, item.date ? `Released ${shortDate(item.date)}` : undefined]
       : item.section === "tv"
       ? [item.note, item.date ? ago(item.date) : undefined]
+      : item.section === "ufc"
+      ? [item.date ? localTime(item.date) : undefined, until(item.date)]
       : [item.note];
   const linkClass =
     "px-2.5 py-1 rounded-full bg-neutral-800 hover:bg-neutral-700 text-[11px] font-semibold text-neutral-200 transition-colors";

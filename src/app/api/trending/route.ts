@@ -15,11 +15,12 @@ import {
   type TrendItem,
   type TrendResponse,
 } from "@/lib/trending";
+import { ufcUpcoming } from "@/lib/ufc";
 
 export const revalidate = 10800;
 
 const UA = { "User-Agent": "Mozilla/5.0 (compatible; FlowState/1.0)", Accept: "*/*" };
-const HOURS: Record<FeedSection, number> = { movies: 6, tv: 6, food: 6, tech: 2 };
+const HOURS: Record<FeedSection, number> = { movies: 6, tv: 6, food: 6, tech: 2, ufc: 6 };
 
 async function getText(url: string, hours: number): Promise<string | null> {
   try {
@@ -772,6 +773,28 @@ async function movies(): Promise<Feed> {
   return { items: await appleMovies(), source: "Apple TV top movies (US)" };
 }
 
+// ---------- UFC: upcoming events from UFC's own events page ----------
+
+async function ufc(): Promise<Feed> {
+  const events = await ufcUpcoming(HOURS.ufc);
+  const items = events.map((e): TrendItem => ({
+    id: `ufc-${e.slug}`,
+    section: "ufc",
+    title: e.headline ? `${e.name}: ${e.headline}` : e.name,
+    subtitle: e.venue,
+    image: e.image,
+    url: e.url,
+    date: e.startsAt,
+    group: /^UFC \d+$/.test(e.name) ? "Numbered events" : "Fight Nights",
+    times: [
+      ...(e.startsAt !== e.mainCardAt ? [{ label: "Prelims", at: e.startsAt }] : []),
+      ...(e.mainCardAt ? [{ label: "Main card", at: e.mainCardAt }] : []),
+    ],
+    links: [{ label: "Event page", url: e.url }],
+  }));
+  return { items, source: "UFC.com" };
+}
+
 async function tv(): Promise<Feed> {
   const trending = await tmdbTrending("tv");
   if (trending?.length) return { items: trending, source: `${TMDB_NOTE}, trending this week` };
@@ -786,6 +809,7 @@ const LOADERS: Record<FeedSection, () => Promise<Feed>> = {
     source: "Chains' own deals from MyPromo.lk; card offers from DFCC, American Express, Nations Trust Bank and AnybanQ",
   }),
   tech: async () => ({ items: await tech(), source: "The Verge, TechCrunch and Engadget" }),
+  ufc,
 };
 
 export async function GET(req: Request) {
