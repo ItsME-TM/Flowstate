@@ -20,8 +20,9 @@ import {
 const SIX_HOURS = 60 * 60 * 6;
 const TIMEOUT_MS = 8000;
 // Ids per lookup call; each artist brings back its newest few songs.
-const IDS_PER_CALL = 40;
-const SONGS_PER_ARTIST = 12;
+// Apple returns at most about 200 results a call, so ids x songs stays under that.
+const IDS_PER_CALL = 20;
+const SONGS_PER_ARTIST = 10;
 
 const STOREFRONT: Record<SongTab, string> = { english: "us", sinhala: "lk" };
 
