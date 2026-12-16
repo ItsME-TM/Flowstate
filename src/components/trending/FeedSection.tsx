@@ -256,7 +256,7 @@ export function FeedSection({
         {entry && filter !== "saved" && (
           <p className="text-center text-[11px] text-neutral-600 pt-2">
             Updated {ago(entry.updatedAt)} · from {entry.source}
-            {section === "food" && " · check the bank's page before you go"}
+            {section === "food" && " · check the deal's page before you go"}
           </p>
         )}
       </div>
