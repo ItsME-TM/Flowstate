@@ -1,5 +1,5 @@
 // Trending feeds for Movies, TV, Food deals and Tech (Music stays on /api/songs).
-// Sources are free; Movies and TV use TMDB when TMDB_API_KEY is set. Answers are cached on Vercel for a few hours.
+// Sources are free; Movies and TV use TMDB when TMDB_API_KEY is set, and Movies otherwise uses Wikipedia's most-read new films. Answers are cached on Vercel for a few hours.
 import { NextResponse } from "next/server";
 import {
   blocks,
@@ -153,6 +153,106 @@ async function tmdbTrending(kind: "movie" | "tv"): Promise<TrendItem[] | null> {
       ],
     };
   });
+}
+
+// ---------- Movies without a key: the new films people are reading about most on Wikipedia ----------
+// Wikipedia's daily "most read" list covers every film, whether it's in cinemas or on Netflix, Prime Video,
+// Disney+ or anywhere else. It comes from Wikipedia's cached feed, which is free with no key.
+
+const WIKI_HEADERS = { "User-Agent": "FlowState/1.0 (personal trending page)", Accept: "application/json" };
+
+interface WikiRead {
+  title?: string;
+  pageid?: number;
+  views?: number;
+  description?: string;
+  extract?: string;
+  thumbnail?: { source?: string };
+  originalimage?: { source?: string };
+  titles?: { normalized?: string };
+  content_urls?: { desktop?: { page?: string } };
+}
+
+async function wikiDay(back: number): Promise<WikiRead[]> {
+  const d = new Date(Date.now() - back * 86_400_000);
+  const day = `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${String(d.getUTCDate()).padStart(2, "0")}`;
+  try {
+    const res = await fetch(`https://en.wikipedia.org/api/rest_v1/feed/featured/${day}`, {
+      headers: WIKI_HEADERS,
+      next: { revalidate: HOURS.movies * 3600 },
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { mostread?: { articles?: WikiRead[] } };
+    return data.mostread?.articles ?? [];
+  } catch {
+    return [];
+  }
+}
+
+const FILM = /\bfilm\b/i;
+const NOT_A_FILM = /film series|franchise|filmmaker|director|producer|actor|actress|festival|award|critic|composer|born|\d{4}[–-]\d{2,4}|list of/i;
+const KINDS: Array<[RegExp, string]> = [
+  [/superhero|marvel|dc studios/i, "Superhero"],
+  [/animated|animation/i, "Animated"],
+  [/horror/i, "Horror"],
+  [/christmas|holiday/i, "Christmas"],
+  [/documentary/i, "Documentary"],
+  [/science fiction|sci-fi/i, "Science fiction"],
+  [/comedy/i, "Comedy"],
+  [/thriller/i, "Thriller"],
+  [/action/i, "Action"],
+  [/musical/i, "Musical"],
+  [/indian|telugu|tamil|malayalam|hindi|kannada|bollywood/i, "Indian"],
+  [/drama|biographical/i, "Drama"],
+];
+
+async function wikipediaMovies(): Promise<TrendItem[]> {
+  // The last ten days, so a film that trended earlier in the week still shows.
+  const days = await Promise.all(Array.from({ length: 10 }, (_, i) => wikiDay(i + 1)));
+  const thisYear = new Date().getUTCFullYear();
+  const films = new Map<string, { read: WikiRead; views: number; days: number }>();
+  for (const list of days) {
+    for (const a of list) {
+      const desc = a.description ?? "";
+      const title = a.title ?? "";
+      if (!title || !FILM.test(desc) || NOT_A_FILM.test(desc)) continue;
+      const year = Number(desc.match(/\b(19|20)\d{2}\b/)?.[0] ?? title.match(/\((\d{4}) film\)/)?.[1] ?? thisYear);
+      if (year < thisYear - 1) continue;
+      const seen = films.get(title);
+      if (seen) {
+        seen.views += a.views ?? 0;
+        seen.days += 1;
+      } else films.set(title, { read: a, views: a.views ?? 0, days: 1 });
+    }
+  }
+  return Array.from(films.values())
+    .sort((a, b) => b.views - a.views)
+    .slice(0, 40)
+    .map(({ read, views }, i): TrendItem => {
+      const shown = (read.titles?.normalized ?? read.title ?? "").replace(/_/g, " ");
+      const title = shown.replace(/\s*\((?:\d{4} )?(?:[\w-]+ )?film\)$/i, "");
+      const desc = read.description ?? "";
+      const kind = KINDS.find(([re]) => re.test(desc))?.[1];
+      const url =
+        safeUrl(read.content_urls?.desktop?.page) ??
+        `https://en.wikipedia.org/wiki/${encodeURIComponent((read.title ?? shown).replace(/ /g, "_"))}`;
+      return {
+        id: `movie-wiki-${read.pageid ?? i}`,
+        section: "movies",
+        title,
+        subtitle: desc ? desc[0].toUpperCase() + desc.slice(1) : undefined,
+        summary: plainText(read.extract, 220),
+        image: safeUrl(read.thumbnail?.source ?? read.originalimage?.source),
+        url,
+        group: kind,
+        badge: `#${i + 1}`,
+        note: `${views >= 1_000_000 ? `${(views / 1_000_000).toFixed(1)}M` : `${Math.round(views / 1000)}K`} reads this week`,
+        links: [
+          { label: "Trailer", url: youtubeSearch(`${title} official trailer`) },
+          { label: "Where to watch", url: `https://www.justwatch.com/lk/search?q=${encodeURIComponent(title)}` },
+        ],
+      };
+    });
 }
 
 // ---------- Movies: Apple's US top movies chart ----------
@@ -667,6 +767,8 @@ const TMDB_NOTE = "TMDB (this app uses the TMDB API but is not endorsed or certi
 async function movies(): Promise<Feed> {
   const trending = await tmdbTrending("movie");
   if (trending?.length) return { items: trending, source: `${TMDB_NOTE}, trending this week` };
+  const read = await wikipediaMovies();
+  if (read.length >= 6) return { items: read, source: "New films people are reading about most on Wikipedia this week" };
   return { items: await appleMovies(), source: "Apple TV top movies (US)" };
 }
 

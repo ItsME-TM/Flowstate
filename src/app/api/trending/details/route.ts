@@ -24,8 +24,10 @@ async function getText(url: string, init: RequestInit = {}): Promise<string | nu
       headers: { ...UA, ...(init.headers ?? {}) },
       next: { revalidate: HOURS * 3600 },
     });
+    if (!res.ok) console.warn("details source", res.status, url.slice(0, 140));
     return res.ok ? await res.text() : null;
-  } catch {
+  } catch (e) {
+    console.warn("details source failed", String(e), url.slice(0, 140));
     return null;
   }
 }
@@ -299,6 +301,124 @@ async function mazeDetails(id: string): Promise<TrendDetails | null> {
 
 // ---------- route ----------
 
+// ---------- films from Wikipedia ----------
+
+const WIKI_HEADERS = { "User-Agent": "FlowState/1.0 (personal trending page)", Accept: "text/html" };
+
+/** Sections worth reading in the sheet, in the order they appear in the article. */
+const WIKI_SECTIONS = /^(premise|plot|synopsis|story|release|reception|critical response|box office)$/i;
+const FULL_SECTIONS = /^(premise|plot|synopsis|story)$/i;
+
+/** The article's title from its Wikipedia link. */
+function wikiTitle(url: string | null): string | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    if (u.hostname !== "en.wikipedia.org" || !u.pathname.startsWith("/wiki/")) return null;
+    const title = decodeURIComponent(u.pathname.slice(6));
+    // Film titles can have a colon; Wikipedia's own pages (File:, Help: and so on) are skipped.
+    const namespace = /^(file|image|special|talk|user|wikipedia|template|category|help|portal|draft|module|mediawiki)( talk)?:/i;
+    return title && !namespace.test(title) ? title : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Removes the spaces left where links were, as in "Hindi -language" or "Utekar ,". */
+function tidy(text: string | undefined): string | undefined {
+  return text
+    ?.replace(/\s+([,.;:!?)\]])/g, "$1")
+    .replace(/([(\[])\s+/g, "$1")
+    .replace(/(\w) -(\w)/g, "$1-$2");
+}
+
+/** Plain text of an infobox value, split into its list items. */
+function infoboxValues(html: string): string[] {
+  const marked = html
+    .replace(/<br\s*\/?>/gi, "|")
+    .replace(/<\/li>/gi, "|")
+    .replace(/<\/div>/gi, "|");
+  return (tidy(plainText(marked, 2000)) ?? "")
+    .replace(/\(\s*\d{4}-\d{2}-\d{2}\s*\)/g, "")
+    .split("|")
+    .map((v) => v.replace(/\s+/g, " ").trim())
+    .filter((v) => v.length > 0);
+}
+
+async function wikipediaDetails(url: string | null): Promise<TrendDetails | null> {
+  const title = wikiTitle(url);
+  if (!title) return null;
+  const raw = await getText(`https://en.wikipedia.org/api/rest_v1/page/html/${encodeURIComponent(title.replace(/ /g, "_"))}`, {
+    headers: WIKI_HEADERS,
+  });
+  if (!raw) return null;
+  // Footnote markers, hidden text and styles are dropped before reading.
+  const html = raw
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<sup\b[^>]*>[\s\S]*?<\/sup>/gi, " ")
+    .replace(/<span[^>]*display:\s*none[^>]*>[\s\S]*?<\/span>/gi, " ");
+
+  // The infobox: Directed by, Starring, Release date and the rest.
+  const box: Record<string, string[]> = {};
+  for (const m of html.matchAll(/<th[^>]*infobox-label[^>]*>([\s\S]*?)<\/th>\s*<td[^>]*infobox-data[^>]*>([\s\S]*?)<\/td>/gi)) {
+    const label = plainText(m[1], 60)?.toLowerCase();
+    if (label && !box[label]) box[label] = infoboxValues(m[2]);
+  }
+  const pick = (...labels: string[]) => labels.map((l) => box[l]).find((v) => v?.length) ?? [];
+
+  // The text: intro, then plot and a little on release and reception.
+  const body = html.replace(/<table\b[\s\S]*?<\/table>/gi, " ").replace(/<div[^>]*role="navigation"[\s\S]*?<\/div>/gi, " ");
+  const paragraphs: string[] = [];
+  const cast: string[] = [];
+  let section = "";
+  let inSection = 0;
+  let total = 0;
+  for (const m of body.matchAll(/<(h2|p|li)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
+    const tag = m[1].toLowerCase();
+    // A cast line keeps only its own text, not the list nested under it.
+    const inner = tag === "li" ? m[2].split(/<ul\b/i)[0] : m[2];
+    const text = tidy(plainText(inner, 3000));
+    if (!text) continue;
+    if (tag === "h2") {
+      section = text;
+      inSection = 0;
+      if (WIKI_SECTIONS.test(section)) paragraphs.push(`## ${section}`);
+      continue;
+    }
+    if (tag === "li") {
+      if (/^cast$/i.test(section) && cast.length < 12) {
+        const person = text.split(/[:,.] /)[0].trim();
+        if (/ as /.test(person) && person.length <= 80) cast.push(person);
+      }
+      continue;
+    }
+    const keep = section === "" || (WIKI_SECTIONS.test(section) && (FULL_SECTIONS.test(section) || inSection < 2));
+    if (!keep || text.length < 40 || total > 9000) continue;
+    paragraphs.push(text);
+    inSection += 1;
+    total += text.length;
+  }
+  while (paragraphs.length && paragraphs[paragraphs.length - 1].startsWith("## ")) paragraphs.pop();
+  const cleaned = paragraphs.filter((p, i) => !(p.startsWith("## ") && (paragraphs[i + 1] ?? "## ").startsWith("## ")));
+
+  const starring = pick("starring");
+  const released = pick("release date", "release dates")[0];
+  return {
+    paragraphs: cleaned,
+    facts: [
+      ...fact("Released", released),
+      ...fact("Runtime", pick("running time")[0]),
+      ...fact("Director", pick("directed by").slice(0, 2).join(", ")),
+      ...fact("From", pick("distributed by", "production companies", "production company").slice(0, 3).join(", ")),
+      ...fact("Country", pick("country", "countries").slice(0, 2).join(", ")),
+      ...fact("Language", pick("language", "languages").slice(0, 2).join(", ")),
+    ],
+    people: cast.length ? cast : starring.length ? starring.slice(0, 12) : undefined,
+    source: "Wikipedia",
+  };
+}
+
 export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   const section = params.get("section");
@@ -308,6 +428,7 @@ export async function GET(req: Request) {
   let details: TrendDetails | null = null;
   const tmdbId = id.match(/^(movie|tv)-tmdb-(\d+)$/);
   if (tmdbId) details = await tmdbDetails(tmdbId[1] as "movie" | "tv", tmdbId[2]);
+  else if (section === "movies" && /^movie-wiki-\d+$/.test(id)) details = await wikipediaDetails(params.get("url"));
   else if (section === "movies" && /^movie-\d+$/.test(id)) details = await appleDetails(id.slice(6));
   else if (section === "tv" && /^tv-\d+$/.test(id)) details = await mazeDetails(id.slice(3));
   else details = await pageDetails(section, params.get("url"));

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { ExternalLink, Heart, X } from "lucide-react";
 import type { DetailFact, TrendDetails, TrendItem } from "@/lib/trending";
 import { SPRING_SHEET } from "@/lib/animations";
@@ -43,6 +43,7 @@ export function DetailSheet({
   const [details, setDetails] = useState<TrendDetails | null>(() => memo.get(item.id) ?? null);
   const [failed, setFailed] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
+  const [imgLoaded, setImgLoaded] = useState(false);
 
   useEffect(() => {
     if (memo.has(item.id)) return;
@@ -117,96 +118,161 @@ export function DetailSheet({
           </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-[calc(env(safe-area-inset-bottom,0px)+1.25rem)]">
-            <div className={cn(poster ? "flex gap-4" : "space-y-3")}>
-              {item.image && !imgFailed && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={item.image}
-                  alt=""
-                  onError={() => setImgFailed(true)}
-                  className={cn(
-                    "rounded-2xl object-cover border border-neutral-800 flex-shrink-0",
-                    poster ? "w-28 aspect-[2/3]" : "w-full max-h-56"
-                  )}
-                />
-              )}
-              <div className="min-w-0 flex-1">
-                <h2 className="text-lg font-extrabold leading-snug text-white">{item.title}</h2>
-                {item.subtitle && item.section !== "food" && item.section !== "tech" && (
-                  <p className="text-xs text-neutral-400 mt-1">{item.subtitle}</p>
-                )}
-                {item.badge && (
-                  <span className="inline-block mt-2 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-bold text-emerald-300">
-                    {item.badge}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {facts.length > 0 && (
-              <dl className="mt-4 grid grid-cols-[auto,1fr] gap-x-3 gap-y-1.5 text-xs">
-                {facts.map((f) => (
-                  <React.Fragment key={`${f.label}-${f.value}`}>
-                    <dt className="text-neutral-500">{f.label}</dt>
-                    <dd className="text-neutral-200">{f.value}</dd>
-                  </React.Fragment>
-                ))}
-              </dl>
-            )}
-
-            <div className="mt-4 space-y-3 text-sm leading-relaxed text-neutral-300">
-              {paragraphs.map((p, i) =>
-                p.startsWith("## ") ? (
-                  <h3 key={i} className="pt-1 text-sm font-bold text-white">
-                    {p.slice(3)}
-                  </h3>
-                ) : (
-                  <p key={i}>{p}</p>
-                )
-              )}
-              {loading && (
-                <div className="space-y-2" aria-label="Loading the full details">
-                  {[92, 100, 84, 96, 60].map((w, i) => (
-                    <div key={i} className="h-3 rounded bg-neutral-800 animate-pulse" style={{ width: `${w}%` }} />
-                  ))}
-                </div>
-              )}
-              {failed && (
-                <p className="text-xs text-neutral-500">I couldn&apos;t read the full details just now. The page below has them.</p>
-              )}
-            </div>
-
-            {details?.people && details.people.length > 0 && (
-              <div className="mt-5">
-                <p className="text-xs font-bold text-white mb-2">Cast</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {details.people.map((person) => (
-                    <span key={person} className="px-2.5 py-1 rounded-full bg-neutral-800 text-[11px] text-neutral-300">
-                      {person}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="mt-5 flex flex-wrap gap-2">
-              {(item.links ?? []).map((link) => (
-                <a
-                  key={link.label}
-                  href={link.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-neutral-100"
+            <AnimatePresence mode="wait" initial={false}>
+              {loading ? (
+                <motion.div
+                  key="skeleton"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.15 }}
+                  aria-busy="true"
+                  aria-label="Loading the full details"
                 >
-                  {link.label}
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              ))}
-            </div>
-            {details?.source && <p className="mt-4 text-[11px] text-neutral-600">Details from {details.source}</p>}
+                  <DetailSkeleton poster={poster} />
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="content"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.22, ease: "easeOut" }}
+                >
+                  <div className={cn(poster ? "flex gap-4" : "space-y-3")}>
+                    {item.image && !imgFailed && (
+                      <div
+                        className={cn(
+                          "relative rounded-2xl overflow-hidden border border-neutral-800 flex-shrink-0 bg-neutral-800",
+                          poster ? "w-28 aspect-[2/3]" : "w-full h-48",
+                          !imgLoaded && "animate-pulse"
+                        )}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={item.image}
+                          alt=""
+                          onLoad={() => setImgLoaded(true)}
+                          onError={() => setImgFailed(true)}
+                          className={cn(
+                            "absolute inset-0 w-full h-full object-cover transition-opacity duration-300",
+                            imgLoaded ? "opacity-100" : "opacity-0"
+                          )}
+                        />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <h2 className="text-lg font-extrabold leading-snug text-white">{item.title}</h2>
+                      {item.subtitle && item.section !== "food" && item.section !== "tech" && (
+                        <p className="text-xs text-neutral-400 mt-1">{item.subtitle}</p>
+                      )}
+                      {item.badge && (
+                        <span className="inline-block mt-2 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-bold text-emerald-300">
+                          {item.badge}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {facts.length > 0 && (
+                    <dl className="mt-4 grid grid-cols-[auto,1fr] gap-x-3 gap-y-1.5 text-xs">
+                      {facts.map((f) => (
+                        <React.Fragment key={`${f.label}-${f.value}`}>
+                          <dt className="text-neutral-500">{f.label}</dt>
+                          <dd className="text-neutral-200">{f.value}</dd>
+                        </React.Fragment>
+                      ))}
+                    </dl>
+                  )}
+
+                  <div className="mt-4 space-y-3 text-sm leading-relaxed text-neutral-300">
+                    {paragraphs.map((p, i) =>
+                      p.startsWith("## ") ? (
+                        <h3 key={i} className="pt-1 text-sm font-bold text-white">
+                          {p.slice(3)}
+                        </h3>
+                      ) : (
+                        <p key={i}>{p}</p>
+                      )
+                    )}
+                    {failed && (
+                      <p className="text-xs text-neutral-500">I couldn&apos;t read the full details just now. The page below has them.</p>
+                    )}
+                  </div>
+
+                  {details?.people && details.people.length > 0 && (
+                    <div className="mt-5">
+                      <p className="text-xs font-bold text-white mb-2">Cast</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {details.people.map((person) => (
+                          <span key={person} className="px-2.5 py-1 rounded-full bg-neutral-800 text-[11px] text-neutral-300">
+                            {person}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="mt-5 flex flex-wrap gap-2">
+                    {(item.links ?? []).map((link) => (
+                      <a
+                        key={link.label}
+                        href={link.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-neutral-100"
+                      >
+                        {link.label}
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    ))}
+                  </div>
+                  {details?.source && <p className="mt-4 text-[11px] text-neutral-600">Details from {details.source}</p>}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         </motion.div>
       </motion.div>
     </Portal>
+  );
+}
+
+/** The sheet's shape in grey while the details load, so nothing jumps in half-filled. */
+function DetailSkeleton({ poster }: { poster: boolean }) {
+  const bar = "rounded bg-neutral-800 animate-pulse";
+  return (
+    <div>
+      <div className={cn(poster ? "flex gap-4" : "space-y-3")}>
+        <div className={cn("rounded-2xl bg-neutral-800 animate-pulse flex-shrink-0", poster ? "w-28 aspect-[2/3]" : "w-full h-48")} />
+        <div className="min-w-0 flex-1 space-y-2 pt-1">
+          <div className={cn(bar, "h-5 w-4/5")} />
+          <div className={cn(bar, "h-5 w-1/2")} />
+          <div className={cn(bar, "h-3 w-2/5 mt-3")} />
+          <div className="h-5 w-14 rounded-full bg-neutral-800 animate-pulse mt-3" />
+        </div>
+      </div>
+      <div className="mt-5 grid grid-cols-[4rem,1fr] gap-x-3 gap-y-2">
+        {[70, 55, 80, 45].map((w, i) => (
+          <React.Fragment key={i}>
+            <div className={cn(bar, "h-3")} />
+            <div className={cn(bar, "h-3")} style={{ width: `${w}%` }} />
+          </React.Fragment>
+        ))}
+      </div>
+      <div className="mt-5 space-y-2">
+        {[96, 100, 88, 100, 92, 64].map((w, i) => (
+          <div key={i} className={cn(bar, "h-3")} style={{ width: `${w}%` }} />
+        ))}
+      </div>
+      <div className="mt-4 space-y-2">
+        {[100, 90, 72].map((w, i) => (
+          <div key={i} className={cn(bar, "h-3")} style={{ width: `${w}%` }} />
+        ))}
+      </div>
+      <div className="mt-5 flex gap-2">
+        <div className="h-7 w-20 rounded-full bg-neutral-800 animate-pulse" />
+        <div className="h-7 w-28 rounded-full bg-neutral-800 animate-pulse" />
+      </div>
+    </div>
   );
 }
