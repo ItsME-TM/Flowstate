@@ -20,6 +20,7 @@ const CATEGORIES: Array<{ id: "all" | MoveCategory; label: string }> = [
   { id: "punch", label: "Punches & Elbows" },
   { id: "kick", label: "Kicks & Knees" },
   { id: "defense", label: "Defense" },
+  { id: "stance", label: "Stance & Footwork" },
   { id: "conditioning", label: "Conditioning" },
   { id: "calisthenics", label: "Calisthenics" },
 ];

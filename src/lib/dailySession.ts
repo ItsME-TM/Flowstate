@@ -1,10 +1,4 @@
-import {
-  AnimPoseKey,
-  DailySession,
-  Lesson,
-  SessionBlock,
-  SessionInterval,
-} from "@/types/kickboxing";
+import { DailySession, Lesson, SessionBlock, SessionInterval } from "@/types/kickboxing";
 import { CURRICULUM_UNITS } from "@/lib/kickboxingData";
 import {
   BALANCED_CIRCUIT_ORDER,
@@ -13,19 +7,36 @@ import {
   BodyFocus,
   FighterExercise,
   getBodyFocusForDate,
-  getDayNumber,
   getExercisesFor,
   getUnlockedExerciseLevel,
 } from "@/lib/fighterExercises";
+import {
+  COMBO_POOL,
+  COMBO_THEME_TITLES,
+  COOLDOWN_BREATHING,
+  COOLDOWN_STRETCHES,
+  ComboTag,
+  ComboTemplate,
+  FINISHER_POOL,
+  PoolInterval,
+  STARTER_COMBOS,
+  WARMUP_MOBILITY,
+  WARMUP_PULSE,
+  WARMUP_SKILL,
+} from "@/lib/sessionPools";
 
 /**
  * Builds the Duolingo-style daily training session.
  * - Same date -> same session (seeded), so reopening the app mid-day shows the same plan.
  * - Only uses techniques from lessons the user has completed, plus a preview of the next lesson.
  * - Length scales between 15 / 30 / 45 minutes; the warm-up can be skipped.
+ * - Variety: warm-up, combos, circuit exercises, finisher and stretches are drawn from big pools
+ *   (see sessionPools.ts and the exercise library). Anything used in the last two sessions is
+ *   picked last, each combo round has its own theme, and every circuit round uses different
+ *   exercises for the same body areas.
  * - A balanced "Fighter Body" circuit trains upper body, legs, core and cardio every day. The day's
- *   emphasis (extra exercise) rotates through the week, variations rotate daily, and harder
- *   exercises unlock as more sessions are completed.
+ *   emphasis (extra exercise) rotates through the week, and harder exercises unlock as more
+ *   sessions are completed.
  */
 
 export const SESSION_LENGTH_OPTIONS = [15, 30, 45] as const;
@@ -38,72 +49,13 @@ const TECHNIQUE_REST_SECONDS = 15;
 const CIRCUIT_WORK_SECONDS = 40;
 const CIRCUIT_WORK_SECONDS_ADVANCED = 45;
 const CIRCUIT_REST_SECONDS = 20;
-const FINISHER_SECONDS = 30;
 const SESSION_DATES_KEPT = 60;
-
-interface ComboTemplate {
-  callout: string;
-  spoken: string;
-  sequence: AnimPoseKey[];
-  /** Lesson ids that must be unlocked before this combo appears. */
-  requires: string[];
-}
-
-const COMBO_POOL: ComboTemplate[] = [
-  { callout: "Jab", spoken: "Jab!", sequence: ["jab"], requires: ["u2-jab"] },
-  { callout: "Double Jab", spoken: "Double jab!", sequence: ["jab", "jab"], requires: ["u2-jab"] },
-  { callout: "1 - 2", spoken: "One, two!", sequence: ["jab", "cross"], requires: ["u2-cross"] },
-  { callout: "1 - 1 - 2", spoken: "Double jab, cross!", sequence: ["jab", "jab", "cross"], requires: ["u2-cross"] },
-  { callout: "1 - 2 - 3", spoken: "One, two, hook!", sequence: ["jab", "cross", "lead-hook"], requires: ["u2-hooks"] },
-  { callout: "1 - 2 - 3 - 2", spoken: "One, two, three, two!", sequence: ["jab", "cross", "lead-hook", "cross"], requires: ["u2-hooks"] },
-  { callout: "3 - 4", spoken: "Hook, hook!", sequence: ["lead-hook", "rear-hook"], requires: ["u2-hooks"] },
-  { callout: "1 - 2 - 5 - 2", spoken: "Jab, cross, uppercut, cross!", sequence: ["jab", "cross", "lead-uppercut", "cross"], requires: ["u2-uppercuts"] },
-  { callout: "5 - 6 - 3", spoken: "Uppercut, uppercut, hook!", sequence: ["lead-uppercut", "rear-uppercut", "lead-hook"], requires: ["u2-uppercuts", "u2-hooks"] },
-  { callout: "1 - 2 - Slip", spoken: "One, two, slip!", sequence: ["jab", "cross", "slip-right"], requires: ["u3-slip"] },
-  { callout: "Slip - 2 - 3", spoken: "Slip, cross, hook!", sequence: ["slip-left", "cross", "lead-hook"], requires: ["u3-slip", "u2-hooks"] },
-  { callout: "3 - Roll - 3", spoken: "Hook, roll, hook!", sequence: ["lead-hook", "weave", "lead-hook"], requires: ["u3-slip", "u2-hooks"] },
-  { callout: "1 - 2 - Pivot", spoken: "One, two, pivot out!", sequence: ["jab", "cross", "pivot-step"], requires: ["u3-slip-pivot"] },
-  { callout: "Check - 2", spoken: "Check, cross!", sequence: ["parry-check", "cross"], requires: ["u3-check"] },
-  { callout: "Teep - 2", spoken: "Teep, cross!", sequence: ["teep", "cross"], requires: ["u4-teep"] },
-  { callout: "1 - Teep", spoken: "Jab, teep!", sequence: ["jab", "teep"], requires: ["u4-teep"] },
-  { callout: "2 - Kick", spoken: "Cross, roundhouse!", sequence: ["cross", "roundhouse"], requires: ["u4-roundhouse"] },
-  { callout: "1 - 2 - Kick", spoken: "One, two, roundhouse kick!", sequence: ["jab", "cross", "roundhouse"], requires: ["u4-roundhouse"] },
-  { callout: "1 - 2 - Switch", spoken: "One, two, switch kick!", sequence: ["jab", "cross", "switch-kick"], requires: ["u4-switch-knee"] },
-  { callout: "Check - 2 - Knee", spoken: "Check, cross, knee!", sequence: ["parry-check", "cross", "knee"], requires: ["u4-switch-knee", "u3-check"] },
-  { callout: "Check - Low Kick", spoken: "Check, low kick!", sequence: ["shin-check", "low-kick"], requires: ["u3-check", "u7-low-kick"] },
-  { callout: "1 - Elbow", spoken: "Jab, elbow!", sequence: ["jab", "rear-elbow"], requires: ["u7-elbows"] },
-  { callout: "1 - Up Elbow", spoken: "Jab, rising elbow!", sequence: ["jab", "rising-elbow"], requires: ["u7-elbows"] },
-  { callout: "3 - Elbow", spoken: "Hook, elbow!", sequence: ["lead-hook", "rear-elbow"], requires: ["u7-elbows", "u2-hooks"] },
-  { callout: "1 - 2 - Low Kick", spoken: "One, two, low kick!", sequence: ["jab", "cross", "low-kick"], requires: ["u7-low-kick"] },
-  { callout: "Side Kick - 2", spoken: "Side kick, cross!", sequence: ["side-kick", "cross"], requires: ["u7-side-kick-sprawl"] },
-  { callout: "Sprawl - 1 - 2", spoken: "Sprawl, up, one two!", sequence: ["sprawl", "jab", "cross"], requires: ["u7-side-kick-sprawl"] },
-  { callout: "1 - 2 - 3 - Kick", spoken: "One, two, hook, kick!", sequence: ["jab", "cross", "lead-hook", "roundhouse"], requires: ["u5-dutch"] },
-  { callout: "Slip - 2 - 3 - Kick", spoken: "Slip, cross, hook, kick!", sequence: ["slip-right", "cross", "lead-hook", "roundhouse"], requires: ["u5-counter"] },
-];
-
-// Beginners (nothing unlocked yet) still get a real session built from the basics.
-const STARTER_COMBOS: ComboTemplate[] = [
-  { callout: "Guard Bounce", spoken: "Hands up, bounce on your toes!", sequence: ["guard"], requires: [] },
-  { callout: "Jab", spoken: "Jab!", sequence: ["jab"], requires: [] },
-  { callout: "1 - 2", spoken: "One, two!", sequence: ["jab", "cross"], requires: [] },
-];
-
-const WARMUP_INTERVALS: SessionInterval[] = [
-  { label: "Jumping jacks", spoken: "Warm up. Jumping jacks, nice and light.", seconds: 45, sequence: ["jumping-jacks"], tip: "Land softly on the balls of your feet." },
-  { label: "Boxing warm-up", spoken: "Loosen up. Shoulders, arms and hips.", seconds: 60, sequence: ["boxing-warmup"], tip: "Big relaxed circles, get the blood moving." },
-  { label: "High knees", spoken: "High knees. Get the legs going.", seconds: 30, sequence: ["high-knees"], tip: "Quick feet, knees to hip height." },
-  { label: "Shadow boxing", spoken: "Easy shadow boxing. Move and breathe.", seconds: 45, sequence: ["shadow-boxing"], tip: "Light and loose, no power yet." },
-  { label: "Hip turns", spoken: "Hip turns. Let the hips lead.", seconds: 45, sequence: ["hip-turn"], tip: "Rotate from the hips, not the shoulders." },
-  { label: "Pivot steps", spoken: "Pivot steps on the front foot.", seconds: 45, sequence: ["pivot-step"], tip: "Front foot stays planted, rear foot swings." },
-  { label: "Easy slips", spoken: "Easy slips, left and right.", seconds: 45, sequence: ["slip-left", "slip-right"], tip: "Small head movement, eyes forward." },
-  { label: "Easy one-twos", spoken: "Easy one twos. Fifty percent power.", seconds: 60, sequence: ["jab", "cross"], tip: "Snap back to guard every time." },
-];
-
-const COOLDOWN_INTERVALS: SessionInterval[] = [
-  { label: "Walk it out", spoken: "Cool down. Shake out your arms, slow your breathing.", seconds: 40, sequence: ["guard"], tip: "In through the nose, out through the mouth." },
-  { label: "Shoulder stretch", spoken: "Pull each arm across your chest.", seconds: 40, sequence: ["guard"], tip: "20 seconds each arm." },
-  { label: "Hip and quad stretch", spoken: "Hold your ankle behind you, then switch.", seconds: 40, sequence: ["guard"], tip: "20 seconds each leg, stand tall." },
-];
+/** How many earlier sessions to avoid repeating. */
+const SESSIONS_TO_AVOID = 2;
+/** Earlier sessions rebuilt to work out what the last two used (more = closer to what was shown). */
+const SESSIONS_REPLAYED = 6;
+/** A combo theme needs this many unlocked combos to get a round of its own. */
+const MIN_COMBOS_PER_THEME = 3;
 
 // ---------------------------------------------------------------------------
 // Seeded random (same date -> same session)
@@ -138,14 +90,80 @@ function shuffled<T>(items: T[], random: () => number): T[] {
   return copy;
 }
 
+
+/** Puts fresh items (not used in recent sessions) first, keeping the shuffled order otherwise. */
+function freshFirst<T>(items: T[], isRecent: (item: T) => boolean): T[] {
+  return [...items.filter((item) => !isRecent(item)), ...items.filter(isRecent)];
+}
+
+function isUnlocked(requires: string[] | undefined, unlockedIds: Set<string>): boolean {
+  return (requires ?? []).every((id) => unlockedIds.has(id));
+}
+
+/** Keys of everything a session used, so the next sessions can avoid repeating it. */
+type UsedKeys = Set<string>;
+
+const exerciseKey = (exercise: FighterExercise) => `exercise:${exercise.id}`;
+const comboKey = (combo: ComboTemplate) => `combo:${combo.callout}`;
+const drillKey = (interval: SessionInterval) => `drill:${interval.label}`;
+
+function pickDrills(
+  pool: PoolInterval[],
+  count: number,
+  random: () => number,
+  unlockedIds: Set<string>,
+  recent: UsedKeys
+): SessionInterval[] {
+  const available = pool.filter((interval) => isUnlocked(interval.requires, unlockedIds));
+  return freshFirst(shuffled(available, random), (interval) => recent.has(drillKey(interval)))
+    .slice(0, count);
+}
+
 // ---------------------------------------------------------------------------
 // Block builders
 // ---------------------------------------------------------------------------
 
-function scaleWarmup(lengthMinutes: number): SessionInterval[] {
-  if (lengthMinutes > 15) return WARMUP_INTERVALS;
-  // Short session: jumping jacks, boxing warm-up and easy one-twos.
-  return [WARMUP_INTERVALS[0], WARMUP_INTERVALS[1], WARMUP_INTERVALS[WARMUP_INTERVALS.length - 1]];
+function buildWarmupBlock(
+  lengthMinutes: number,
+  random: () => number,
+  unlockedIds: Set<string>,
+  recent: UsedKeys
+): SessionBlock {
+  const isShort = lengthMinutes <= 15;
+  // Pulse raiser first, then mobility, then easy technique.
+  const intervals = [
+    ...pickDrills(WARMUP_PULSE, isShort ? 1 : 2, random, unlockedIds, recent),
+    ...pickDrills(WARMUP_MOBILITY, isShort ? 1 : 2, random, unlockedIds, recent),
+    ...pickDrills(WARMUP_SKILL, isShort ? 1 : 3, random, unlockedIds, recent),
+  ];
+  return {
+    id: "warmup",
+    kind: "warmup",
+    title: "Warm-up",
+    subtitle: intervals.map((interval) => interval.label).join(", "),
+    skippable: true,
+    intervals,
+  };
+}
+
+function buildCooldownBlock(
+  lengthMinutes: number,
+  random: () => number,
+  unlockedIds: Set<string>,
+  recent: UsedKeys
+): SessionBlock {
+  const intervals = [
+    ...pickDrills(COOLDOWN_BREATHING, 1, random, unlockedIds, recent),
+    ...pickDrills(COOLDOWN_STRETCHES, lengthMinutes > 15 ? 2 : 1, random, unlockedIds, recent),
+  ];
+  return {
+    id: "cooldown",
+    kind: "cooldown",
+    title: "Cool-down",
+    subtitle: intervals.map((interval) => interval.label).join(", "),
+    skippable: false,
+    intervals,
+  };
 }
 
 function buildTechniqueBlock(focusLessons: Lesson[], lengthMinutes: number): SessionBlock {
@@ -182,22 +200,77 @@ function buildTechniqueBlock(focusLessons: Lesson[], lengthMinutes: number): Ses
   };
 }
 
-function buildComboBlock(combos: ComboTemplate[], rounds: number, random: () => number): SessionBlock {
-  const calloutsPerRound = Math.floor(COMBO_ROUND_WORK_SECONDS / COMBO_CALLOUT_SECONDS);
+interface ComboRoundPlan {
+  title: string;
+  combos: ComboTemplate[];
+}
+
+/**
+ * Gives each round a theme (hands, defense, kicks, elbows and knees) when enough combos for it are
+ * unlocked, and deals combos like cards: nothing repeats in the block until the pool runs out, and
+ * combos from the last sessions come last.
+ */
+export function planComboRounds(
+  combos: ComboTemplate[],
+  rounds: number,
+  calloutsPerRound: number,
+  random: () => number,
+  recent: UsedKeys = new Set()
+): ComboRoundPlan[] {
+  const isRecent = (combo: ComboTemplate) => recent.has(comboKey(combo));
+  const tags = (Object.keys(COMBO_THEME_TITLES) as ComboTag[]).filter(
+    (tag) => combos.filter((combo) => combo.tag === tag).length >= MIN_COMBOS_PER_THEME
+  );
+  const themeOrder = shuffled(tags, random);
+  const usedInBlock = new Map<string, number>();
+  const timesUsed = (combo: ComboTemplate) => usedInBlock.get(comboKey(combo)) ?? 0;
+
+  const plans: ComboRoundPlan[] = [];
+  let previous: ComboTemplate | undefined;
+  for (let round = 0; round < rounds; round++) {
+    // Themed rounds first; once every theme had a round (or none qualify) it's freestyle.
+    const tag = round < themeOrder.length ? themeOrder[round] : undefined;
+    const themePool = tag ? combos.filter((combo) => combo.tag === tag) : combos;
+    // Mostly on theme, with a couple of freestyle callouts mixed in for longer rounds.
+    const onTheme = tag ? Math.min(calloutsPerRound, Math.max(calloutsPerRound - 2, MIN_COMBOS_PER_THEME)) : calloutsPerRound;
+
+    const roundCombos: ComboTemplate[] = [];
+    const take = (pool: ComboTemplate[]) => {
+      const ordered = freshFirst(shuffled(pool, random), isRecent)
+        .map((combo, index) => ({ combo, index }))
+        .sort((a, b) => timesUsed(a.combo) - timesUsed(b.combo) || a.index - b.index)
+        .map(({ combo }) => combo);
+      const pick =
+        ordered.find((combo) => combo !== previous && !roundCombos.includes(combo)) ??
+        ordered.find((combo) => combo !== previous) ??
+        ordered[0];
+      roundCombos.push(pick);
+      usedInBlock.set(comboKey(pick), timesUsed(pick) + 1);
+      previous = pick;
+    };
+    for (let callout = 0; callout < calloutsPerRound; callout++) {
+      take(callout < onTheme ? themePool : combos);
+    }
+    plans.push({ title: tag ? COMBO_THEME_TITLES[tag] : "Freestyle", combos: roundCombos });
+  }
+  return plans;
+}
+
+function buildComboBlock(plans: ComboRoundPlan[]): SessionBlock {
   const intervals: SessionInterval[] = [];
 
-  for (let round = 1; round <= rounds; round++) {
-    const roundCombos = shuffled(combos, random);
-    for (let callout = 0; callout < calloutsPerRound; callout++) {
-      const combo = roundCombos[callout % roundCombos.length];
+  plans.forEach((plan, index) => {
+    const round = index + 1;
+    plan.combos.forEach((combo, callout) => {
       intervals.push({
         label: `Round ${round} · ${combo.callout}`,
-        spoken: callout === 0 ? `Round ${round}. ${combo.spoken}` : combo.spoken,
+        spoken: callout === 0 ? `Round ${round}. ${plan.title}. ${combo.spoken}` : combo.spoken,
         seconds: COMBO_CALLOUT_SECONDS,
         sequence: combo.sequence,
+        tip: callout === 0 ? `${plan.title} round` : undefined,
       });
-    }
-    if (round < rounds) {
+    });
+    if (round < plans.length) {
       intervals.push({
         label: "Rest",
         spoken: "Rest. Deep breaths.",
@@ -206,73 +279,90 @@ function buildComboBlock(combos: ComboTemplate[], rounds: number, random: () => 
         isRest: true,
       });
     }
-  }
+  });
 
+  const themes = [...new Set(plans.map((plan) => plan.title))].join(", ");
   return {
     id: "combos",
     kind: "combos",
     title: "Combo Rounds",
-    subtitle: `${rounds} × 2 min rounds · new combo every ${COMBO_CALLOUT_SECONDS}s`,
+    subtitle: `${plans.length} × 2 min rounds · ${themes}`,
     skippable: false,
     intervals,
   };
 }
 
-/** Picks the exercise at a rotating position so each day uses a different variation. */
-function pickRotated(pool: FighterExercise[], rotation: number): FighterExercise | undefined {
-  if (pool.length === 0) return undefined;
-  return pool[rotation % pool.length];
+/** Easier exercises (two or more levels below what's unlocked) are kept for when the pool runs out. */
+function orderForLevel(pool: FighterExercise[], maxLevel: number, random: () => number, recent: UsedKeys) {
+  const shuffledPool = shuffled(pool, random);
+  const isTooEasy = (exercise: FighterExercise) => exercise.level < maxLevel - 1;
+  const isRecent = (exercise: FighterExercise) => recent.has(exerciseKey(exercise));
+  return [
+    ...shuffledPool.filter((exercise) => !isRecent(exercise) && !isTooEasy(exercise)),
+    ...shuffledPool.filter((exercise) => !isRecent(exercise) && isTooEasy(exercise)),
+    ...shuffledPool.filter((exercise) => isRecent(exercise) && !isTooEasy(exercise)),
+    ...shuffledPool.filter((exercise) => isRecent(exercise) && isTooEasy(exercise)),
+  ];
 }
 
 /**
- * Balanced circuit: one exercise for every body area (upper, legs, core, cardio), plus a second
- * exercise for today's emphasis on longer sessions.
+ * Balanced circuit: every round has one exercise for every body area (upper, legs, core, cardio),
+ * plus a second exercise for today's emphasis on longer sessions. Each round uses different
+ * variations, and exercises from the last sessions are only used when nothing else is left.
  */
-function pickBalancedCircuit(
+export function planCircuitRounds(
   emphasis: BodyFocus,
   maxLevel: number,
-  dayNumber: number,
+  rounds: number,
   includeEmphasisExtra: boolean,
-  catalog: FighterExercise[]
-): FighterExercise[] {
-  const picked: FighterExercise[] = [];
-  for (const focus of BALANCED_CIRCUIT_ORDER) {
-    const exercise = pickRotated(getExercisesFor(focus, maxLevel, catalog), dayNumber);
-    if (exercise) picked.push(exercise);
-  }
-  if (!includeEmphasisExtra) return picked;
+  catalog: FighterExercise[],
+  random: () => number,
+  recent: UsedKeys = new Set()
+): FighterExercise[][] {
+  const plan: FighterExercise[][] = Array.from({ length: rounds }, () => []);
+  const usedInSession = new Set<string>();
 
-  // The emphasis extra is a different style from today's pick for that area, so every session
-  // mixes kickboxing conditioning with a calisthenics strength move.
-  const emphasisPool = getExercisesFor(emphasis, maxLevel, catalog);
-  const alreadyPicked = (exercise: FighterExercise) => picked.some((already) => already.id === exercise.id);
-  const emphasisPick = picked.find((exercise) => exercise.focus === emphasis);
-  const emphasisExtra =
-    pickRotated(
-      emphasisPool.filter((exercise) => !alreadyPicked(exercise) && exercise.style !== emphasisPick?.style),
-      dayNumber
-    ) ?? emphasisPool.find((exercise) => !alreadyPicked(exercise));
-  if (emphasisExtra) picked.push(emphasisExtra);
-  return picked;
+  const pickFrom = (ordered: FighterExercise[], fallbackIndex: number, extraCheck?: (e: FighterExercise) => boolean) => {
+    const fresh = ordered.find((exercise) => !usedInSession.has(exercise.id) && (extraCheck?.(exercise) ?? true));
+    const pick = fresh ?? ordered.find((exercise) => !usedInSession.has(exercise.id)) ?? ordered[fallbackIndex % ordered.length];
+    if (pick) usedInSession.add(pick.id);
+    return pick;
+  };
+
+  for (const focus of BALANCED_CIRCUIT_ORDER) {
+    const ordered = orderForLevel(getExercisesFor(focus, maxLevel, catalog), maxLevel, random, recent);
+    if (ordered.length === 0) continue;
+    for (let round = 0; round < rounds; round++) {
+      const pick = pickFrom(ordered, round);
+      if (pick) plan[round].push(pick);
+    }
+  }
+
+  if (includeEmphasisExtra) {
+    // The emphasis extra is a different style from that round's pick for the same area, so every
+    // round mixes kickboxing conditioning with a calisthenics strength move.
+    const ordered = orderForLevel(getExercisesFor(emphasis, maxLevel, catalog), maxLevel, random, recent);
+    for (let round = 0; round < rounds && ordered.length > 0; round++) {
+      const emphasisPick = plan[round].find((exercise) => exercise.focus === emphasis);
+      const extra = pickFrom(ordered, round + 1, (exercise) => exercise.style !== emphasisPick?.style);
+      if (extra && extra.id !== emphasisPick?.id) plan[round].push(extra);
+    }
+  }
+  return plan;
 }
 
 function buildFighterBodyBlock(
   focus: BodyFocus,
   maxLevel: number,
-  lengthMinutes: number,
-  dayNumber: number,
-  catalog: FighterExercise[]
+  plan: FighterExercise[][],
+  finisher: SessionInterval
 ): SessionBlock {
-  const circuitRounds = lengthMinutes >= 45 ? 3 : lengthMinutes >= 30 ? 2 : 1;
-  const includeEmphasisExtra = lengthMinutes > 15;
   const workSeconds = maxLevel >= 2 ? CIRCUIT_WORK_SECONDS_ADVANCED : CIRCUIT_WORK_SECONDS;
-  const exercises = pickBalancedCircuit(focus, maxLevel, dayNumber, includeEmphasisExtra, catalog);
-
   const intervals: SessionInterval[] = [];
-  for (let round = 1; round <= circuitRounds; round++) {
-    for (const exercise of exercises) {
+  plan.forEach((roundExercises, index) => {
+    for (const exercise of roundExercises) {
       intervals.push({
-        label: circuitRounds > 1 ? `${exercise.name} · round ${round}` : exercise.name,
+        label: plan.length > 1 ? `${exercise.name} · round ${index + 1}` : exercise.name,
         spoken: exercise.spoken,
         seconds: workSeconds,
         sequence: [exercise.animKey],
@@ -287,21 +377,16 @@ function buildFighterBodyBlock(
         isRest: true,
       });
     }
-  }
-  // Fighter finisher: punch out the last of the energy.
-  intervals.push({
-    label: "Finisher · fast 1-2s",
-    spoken: "Finisher! Fast one twos, empty the tank!",
-    seconds: FINISHER_SECONDS,
-    sequence: ["jab", "cross"],
-    tip: "Speed over power, hands straight back to the chin.",
   });
+  // Fighter finisher: empty the last of the energy.
+  intervals.push(finisher);
 
+  const names = [...new Set(plan.flat().map((exercise) => exercise.name))];
   return {
     id: "conditioning",
     kind: "conditioning",
     title: `Fighter Body · Full body, ${BODY_FOCUS_LABELS[focus]} focus`,
-    subtitle: exercises.map((exercise) => exercise.name).join(", "),
+    subtitle: names.join(", "),
     skippable: false,
     intervals,
   };
@@ -315,16 +400,40 @@ export function getBlockSeconds(block: SessionBlock): number {
   return sumSeconds(block.intervals);
 }
 
+/** Everything a session used: exercises, combos and drills. */
+export function getSessionUsedKeys(session: DailySession, catalog: FighterExercise[]): UsedKeys {
+  const used: UsedKeys = new Set();
+  const exerciseByName = new Map(catalog.map((exercise) => [exercise.name, exercise]));
+  const comboByCallout = new Map([...COMBO_POOL, ...STARTER_COMBOS].map((combo) => [combo.callout, combo]));
+  for (const block of session.blocks) {
+    for (const interval of block.intervals) {
+      if (interval.isRest) continue;
+      if (block.kind === "conditioning") {
+        const name = interval.label.replace(/ · round \d+$/, "");
+        const exercise = exerciseByName.get(name);
+        used.add(exercise ? exerciseKey(exercise) : drillKey(interval));
+      } else if (block.kind === "combos") {
+        const combo = comboByCallout.get(interval.label.replace(/^Round \d+ · /, ""));
+        if (combo) used.add(comboKey(combo));
+      } else if (block.kind !== "technique") {
+        used.add(drillKey(interval));
+      }
+    }
+  }
+  return used;
+}
+
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
 
-export function buildDailySession(
+function buildSession(
   date: string,
   completedLessonIds: string[],
   lengthMinutes: number,
-  sessionsCompleted = 0,
-  catalog: FighterExercise[] = BUNDLED_EXERCISES
+  sessionsCompleted: number,
+  catalog: FighterExercise[],
+  recent: UsedKeys
 ): DailySession {
   const random = createSeededRandom(hashText(`${date}:${lengthMinutes}`));
   const allLessons = CURRICULUM_UNITS.flatMap((unit) => unit.lessons);
@@ -335,7 +444,7 @@ export function buildDailySession(
   const unlockedIds = new Set(completedLessonIds);
   if (nextLesson) unlockedIds.add(nextLesson.id);
 
-  const unlockedCombos = COMBO_POOL.filter((combo) => combo.requires.every((id) => unlockedIds.has(id)));
+  const unlockedCombos = COMBO_POOL.filter((combo) => isUnlocked(combo.requires, unlockedIds));
   const comboChoices = unlockedCombos.length >= 3 ? unlockedCombos : [...STARTER_COMBOS, ...unlockedCombos];
 
   // Technique: the newest skill plus one older skill chosen for review (spaced repetition).
@@ -347,32 +456,24 @@ export function buildDailySession(
   }
   if (focusLessons.length === 0) focusLessons.push(allLessons[allLessons.length - 1]);
 
-  const warmupBlock: SessionBlock = {
-    id: "warmup",
-    kind: "warmup",
-    title: "Warm-up",
-    subtitle: "Jumping jacks, mobility, high knees, shadow boxing, hips, pivots, slips",
-    skippable: true,
-    intervals: scaleWarmup(lengthMinutes),
-  };
+  const warmupBlock = buildWarmupBlock(lengthMinutes, random, unlockedIds, recent);
   const techniqueBlock = buildTechniqueBlock(focusLessons, lengthMinutes);
+
   const bodyFocus = getBodyFocusForDate(date);
   const exerciseLevel = getUnlockedExerciseLevel(sessionsCompleted);
-  const conditioningBlock = buildFighterBodyBlock(
+  const circuitRounds = lengthMinutes >= 45 ? 3 : lengthMinutes >= 30 ? 2 : 1;
+  const circuitPlan = planCircuitRounds(
     bodyFocus,
     exerciseLevel,
-    lengthMinutes,
-    getDayNumber(date),
-    catalog
+    circuitRounds,
+    lengthMinutes > 15,
+    catalog,
+    random,
+    recent
   );
-  const cooldownBlock: SessionBlock = {
-    id: "cooldown",
-    kind: "cooldown",
-    title: "Cool-down",
-    subtitle: "Breathe and stretch",
-    skippable: false,
-    intervals: lengthMinutes > 15 ? COOLDOWN_INTERVALS : COOLDOWN_INTERVALS.slice(0, 2),
-  };
+  const [finisher] = pickDrills(FINISHER_POOL, 1, random, unlockedIds, recent);
+  const conditioningBlock = buildFighterBodyBlock(bodyFocus, exerciseLevel, circuitPlan, finisher);
+  const cooldownBlock = buildCooldownBlock(lengthMinutes, random, unlockedIds, recent);
 
   // Combo rounds fill whatever time is left in the chosen length.
   const fixedSeconds =
@@ -382,7 +483,8 @@ export function buildDailySession(
     getBlockSeconds(cooldownBlock);
   const roundSeconds = COMBO_ROUND_WORK_SECONDS + COMBO_ROUND_REST_SECONDS;
   const rounds = Math.max(1, Math.round((lengthMinutes * 60 - fixedSeconds) / roundSeconds));
-  const comboBlock = buildComboBlock(comboChoices, rounds, random);
+  const calloutsPerRound = Math.floor(COMBO_ROUND_WORK_SECONDS / COMBO_CALLOUT_SECONDS);
+  const comboBlock = buildComboBlock(planComboRounds(comboChoices, rounds, calloutsPerRound, random, recent));
 
   return {
     date,
@@ -392,6 +494,34 @@ export function buildDailySession(
     bodyFocusLabel: BODY_FOCUS_LABELS[bodyFocus],
     exerciseLevel,
   };
+}
+
+/**
+ * @param previousSessionDates Days a session was finished (any order). Exercises, combos and drills
+ *   from the last two sessions before `date` are used only when nothing fresh is left. Sessions
+ *   finished later on `date` itself are ignored, so today's plan doesn't change after finishing it.
+ */
+export function buildDailySession(
+  date: string,
+  completedLessonIds: string[],
+  lengthMinutes: number,
+  sessionsCompleted = 0,
+  catalog: FighterExercise[] = BUNDLED_EXERCISES,
+  previousSessionDates: string[] = []
+): DailySession {
+  // Rebuild the last few sessions oldest first (same seed -> same picks), each avoiding the ones
+  // before it just like it did on its own day, to see what they used.
+  const earlier = [...new Set(previousSessionDates)]
+    .filter((day) => day < date)
+    .sort()
+    .slice(-SESSIONS_REPLAYED);
+  const usedPerSession: UsedKeys[] = [];
+  const recentBefore = () => new Set(usedPerSession.slice(-SESSIONS_TO_AVOID).flatMap((used) => [...used]));
+  for (const day of earlier) {
+    const past = buildSession(day, completedLessonIds, lengthMinutes, sessionsCompleted, catalog, recentBefore());
+    usedPerSession.push(getSessionUsedKeys(past, catalog));
+  }
+  return buildSession(date, completedLessonIds, lengthMinutes, sessionsCompleted, catalog, recentBefore());
 }
 
 /** XP for a session: 2 XP per minute actually worked, +20 bonus for finishing every block. */

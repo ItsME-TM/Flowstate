@@ -123,8 +123,16 @@ export function DailySessionView({
 }: DailySessionViewProps) {
   const today = getFormattedDate(0);
   const session = useMemo(
-    () => buildDailySession(today, completedLessonIds, sessionLengthMinutes, sessionDates.length, exerciseCatalog),
-    [today, completedLessonIds, sessionLengthMinutes, sessionDates.length, exerciseCatalog]
+    () =>
+      buildDailySession(
+        today,
+        completedLessonIds,
+        sessionLengthMinutes,
+        sessionDates.length,
+        exerciseCatalog,
+        sessionDates
+      ),
+    [today, completedLessonIds, sessionLengthMinutes, sessionDates, exerciseCatalog]
   );
 
   const [skipWarmup, setSkipWarmup] = useState(false);
