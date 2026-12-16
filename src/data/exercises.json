@@ -250,7 +250,7 @@
     "muscles": "Glutes, adductors, lateral footwork",
     "spoken": "Lateral hops! Side to side.",
     "cues": [
-      "Push off the outside foot, land soft and balanced.",
+      "Hop side to side off both feet, land soft and balanced.",
       "Stay low like cutting an angle in the ring."
     ],
     "commonMistake": "Standing up straight between hops.",
@@ -1048,7 +1048,7 @@
     "focus": "upper",
     "level": 3,
     "animKey": "plank-tap",
-    "met": 8.0,
+    "met": 5.0,
     "muscles": "Shoulders, core, hips",
     "spoken": "Bear hold taps! Knees an inch off the floor!",
     "cues": [
