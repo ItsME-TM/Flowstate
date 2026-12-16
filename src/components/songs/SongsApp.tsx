@@ -226,7 +226,8 @@ export function SongsApp({ onSwitchApp }: { onSwitchApp: (view: AppView) => void
 
   const isLoading = !!loading[tab];
   const tabError = error[tab];
-  const firstLoad = !entry && isLoading;
+  // Show placeholders until the first list arrives (or fails), not an empty message.
+  const firstLoad = !entry && !tabError;
 
   return (
     <div className="fixed inset-0 w-full flex flex-col bg-neutral-950 text-white overflow-hidden">
