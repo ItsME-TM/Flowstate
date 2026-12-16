@@ -218,10 +218,15 @@ create table if not exists public.app_access (
   email      text,
   role       text not null default 'user' check (role in ('admin', 'user')),
   apps       text[] not null default array['tasks']::text[]
-             check (apps <@ array['tasks', 'kickboxing', 'games', 'books']::text[]),
+             check (apps <@ array['tasks', 'kickboxing', 'games', 'books', 'songs']::text[]),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- New Songs ('songs') was added later: widen the list on databases made before it.
+alter table public.app_access drop constraint if exists app_access_apps_check;
+alter table public.app_access add constraint app_access_apps_check
+  check (apps <@ array['tasks', 'kickboxing', 'games', 'books', 'songs']::text[]);
 
 alter table public.app_access enable row level security;
 

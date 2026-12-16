@@ -23,6 +23,7 @@ import { SettingsSheet } from "@/components/SettingsSheet";
 import { KickboxingApp } from "@/components/kickboxing/KickboxingApp";
 import { GamesApp } from "@/components/games/GamesApp";
 import { BooksApp } from "@/components/books/BooksApp";
+import { SongsApp } from "@/components/songs/SongsApp";
 import { AppLauncher } from "@/components/AppLauncher";
 import { isAppView, type AppView } from "@/lib/subApps";
 import { useAccess } from "@/context/AccessContext";
@@ -197,6 +198,7 @@ function FlowStateApp() {
         onSelectKickboxing={() => setAppMode("kickboxing")}
         onSelectGames={() => setAppMode("games")}
         onSelectBooks={() => setAppMode("books")}
+        onSelectSongs={() => setAppMode("songs")}
         onOpenUsers={() => setAppMode("users")}
       />
     );
@@ -208,6 +210,10 @@ function FlowStateApp() {
 
   if (appMode === "books") {
     return <BooksApp onSwitchApp={setAppMode} />;
+  }
+
+  if (appMode === "songs") {
+    return <SongsApp onSwitchApp={setAppMode} />;
   }
 
   if (appMode === "kickboxing") {

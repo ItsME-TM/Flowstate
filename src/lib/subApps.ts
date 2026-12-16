@@ -1,10 +1,10 @@
-import { BookOpen, CheckSquare, Flame, Gamepad2, type LucideIcon } from "lucide-react";
+import { BookOpen, CheckSquare, Flame, Gamepad2, Music2, type LucideIcon } from "lucide-react";
 
 // The parts of Flow State. The app opens on the home screen (components/AppLauncher.tsx),
 // which lists them; the menu in the top-right corner of every screen
 // (components/AppSwitcher.tsx) jumps between them or back home.
 
-export type SubApp = "tasks" | "kickboxing" | "games" | "books";
+export type SubApp = "tasks" | "kickboxing" | "games" | "books" | "songs";
 
 /**
  * A part of Flow State, "home" for the screen that lists them, or "users" for the admin's
@@ -53,6 +53,13 @@ export const SUB_APPS: SubAppInfo[] = [
     icon: BookOpen,
     tile: "from-teal-500 via-emerald-500 to-cyan-600",
   },
+  {
+    id: "songs",
+    label: "New Songs",
+    description: "New English and Sinhala songs, no rap",
+    icon: Music2,
+    tile: "from-pink-500 via-rose-500 to-orange-500",
+  },
 ];
 
 export function isSubApp(value: unknown): value is SubApp {
@@ -63,7 +70,7 @@ export function getSubApp(id: SubApp): SubAppInfo {
   return SUB_APPS.find((app) => app.id === id) ?? SUB_APPS[0];
 }
 
-/** Address that opens Flow State on this view (used by the /games, /books and /kickboxing pages). */
+/** Address that opens Flow State on this view (used by the /games, /books, /songs and /kickboxing pages). */
 export function subAppHref(view: AppView): string {
   return view === "home" ? "/" : `/?mode=${view}`;
 }
