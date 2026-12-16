@@ -37,7 +37,7 @@ function itemFacts(item: TrendItem): DetailFact[] {
 
 /** A UFC start time in the reader's own time zone, e.g. "Sun 17 Jan, 5:30 am". */
 export function localTime(at: string): string {
-  return new Date(at).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  return new Date(at).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
 }
 
 export function DetailSheet({

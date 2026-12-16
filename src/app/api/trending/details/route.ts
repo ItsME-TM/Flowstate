@@ -438,7 +438,7 @@ async function ufcDetails(id: string, tz: string): Promise<TrendDetails | null> 
   if (!event) return null;
   const when = (at: string | undefined) =>
     at
-      ? new Date(at).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: tz })
+      ? new Date(at).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: tz })
       : undefined;
   const paragraphs: string[] = [];
   const names = [...new Set(event.fights.map((f) => f.card))];
