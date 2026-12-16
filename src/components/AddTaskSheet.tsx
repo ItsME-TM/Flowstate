@@ -294,26 +294,27 @@ function AddTaskSheetContent({
                 </label>
               </div>
 
-              {/* Time (optional) and, once a time is set, how long the task takes */}
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0">
-                <label
-                  className={cn(
-                    chip(!!dueTime, "bg-neutral-700 border-neutral-500 text-white"),
-                    "relative flex items-center gap-1.5 cursor-pointer"
-                  )}
-                >
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>{dueTime ? formatTime12(dueTime) : "Add time"}</span>
-                  <input
-                    type="time"
-                    value={dueTime}
-                    onChange={(e) => setDueTime(e.target.value)}
-                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer text-base"
-                    aria-label="Pick a time"
-                  />
-                </label>
-                {dueTime ? (
-                  <>
+              {/* Time (optional) and, once a time is set, how long the task takes.
+                  Two fixed rows with no sideways scrolling, so the time chip never slides off screen. */}
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <label
+                    className={cn(
+                      chip(!!dueTime, "bg-neutral-700 border-neutral-500 text-white"),
+                      "relative flex items-center gap-1.5 cursor-pointer"
+                    )}
+                  >
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>{dueTime ? formatTime12(dueTime) : "Add time"}</span>
+                    <input
+                      type="time"
+                      value={dueTime}
+                      onChange={(e) => setDueTime(e.target.value)}
+                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer text-base"
+                      aria-label="Pick a time"
+                    />
+                  </label>
+                  {dueTime ? (
                     <button
                       type="button"
                       onClick={() => setDueTime("")}
@@ -322,21 +323,30 @@ function AddTaskSheetContent({
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
-                    <span className="text-[11px] text-neutral-500 font-semibold flex-shrink-0">for</span>
+                  ) : (
+                    <span className="min-w-0 truncate text-[11px] text-neutral-500">No time: shows as any time that day</span>
+                  )}
+                </div>
+                {dueTime && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-neutral-500 font-semibold flex-shrink-0 pr-0.5">Takes</span>
                     {TASK_LENGTHS.map((mins) => (
                       <button
                         key={mins}
                         type="button"
                         onClick={() => setDurationMinutes(mins)}
-                        className={chip(durationMinutes === mins, "bg-neutral-700 border-neutral-500 text-white")}
+                        className={cn(
+                          "flex-1 min-w-0 py-2 rounded-full text-xs font-semibold border transition-colors",
+                          durationMinutes === mins
+                            ? "bg-neutral-700 border-neutral-500 text-white"
+                            : "bg-neutral-800 border-neutral-800 text-neutral-400 hover:text-white"
+                        )}
                         aria-label={`Takes ${formatLength(mins)}`}
                       >
                         {formatLength(mins)}
                       </button>
                     ))}
-                  </>
-                ) : (
-                  <span className="text-[11px] text-neutral-500 flex-shrink-0">No time: shows as any time that day</span>
+                  </div>
                 )}
               </div>
 
