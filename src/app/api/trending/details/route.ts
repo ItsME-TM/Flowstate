@@ -80,7 +80,7 @@ function pageParagraphs(html: string): string[] {
   for (const m of scope.matchAll(/<(p|li|h2|h3|td)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
     const heading = /^h/i.test(m[1]);
     const text = plainText(m[2], 3000);
-    if (heading && STOP_HEADING.test(text) && out.some((line) => !line.startsWith("## "))) break;
+    if (heading && text && STOP_HEADING.test(text) && out.some((line) => !line.startsWith("## "))) break;
     if (!text || seen.has(text) || BOILERPLATE.test(text)) continue;
     if (!heading && text.length < (m[1].toLowerCase() === "p" ? 25 : 12)) continue;
     // Body text ends like a sentence; the site's own headline links don't.
