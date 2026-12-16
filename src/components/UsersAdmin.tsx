@@ -104,7 +104,7 @@ export function UsersAdmin({ onSwitchApp }: { onSwitchApp: (view: AppView) => vo
     const key = `${row.user_id}:${app}`;
     if (saving.has(key)) return;
     const had = row.apps.includes(app);
-    // Keep the menu order (Tasks, Kickboxing, Games, Books).
+    // Keep the menu order (Tasks, Kickboxing, Games, Books, Songs).
     const nextApps = SUB_APPS.map((a) => a.id).filter((id) => (id === app ? !had : row.apps.includes(id)));
 
     const setApps = (apps: SubApp[]) =>

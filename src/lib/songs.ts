@@ -203,7 +203,7 @@ const SINHALA_ALSO = [
 ];
 
 // Rappers whose songs Apple sometimes files as Pop. Their songs are left out of the Sinhala tab.
-const SKIP_ARTISTS = ["ravi jay", "yuki navaratne", "lil rome praba", "shan putha", "smokio", "kds", "kaizer kaiz", "costa", "dope tapes", "dr.bsking", "sha-k", "mr.narly", "agbf bentley", "tikx kooda", "master d"];
+const SKIP_ARTISTS = ["ravi jay", "yuki navaratne", "lil rome praba", "shan putha", "smokio", "kds", "kaizer kaiz", "costa", "dope tapes", "dr.bsking", "sha-k", "mr.narly", "agbf bentley", "tikx kooda", "master d", "bigxthaplug", "snoop dogg", "rick ross", "dj khaled", "ludacris", "t-pain", "lil wayne", "pitbull"];
 
 function toSeeds(list: Array<[number, string]>, mood: SongMood): Seed[] {
   return list.map(([id, name]) => ({ id, name, mood }));
@@ -223,7 +223,8 @@ export const MAX_PER_ARTIST = 2;
 export const MAX_SONGS = 80;
 
 const RAP = /hip-?hop|rap|drill|trap|grime|reggaeton|urbano/i;
-const VARIANT = /\b(sped[\s-]?up|slowed|reverb|instrumental|karaoke|8d audio|nightcore|a cappella|acapella)\b/i;
+const VARIANT = /\b(sped[\s-]?up|slowed|reverb|instrumental|karaoke|8d audio|nightcore|a cappella|acapella)\b|[([]mixed[)\]]/i;
+const COMPILATION = /\b(now that's what i call|greatest hits|best of|hits of|top hits|dj mix|continuous mix)/i;
 const ENGLISH_CHART_GENRES: Record<string, SongMood> = {
   pop: "pop",
   dance: "pop",
@@ -272,6 +273,8 @@ export interface AppleTrack {
   releaseDate?: string;
   primaryGenreName?: string;
   isStreamable?: boolean;
+  collectionArtistName?: string;
+  collectionName?: string;
 }
 
 export interface AppleChartSong {
@@ -317,6 +320,8 @@ export function songFromTrack(track: AppleTrack, tab: SongTab, seedMood: Map<num
   const isLofi = mood === "lofi" || (track.artistId !== undefined && LOFI_IDS.has(track.artistId));
   if (!isLofi && (RAP.test(track.primaryGenreName ?? "") || VARIANT.test(title))) return null;
   if (hasSkippedArtist(artist, title)) return null;
+  // Compilations re-release old hits with a new date, so they aren't new songs.
+  if (/various artists/i.test(track.collectionArtistName ?? "") || COMPILATION.test(track.collectionName ?? "")) return null;
   // A seed artist featured on someone else's song only counts when that song fits the tab.
   if (tab === "sinhala" && !isSinhalaArtist(artist, title)) return null;
   return {
