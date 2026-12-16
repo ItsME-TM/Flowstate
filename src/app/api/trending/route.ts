@@ -59,10 +59,15 @@ interface ItunesMovie {
 
 async function movies(): Promise<TrendItem[]> {
   const data = await getJson<{ feed?: { entry?: ItunesMovie[] } }>(
-    "https://itunes.apple.com/us/rss/topmovies/limit=50/json",
+    "https://itunes.apple.com/us/rss/topmovies/limit=100/json",
     HOURS.movies
   );
-  const entries = data?.feed?.entry ?? [];
+  // The chart also holds old seasonal favourites (Home Alone in December); keep films from the last two years.
+  const cutoff = Date.now() - 730 * 86400_000;
+  const entries = (data?.feed?.entry ?? []).filter((e) => {
+    const released = Date.parse(e["im:releaseDate"]?.label ?? "");
+    return !Number.isFinite(released) || released >= cutoff;
+  });
   return entries.flatMap((e, i): TrendItem[] => {
     const title = e["im:name"]?.label?.trim();
     const id = e.id?.attributes?.["im:id"];
@@ -77,7 +82,8 @@ async function movies(): Promise<TrendItem[]> {
         id: `movie-${id}`,
         section: "movies",
         title,
-        subtitle: e["im:artist"]?.label ? `Directed by ${e["im:artist"].label}` : undefined,
+        subtitle:
+          e["im:artist"]?.label && e["im:artist"].label !== "Unknown" ? `Directed by ${e["im:artist"].label}` : undefined,
         summary: plainText(e.summary?.label, 200),
         image: safeUrl(poster),
         url: safeUrl(page),
@@ -137,6 +143,8 @@ async function tv(): Promise<TrendItem[]> {
       const show = ep._embedded?.show ?? ep.show;
       if (!show || show.language !== "English" || !TV_TYPES.has(show.type ?? "")) continue;
       if (!show.image?.medium) continue;
+      // Daily soaps number their seasons by year (S2026 E245); they'd crowd out the real new shows.
+      if ((ep.season ?? 0) > 1000) continue;
       const seen = byShow.get(show.id);
       if (!seen || (ep.airstamp ?? "") > (seen.ep.airstamp ?? "")) byShow.set(show.id, { show, ep });
     }
@@ -246,7 +254,12 @@ async function dfccDining(): Promise<TrendItem[]> {
     const valid = plainText(part.match(/<p class="cardOfferValid">([\s\S]*?)<\/p>/)?.[1], 140);
     const percent = plainText(part.match(/<div class="Offerpercentage"><p>([\s\S]*?)<\/p>/)?.[1], 30);
     const image = part.match(/class="offerMainImage"[^>]*src="([^"]+)"/)?.[1];
-    const place = text.match(/(?:Savings?|off)(?: on [^.]*?)? at ([^.]+?)(?:\.|$)/i)?.[1]?.trim();
+    const place = text
+      .match(/(?:Savings?|off)(?: on [^.]*?)? at (.+?)(?:\.\s|\.$|$)/i)?.[1]
+      ?.replace(/\s+(?:for|on)\s+(?:total\s+)?bills?\b[\s\S]*$/i, "")
+      .trim();
+    const minimum = text.match(/bills?\s+(?:over|above)\s+Rs\.?\s*([\d,]+)/i)?.[1];
+    const validText = valid?.replace(/^valid\s+/i, "");
     const url = `https://www.dfcc.lk${href}`;
     return [
       {
@@ -259,7 +272,9 @@ async function dfccDining(): Promise<TrendItem[]> {
         url,
         group: "DFCC",
         badge: percent,
-        note: valid ? `Valid ${valid}` : undefined,
+        note: [minimum ? `Bills over Rs ${minimum}` : undefined, validText ? `Valid ${validText}` : undefined]
+          .filter(Boolean)
+          .join(" · ") || undefined,
         links: [{ label: "Offer details", url }],
       },
     ];
