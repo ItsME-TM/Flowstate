@@ -1,6 +1,14 @@
 // Temporary: checks which UFC sources answer from Vercel. Removed before merging.
 import { NextResponse } from "next/server";
 
+function clean(h: string) {
+  return h
+    .replace(/<svg[\s\S]*?<\/svg>/g, "")
+    .replace(/<(script|style)[\s\S]*?<\/\1>/g, "")
+    .replace(/\n\s*/g, "\n")
+    .replace(/(<\/?(?:div|span|a|img|p|h\d)[^>]*>)\n+/g, "$1");
+}
+
 export const dynamic = "force-dynamic";
 
 const UA = { "User-Agent": "Mozilla/5.0 (compatible; FlowState/1.0)", Accept: "text/html,*/*" };
@@ -16,7 +24,8 @@ export async function GET() {
       length: html.length,
       stamps: (html.match(/data-[a-z-]*timestamp="\d+"/g) ?? []).slice(0, 12),
       links: Array.from(new Set(html.match(/href="\/event\/[^"]+"/g) ?? [])).slice(0, 12),
-      sample: html.slice(i, i + 2500),
+      sample: clean(html.slice(i, i + 12000)).slice(0, 3500),
+      count: (html.match(/c-card-event--result"/g) ?? []).length,
     };
     const first = (html.match(/href="(\/event\/[^"#?]+)"/) ?? [])[1];
     if (first) {
@@ -29,7 +38,9 @@ export async function GET() {
         length: eh.length,
         stamps: (eh.match(/data-[a-z-]*timestamp="\d+"/g) ?? []).slice(0, 12),
         og: (eh.match(/<meta property="og:image" content="[^"]+"/) ?? [])[0],
-        sample: eh.slice(j, j + 3000),
+        sample: clean(eh.slice(j, j + 20000)).slice(0, 5000),
+        sections: (eh.match(/<(div|section|h3|h2)[^>]*(main-card|prelims-card|early-prelims|c-event-fight-card-broadcaster)[^>]*>/g) ?? []).slice(0, 12),
+        hero: clean(eh.slice(eh.indexOf("c-hero"), eh.indexOf("c-hero") + 6000)).slice(0, 2500),
       };
     }
   } catch (e) {
