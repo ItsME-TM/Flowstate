@@ -62,7 +62,11 @@ function runtime(minutes: number | undefined | null): string | undefined {
 // ---------- reading a web page as plain paragraphs ----------
 
 const DROP = /<(script|style|noscript|svg|nav|header|footer|aside|form|figure|figcaption|button|template|iframe)\b[\s\S]*?<\/\1>/gi;
-const BOILERPLATE = /^(advertisement|sign up|subscribe|share this|related|read more|most popular|newsletter|follow us|image:|photo:|credit:)/i;
+const BOILERPLATE = /^(advertisement|sign up|subscribe|share this|related|read more|most popular|newsletter|follow us|image:|photo:|credit:|please note|interested to know|one of our team members|get an early peek|this is the title for)/i;
+/** A heading where the story ends and the site's own links begin. */
+const STOP_HEADING = /^(more (promotions|from|stories|in)|latest in|related|you may also|most popular|business details|shared by|comments?\b|community discussion|report this|read next|recommended)/i;
+/** A line that ends like a sentence, not a bare headline. */
+const SENTENCE_END = /[.!?:;)"'”’…]$/;
 
 function pageParagraphs(html: string): string[] {
   const body = html.replace(/<!--[\s\S]*?-->/g, " ").replace(DROP, " ");
@@ -76,8 +80,11 @@ function pageParagraphs(html: string): string[] {
   for (const m of scope.matchAll(/<(p|li|h2|h3|td)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
     const heading = /^h/i.test(m[1]);
     const text = plainText(m[2], 3000);
+    if (heading && STOP_HEADING.test(text) && out.some((line) => !line.startsWith("## "))) break;
     if (!text || seen.has(text) || BOILERPLATE.test(text)) continue;
     if (!heading && text.length < (m[1].toLowerCase() === "p" ? 25 : 12)) continue;
+    // Body text ends like a sentence; the site's own headline links don't.
+    if (!heading && m[1].toLowerCase() === "p" && !SENTENCE_END.test(text)) continue;
     if (heading && text.length < 4) continue;
     seen.add(text);
     out.push(heading ? `## ${text}` : text);
