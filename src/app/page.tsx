@@ -23,7 +23,7 @@ import { SettingsSheet } from "@/components/SettingsSheet";
 import { KickboxingApp } from "@/components/kickboxing/KickboxingApp";
 import { GamesApp } from "@/components/games/GamesApp";
 import { BooksApp } from "@/components/books/BooksApp";
-import { SongsApp } from "@/components/songs/SongsApp";
+import { TrendingApp } from "@/components/trending/TrendingApp";
 import { AppLauncher } from "@/components/AppLauncher";
 import { isAppView, type AppView } from "@/lib/subApps";
 import { useAccess } from "@/context/AccessContext";
@@ -213,7 +213,7 @@ function FlowStateApp() {
   }
 
   if (appMode === "songs") {
-    return <SongsApp onSwitchApp={setAppMode} />;
+    return <TrendingApp onSwitchApp={setAppMode} />;
   }
 
   if (appMode === "kickboxing") {
