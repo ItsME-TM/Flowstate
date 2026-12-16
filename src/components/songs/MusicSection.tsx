@@ -2,14 +2,12 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { EyeOff, Heart, Music2, Pause, Play, RefreshCw, Sparkles, Undo2 } from "lucide-react";
-import { AppSwitcher } from "@/components/AppSwitcher";
-import type { AppView } from "@/lib/subApps";
+import { EyeOff, Heart, Music2, Pause, Play, Sparkles, Undo2 } from "lucide-react";
 import { spotifyLink, youtubeLink, type Song, type SongMood, type SongTab, type SongsResponse } from "@/lib/songs";
 import { IOS_EASE } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 
-// New Songs: two tabs, New English and New Sinhala, filled by /api/songs (Apple Music, no rap,
+// Trending > Music: two tabs, New English and New Sinhala, filled by /api/songs (Apple Music, no rap,
 // picked for melodic pop, country/acoustic and lofi). Tap play for a 30-second preview, or open the
 // song on YouTube, Spotify or Apple Music. Saved and hidden songs are kept on this device.
 
@@ -89,7 +87,16 @@ function updatedLabel(iso?: string): string {
   return hours < 24 ? `Updated ${hours} h ago` : `Updated ${Math.round(hours / 24)} d ago`;
 }
 
-export function SongsApp({ onSwitchApp }: { onSwitchApp: (view: AppView) => void }) {
+export function MusicSection({
+  refreshTick,
+  onLoadingChange,
+  onScrollTop,
+}: {
+  /** Goes up when the header's refresh button is pressed. */
+  refreshTick: number;
+  onLoadingChange: (loading: boolean) => void;
+  onScrollTop: () => void;
+}) {
   const [tab, setTab] = useState<SongTab>("english");
   const [filter, setFilter] = useState<Filter>("all");
   const [cache, setCache] = useState<Cache>({});
@@ -100,7 +107,6 @@ export function SongsApp({ onSwitchApp }: { onSwitchApp: (view: AppView) => void
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [lastHidden, setLastHidden] = useState<Song | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const mainRef = useRef<HTMLElement>(null);
 
   // Saved answers, so the list shows straight away (and offline).
   useEffect(() => {
@@ -221,46 +227,29 @@ export function SongsApp({ onSwitchApp }: { onSwitchApp: (view: AppView) => void
     if (next === tab) return;
     setTab(next);
     setFilter("all");
-    mainRef.current?.scrollTo({ top: 0 });
+    onScrollTop();
   };
 
   const isLoading = !!loading[tab];
+
+  useEffect(() => {
+    onLoadingChange(isLoading);
+  }, [isLoading, onLoadingChange]);
+
+  // Header refresh button: check again now.
+  const handledTick = useRef(refreshTick);
+  useEffect(() => {
+    if (refreshTick === handledTick.current) return;
+    handledTick.current = refreshTick;
+    void load(tab, true);
+  }, [refreshTick, tab, load]);
   const tabError = error[tab];
   // Show placeholders until the first list arrives (or fails), not an empty message.
   const firstLoad = !entry && !tabError;
 
   return (
-    <div className="fixed inset-0 w-full flex flex-col bg-neutral-950 text-white overflow-hidden">
-      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(236,72,153,0.12),transparent_55%)]" />
-
-      <header className="relative flex-shrink-0 flex items-center justify-between gap-2 px-4 lg:px-8 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] lg:pt-4 pb-3 max-w-5xl mx-auto w-full border-b border-neutral-900">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-pink-500 via-rose-500 to-orange-500 flex items-center justify-center flex-shrink-0 shadow-lg shadow-pink-500/20">
-            <Music2 className="w-4 h-4 text-white" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-sm lg:text-lg font-extrabold tracking-tight truncate">New Songs</h1>
-            <p className="text-[10px] lg:text-xs text-neutral-400 truncate">
-              Fresh melodic pop, country, lofi and Sinhala · no rap
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <button
-            type="button"
-            onClick={() => void load(tab, true)}
-            disabled={isLoading}
-            aria-label="Check for new songs"
-            className="w-9 h-9 rounded-full bg-neutral-900 border border-neutral-800 flex items-center justify-center text-neutral-300 hover:text-white disabled:opacity-50"
-          >
-            <RefreshCw className={cn("w-4 h-4", isLoading && "animate-spin")} />
-          </button>
-          <AppSwitcher current="songs" onSelect={onSwitchApp} />
-        </div>
-      </header>
-
-      <main ref={mainRef} className="relative flex-1 min-h-0 w-full overflow-y-auto overscroll-y-contain">
-        <div className="max-w-3xl mx-auto w-full px-4 lg:px-8 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+6rem)] space-y-3">
+    <>
+      <div className="space-y-3">
           {/* Tabs */}
           <div role="tablist" aria-label="Language" className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-neutral-900 border border-neutral-800">
             {TABS.map((t) => (
@@ -358,8 +347,7 @@ export function SongsApp({ onSwitchApp }: { onSwitchApp: (view: AppView) => void
               {updatedLabel(entry.updatedAt)} · from Apple Music · previews are 30 seconds
             </p>
           )}
-        </div>
-      </main>
+      </div>
 
       <AnimatePresence>
         {lastHidden && (
@@ -377,7 +365,7 @@ export function SongsApp({ onSwitchApp }: { onSwitchApp: (view: AppView) => void
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </>
   );
 }
 

@@ -1,4 +1,4 @@
-import { BookOpen, CheckSquare, Flame, Gamepad2, Music2, type LucideIcon } from "lucide-react";
+import { BookOpen, CheckSquare, Flame, Gamepad2, TrendingUp, type LucideIcon } from "lucide-react";
 
 // The parts of Flow State. The app opens on the home screen (components/AppLauncher.tsx),
 // which lists them; the menu in the top-right corner of every screen
@@ -55,9 +55,10 @@ export const SUB_APPS: SubAppInfo[] = [
   },
   {
     id: "songs",
-    label: "New Songs",
-    description: "New English and Sinhala songs, no rap",
-    icon: Music2,
+    // Kept as "songs" inside the app and in the access list; people see it as Trending.
+    label: "Trending",
+    description: "New music, movies, TV, food deals and tech",
+    icon: TrendingUp,
     tile: "from-pink-500 via-rose-500 to-orange-500",
   },
 ];

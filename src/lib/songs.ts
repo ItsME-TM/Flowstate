@@ -1,5 +1,5 @@
-// New Songs: shared types, the artists each tab follows, and the rules that pick songs.
-// Used by the server route (src/app/api/songs/route.ts) and the app (components/songs/SongsApp.tsx).
+// Trending > Music: shared types, the artists each tab follows, and the rules that pick songs.
+// Used by the server route (src/app/api/songs/route.ts) and the app (components/songs/MusicSection.tsx).
 //
 // Source: Apple's free iTunes lookup API and Apple Music's "most played" charts. Both need no key or
 // account, cover Sri Lanka (Sinhala songs are on Apple Music) and give a 30-second preview, cover art

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { CheckSquare, Flame, ArrowRight, Sparkles, LogOut, CloudOff, Cloud, Gamepad2, BookOpen, Music2, Users, Lock } from "lucide-react";
+import { CheckSquare, Flame, ArrowRight, Sparkles, LogOut, CloudOff, Cloud, Gamepad2, BookOpen, TrendingUp, Users, Lock } from "lucide-react";
 import { useAccess } from "@/context/AccessContext";
 import { StorageService, getFormattedDate } from "@/lib/storage";
 import { useAuth } from "@/context/AuthContext";
@@ -64,8 +64,11 @@ export function AppLauncher({
       setBooksReading(books.filter((b) => b.status === "reading").length);
       setBooksFinished(books.filter((b) => b.status === "finished").length);
       try {
-        const saved = JSON.parse(localStorage.getItem("flowstate_songs_saved_v1") ?? "[]");
-        setSongsSaved(Array.isArray(saved) ? saved.length : 0);
+        const count = (key: string) => {
+          const list = JSON.parse(localStorage.getItem(key) ?? "[]");
+          return Array.isArray(list) ? list.length : 0;
+        };
+        setSongsSaved(count("flowstate_songs_saved_v1") + count("flowstate_trending_saved_v1"));
       } catch {
         setSongsSaved(0);
       }
@@ -106,7 +109,7 @@ export function AppLauncher({
             Choose your mode
           </h1>
           <p className="text-xs sm:text-sm text-neutral-400 mt-1.5">
-            Switch between tasks, kickboxing training, your games, your books and new songs anytime
+            Switch between tasks, kickboxing training, your games, your books and what's trending anytime
           </p>
         </motion.div>
 
@@ -271,7 +274,7 @@ export function AppLauncher({
               </div>
             </motion.button>
           )}
-          {/* App Icon 5: New Songs */}
+          {/* App Icon 5: Trending */}
           {canUse("songs") && (
             <motion.button
               type="button"
@@ -282,22 +285,22 @@ export function AppLauncher({
               className="group relative text-left p-5 sm:p-6 rounded-3xl bg-neutral-900/75 border border-neutral-800 hover:border-rose-500/50 glass shadow-2xl transition-colors flex sm:flex-col items-center sm:items-start gap-4"
             >
               <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-pink-500 via-rose-500 to-orange-500 flex items-center justify-center flex-shrink-0 shadow-xl shadow-rose-500/25">
-                <Music2 className="w-8 h-8 sm:w-10 sm:h-10 text-white stroke-[2.2]" />
+                <TrendingUp className="w-8 h-8 sm:w-10 sm:h-10 text-white stroke-[2.2]" />
               </div>
 
               <div className="flex-1 min-w-0 w-full">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
-                    New Songs
+                    Trending
                   </h2>
                   <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-rose-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
                 </div>
                 <p className="text-xs text-neutral-400 mt-1">
-                  New English and Sinhala songs for your taste, no rap
+                  New songs, movies, TV, Sri Lanka food deals and tech news
                 </p>
                 <div className="flex flex-wrap items-center gap-1.5 mt-3">
                   <span className="px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-[11px] font-semibold text-rose-300">
-                    English &amp; Sinhala
+                    5 tabs
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full bg-neutral-800 text-[11px] font-semibold text-neutral-200">
                     {songsSaved} saved
@@ -345,7 +348,7 @@ export function AppLauncher({
         )}
 
         <p className="text-[11px] text-neutral-600 mt-8 text-center">
-          Tip: Press 1 for Tasks, 2 for Kickboxing, 3 for Games, 4 for Books, 5 for New Songs. Use the menu in the top-right corner to switch anytime.
+          Tip: Press 1 for Tasks, 2 for Kickboxing, 3 for Games, 4 for Books, 5 for Trending. Use the menu in the top-right corner to switch anytime.
         </p>
 
         {cloudConfigured && (
