@@ -337,6 +337,7 @@ function SidebarContent({
               {syncStatus === "synced" && "Synced to cloud"}
               {syncStatus === "syncing" && "Syncing..."}
               {syncStatus === "error" && (syncError ? "Sync error: " + syncError : "Sync error")}
+              {syncStatus === "offline" && "Offline · syncs when back online"}
             </p>
             <div className="flex items-center gap-2 mt-2">
               <button

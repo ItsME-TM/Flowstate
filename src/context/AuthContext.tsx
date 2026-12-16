@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import type { User } from "@supabase/supabase-js";
+import { isAuthRetryableFetchError, type User } from "@supabase/supabase-js";
 import { isCloudConfigured, supabase } from "@/lib/supabase";
 import { StorageService } from "@/lib/storage";
 
@@ -11,6 +11,11 @@ import { StorageService } from "@/lib/storage";
  * Auto-login: supabase-js keeps the session (access + refresh token) in localStorage and refreshes it
  * in the background, so a returning user is signed straight in, even offline, without seeing the
  * sign-in screen. We also remember the last signed-in email so the sign-in form is pre-filled.
+ *
+ * Offline with an expired access token, supabase-js can't refresh it and reports no session, but it
+ * keeps the saved session for later. Then the saved account is used "provisionally": the app opens
+ * with this device's data, and cloud sync waits (sessionLive is false) until the token is refreshed
+ * once the connection is back.
  */
 
 export interface AuthResult {
@@ -24,6 +29,11 @@ export type SignOutHandler = () => Promise<void> | void;
 interface AuthContextValue {
   cloudConfigured: boolean;
   user: User | null;
+  /**
+   * True when the server will accept requests for `user` (a real, refreshed session). False while the
+   * app runs offline on a saved account whose token couldn't be refreshed yet: don't sync then.
+   */
+  sessionLive: boolean;
   /** False until the cached session has been read (show a splash, not the sign-in screen). */
   authReady: boolean;
   /** User chose "Continue offline" for this browser session. */
@@ -82,6 +92,21 @@ function claimLocalCache(userId: string) {
   StorageService.setCacheOwner(userId);
 }
 
+/** The account of the session supabase-js saved on this device, even if its token has expired. */
+function readStoredSessionUser(): User | null {
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (!key || !/^sb-.+-auth-token$/.test(key)) continue;
+      const parsed = JSON.parse(localStorage.getItem(key) ?? "null") as { user?: User; refresh_token?: string } | null;
+      if (parsed?.user?.id && parsed.refresh_token) return parsed.user;
+    }
+  } catch {
+    /* unreadable: treat as signed out */
+  }
+  return null;
+}
+
 function friendlyAuthError(message: string): string {
   const lower = message.toLowerCase();
   if (lower.includes("invalid login credentials")) return "Wrong email or password.";
@@ -95,6 +120,8 @@ function friendlyAuthError(message: string): string {
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  // Saved account used while offline before its token could be refreshed (see the note above).
+  const [provisionalUser, setProvisionalUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(!isCloudConfigured);
   const [offlineMode, setOfflineMode] = useState(false);
   const [lastEmail, setLastEmail] = useState("");
@@ -113,20 +140,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let cancelled = false;
     supabase.auth
       .getSession()
-      .then(({ data }) => {
+      .then(({ data, error }) => {
         if (cancelled) return;
         const sessionUser = data.session?.user ?? null;
         if (sessionUser) claimLocalCache(sessionUser.id);
         setUser(sessionUser);
+        if (!sessionUser && error && isAuthRetryableFetchError(error)) {
+          // No connection to refresh an expired token: open on the saved account anyway.
+          const saved = readStoredSessionUser();
+          if (saved) {
+            claimLocalCache(saved.id);
+            setProvisionalUser(saved);
+          }
+        }
       })
       .catch((error) => console.error("Reading the saved session failed:", error))
       .finally(() => {
         if (!cancelled) setAuthReady(true);
       });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       const nextUser = session?.user ?? null;
       if (nextUser) claimLocalCache(nextUser.id);
+      if (nextUser || event === "SIGNED_OUT") setProvisionalUser(null);
       // Keep the same object while the account doesn't change, so token refreshes don't
       // restart every effect that depends on the user.
       setUser((previous) => (previous?.id === nextUser?.id && previous ? previous : nextUser));
@@ -140,6 +176,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       sub.subscription.unsubscribe();
     };
   }, []);
+
+  // Back online while running on a saved account: refresh its token so cloud sync can start.
+  useEffect(() => {
+    if (!supabase || !provisionalUser || user) return;
+    const client = supabase;
+    let busy = false;
+    const retry = async () => {
+      if (busy || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
+      busy = true;
+      try {
+        const { data, error } = await client.auth.getSession();
+        if (data.session?.user) {
+          setUser(data.session.user);
+          setProvisionalUser(null);
+        } else if (error && !isAuthRetryableFetchError(error)) {
+          // The server refused the saved session (signed out elsewhere, password changed): sign in again.
+          setProvisionalUser(null);
+        }
+      } catch (error) {
+        console.error("Refreshing the saved session failed:", error);
+      } finally {
+        busy = false;
+      }
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void retry();
+    };
+    window.addEventListener("online", retry);
+    document.addEventListener("visibilitychange", onVisible);
+    const timer = window.setInterval(() => void retry(), 30_000);
+    return () => {
+      window.removeEventListener("online", retry);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.clearInterval(timer);
+    };
+  }, [provisionalUser, user]);
 
   const signIn = useCallback(async (email: string, password: string): Promise<AuthResult> => {
     if (!supabase) return { ok: false, message: "Cloud sync is not configured." };
@@ -192,6 +264,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Don't leave this account's tasks, pages or training data on the device for the next person.
     StorageService.clearAllLocalData();
     setUser(null);
+    setProvisionalUser(null);
   }, []);
 
   const continueOffline = useCallback(() => {
@@ -222,7 +295,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<AuthContextValue>(
     () => ({
       cloudConfigured: isCloudConfigured,
-      user,
+      user: user ?? provisionalUser,
+      sessionLive: !!user,
       authReady,
       offlineMode,
       lastEmail,
@@ -236,6 +310,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       user,
+      provisionalUser,
       authReady,
       offlineMode,
       lastEmail,

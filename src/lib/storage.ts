@@ -2,6 +2,7 @@ import { Task, Project, ActivityLog, Page, PropertyDef, Block, TaskStatus } from
 import type { KickboxingProgress } from "@/types/kickboxing";
 import type { GameEntry } from "@/types/games";
 import type { BookEntry } from "@/types/books";
+import { clearSyncBases } from "@/lib/syncBase";
 
 const STORAGE_KEYS = {
   TASKS: "flowstate_tasks_v1",
@@ -427,5 +428,7 @@ export class StorageService {
         /* ignore */
       }
     });
+    // What the server had at the last sync belongs to that account too.
+    clearSyncBases();
   }
 }

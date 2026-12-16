@@ -70,7 +70,7 @@ function writeCache(userId: string, access: AppAccess) {
 const AccessContext = createContext<AccessContextValue | undefined>(undefined);
 
 export function AccessProvider({ children }: { children: React.ReactNode }) {
-  const { cloudConfigured, user } = useAuth();
+  const { cloudConfigured, user, sessionLive } = useAuth();
   const userId = user?.id ?? null;
 
   // undefined = not known yet
@@ -86,7 +86,8 @@ export function AccessProvider({ children }: { children: React.ReactNode }) {
   }, [userId]);
 
   const refresh = useCallback(async () => {
-    if (!userId || !supabase) return;
+    // Offline on a saved account (token not refreshed yet): keep the saved answer.
+    if (!userId || !supabase || !sessionLive) return;
     const { data, error } = await supabase
       .from("app_access")
       .select("role,apps")
@@ -102,7 +103,7 @@ export function AccessProvider({ children }: { children: React.ReactNode }) {
     const next = data ? normalize(data) : { role: "user" as const, apps: [] };
     writeCache(userId, next);
     setFetched(next);
-  }, [userId]);
+  }, [userId, sessionLive]);
 
   useEffect(() => {
     if (!userId) return;

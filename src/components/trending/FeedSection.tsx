@@ -116,7 +116,9 @@ export function FeedSection({
         return next;
       });
     } catch (e) {
-      setError((err) => ({ ...err, [which]: e instanceof Error ? e.message : "Couldn't load this list" }));
+      const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+      const message = offline ? "You're offline." : e instanceof Error ? e.message : "Couldn't load this list";
+      setError((err) => ({ ...err, [which]: message }));
     } finally {
       setLoading((l) => ({ ...l, [which]: false }));
     }

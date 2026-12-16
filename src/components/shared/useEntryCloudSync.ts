@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { mergeEntries, type RowSync, type SyncedEntry } from "@/lib/rowSync";
+import { isOnlineNow, useReconnectTick } from "@/lib/useOnline";
+import type { RowSync, SyncedEntry } from "@/lib/rowSync";
 
 // Same delay the task and Dojo sync use: batches quick edits into one upload.
 const PUSH_DELAY_MS = 1200;
@@ -24,38 +25,45 @@ export function useEntryCloudSync<T extends SyncedEntry>(
   setEntries: React.Dispatch<React.SetStateAction<T[]>>,
   isLoaded: boolean
 ) {
-  const { user, registerSignOutHandler } = useAuth();
-  const userId = user?.id ?? null;
+  const { user, sessionLive, registerSignOutHandler } = useAuth();
+  // Only sync with a live session (not a saved one waiting for its token to refresh offline).
+  const userId = sessionLive ? user?.id ?? null : null;
+  // Goes up when the connection comes back, so a download that failed offline runs again.
+  const reconnectTick = useReconnectTick();
   const [syncedUserId, setSyncedUserId] = useState<string | null>(null);
+  const syncedUserIdRef = useRef<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
 
   const entriesRef = useRef(entries);
   const hasPendingPush = useRef(false);
   useEffect(() => {
     entriesRef.current = entries;
+    syncedUserIdRef.current = syncedUserId;
   });
 
   // Download once after sign-in (or when the list opens) and merge into the local list.
   useEffect(() => {
     if (!isLoaded || !userId) return;
+    if (syncedUserIdRef.current === userId) return; // already synced; uploads retry on reconnect
+    if (!isOnlineNow()) return;
     let cancelled = false;
     sync.reset();
     (async () => {
       try {
-        const remote = await sync.pull();
+        const remote = await sync.pull(userId);
         if (cancelled) return;
-        setEntries((local) => mergeEntries(local, remote));
+        setEntries((local) => sync.merge(local, remote));
         setSyncError(null);
         setSyncedUserId(userId);
       } catch (error) {
         console.error(`${label} cloud load failed:`, error);
-        if (!cancelled) setSyncError(getErrorMessage(error));
+        if (!cancelled && isOnlineNow()) setSyncError(getErrorMessage(error));
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [isLoaded, userId, setEntries, sync, label]);
+  }, [isLoaded, userId, setEntries, sync, label, reconnectTick]);
 
   const isCloudReady = userId !== null && syncedUserId === userId;
 
@@ -70,7 +78,7 @@ export function useEntryCloudSync<T extends SyncedEntry>(
         .catch((error) => {
           console.error(`${label} cloud push failed:`, error);
           hasPendingPush.current = true;
-          setSyncError(getErrorMessage(error));
+          if (isOnlineNow()) setSyncError(getErrorMessage(error));
         });
     }, PUSH_DELAY_MS);
     return () => window.clearTimeout(timer);
@@ -96,6 +104,22 @@ export function useEntryCloudSync<T extends SyncedEntry>(
       flush();
     };
   }, [isCloudReady, userId, sync, label]);
+
+  // Back online: upload what was changed offline.
+  const handledReconnect = useRef(reconnectTick);
+  useEffect(() => {
+    if (reconnectTick === handledReconnect.current) return;
+    handledReconnect.current = reconnectTick;
+    if (!isCloudReady || !userId || !hasPendingPush.current || !isOnlineNow()) return;
+    hasPendingPush.current = false;
+    sync
+      .push(entriesRef.current, userId)
+      .then(() => setSyncError(null))
+      .catch((error) => {
+        console.error(`${label} cloud push failed:`, error);
+        hasPendingPush.current = true;
+      });
+  }, [reconnectTick, isCloudReady, userId, sync, label]);
 
   // Upload unsaved changes before the account signs out.
   useEffect(() => {
