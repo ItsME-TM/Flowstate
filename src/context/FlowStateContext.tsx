@@ -186,7 +186,7 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
   });
 
   const [activeTab, setActiveTab] = useState<NavTab>("today");
-  const [viewMode, setViewMode] = useState<ViewMode>("list");
+  const [viewMode, setViewMode] = useState<ViewMode>("calendar"); // Today opens on the Calendar; the top switch goes to the list
   const [activeFilter, setActiveFilter] = useState<SmartFilterType>("all");
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
