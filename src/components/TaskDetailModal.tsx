@@ -29,6 +29,7 @@ import { PropertyEditor, PropertyModal } from "@/components/DatabaseView";
 import { useFlowState } from "@/context/FlowStateContext";
 import { useVisualViewportStyle, scrollFocusedIntoView } from "@/lib/useVisualViewport";
 import { IOS_EASE, modalVariants, SPRING_BOUNCE } from "@/lib/animations";
+import { callAi } from "@/lib/aiClient";
 
 interface TaskDetailModalProps {
   task: Task | null;
@@ -97,31 +98,19 @@ export function TaskDetailModal({
     if (!task) return;
     setIsGeneratingAssist(true);
 
-    try {
-      const res = await fetch("/api/ai", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "breakdown",
-          title: task.title,
-          notes: task.description,
-        }),
-      });
-
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success && json.data?.subtasks && Array.isArray(json.data.subtasks) && json.data.subtasks.length > 0) {
-          json.data.subtasks.forEach((subTitle: string) => {
-            if (typeof subTitle === "string" && subTitle.trim()) {
-              onAddSubtask(task.id, subTitle.trim());
-            }
-          });
-          setIsGeneratingAssist(false);
-          return;
+    const ai = await callAi<{ subtasks?: unknown }>({
+      action: "breakdown",
+      title: task.title,
+      notes: task.description,
+    });
+    if (ai && Array.isArray(ai.subtasks) && ai.subtasks.length > 0) {
+      ai.subtasks.forEach((subTitle) => {
+        if (typeof subTitle === "string" && subTitle.trim()) {
+          onAddSubtask(task.id, subTitle.trim());
         }
-      }
-    } catch (e) {
-      console.info("OpenRouter endpoint unavailable or offline, running local heuristic breakdown:", e);
+      });
+      setIsGeneratingAssist(false);
+      return;
     }
 
     // Local heuristic fallback generator
