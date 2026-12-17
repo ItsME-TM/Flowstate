@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { CheckSquare, Flame, ArrowRight, Sparkles, LogOut, CloudOff, Cloud, Gamepad2, BookOpen, TrendingUp, Users, Lock } from "lucide-react";
+import { Activity, CheckSquare, Flame, ArrowRight, Sparkles, LogOut, CloudOff, Cloud, Gamepad2, BookOpen, TrendingUp, Users, Lock } from "lucide-react";
 import { useAccess } from "@/context/AccessContext";
 import { StorageService, getFormattedDate } from "@/lib/storage";
 import { useAuth } from "@/context/AuthContext";
@@ -21,6 +21,8 @@ interface AppLauncherProps {
   onSelectSongs: () => void;
   /** The admin's screen for choosing which apps each account may use. */
   onOpenUsers: () => void;
+  /** The admin's run log of the automated jobs. */
+  onOpenAutomations: () => void;
 }
 
 export function AppLauncher({
@@ -32,6 +34,7 @@ export function AppLauncher({
   onSelectBooks,
   onSelectSongs,
   onOpenUsers,
+  onOpenAutomations,
 }: AppLauncherProps) {
   // Only the apps this account may use are shown (the admin sees all of them, plus Users).
   const { canUse, isAdmin, apps } = useAccess();
@@ -331,6 +334,34 @@ export function AppLauncher({
                 <p className="text-xs text-neutral-400 mt-1">Choose which apps each account can use</p>
                 <div className="flex flex-wrap items-center gap-1.5 mt-3">
                   <span className="px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-[11px] font-semibold text-sky-300">
+                    Admin
+                  </span>
+                </div>
+              </div>
+            </motion.button>
+          )}
+          {/* Admin only: how the automated jobs ran */}
+          {isAdmin && (
+            <motion.button
+              type="button"
+              initial={false}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={onOpenAutomations}
+              className="group relative text-left p-5 sm:p-6 rounded-3xl bg-neutral-900/75 border border-neutral-800 hover:border-emerald-500/50 glass shadow-2xl transition-colors flex sm:flex-col items-center sm:items-start gap-4"
+            >
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-600 flex items-center justify-center flex-shrink-0 shadow-xl shadow-emerald-500/25">
+                <Activity className="w-8 h-8 sm:w-10 sm:h-10 text-white stroke-[2.2]" />
+              </div>
+
+              <div className="flex-1 min-w-0 w-full">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">Automations</h2>
+                  <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+                </div>
+                <p className="text-xs text-neutral-400 mt-1">How reminders and refreshes ran, and where they broke</p>
+                <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-semibold text-emerald-300">
                     Admin
                   </span>
                 </div>

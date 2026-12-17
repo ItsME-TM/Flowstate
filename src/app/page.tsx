@@ -29,6 +29,7 @@ import { isAppView, type AppView } from "@/lib/subApps";
 import { useAccess } from "@/context/AccessContext";
 import { AccessSplash, NoAccessScreen } from "@/components/AccessScreens";
 import { UsersAdmin } from "@/components/UsersAdmin";
+import { AutomationsAdmin } from "@/components/AutomationsAdmin";
 import { FlowStateProvider, useFlowState } from "@/context/FlowStateContext";
 import { isDateOverdue } from "@/lib/storage";
 import { TAB_TRANSITION } from "@/lib/animations";
@@ -184,6 +185,14 @@ function FlowStateApp() {
     );
   }
 
+  if (appMode === "automations") {
+    return access.isAdmin ? (
+      <AutomationsAdmin onSwitchApp={setAppMode} />
+    ) : (
+      <NoAccessScreen app="automations" onHome={() => setAppMode("home")} />
+    );
+  }
+
   // An app this account doesn't have (an old link, or the admin switched it off).
   if (appMode !== "home" && !access.canUse(appMode)) {
     return <NoAccessScreen app={appMode} onHome={() => setAppMode("home")} />;
@@ -200,6 +209,7 @@ function FlowStateApp() {
         onSelectBooks={() => setAppMode("books")}
         onSelectSongs={() => setAppMode("songs")}
         onOpenUsers={() => setAppMode("users")}
+        onOpenAutomations={() => setAppMode("automations")}
       />
     );
   }
