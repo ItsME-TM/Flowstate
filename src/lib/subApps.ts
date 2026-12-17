@@ -7,10 +7,11 @@ import { BookOpen, CheckSquare, Flame, Gamepad2, TrendingUp, type LucideIcon } f
 export type SubApp = "tasks" | "kickboxing" | "games" | "books" | "songs";
 
 /**
- * A part of Flow State, "home" for the screen that lists them, or "users" for the admin's
- * screen that picks which apps each account may use.
+ * A part of Flow State, "home" for the screen that lists them, "users" for the admin's
+ * screen that picks which apps each account may use, or "automations" for the admin's run log
+ * of the automated jobs.
  */
-export type AppView = SubApp | "home" | "users";
+export type AppView = SubApp | "home" | "users" | "automations";
 
 export interface SubAppInfo {
   id: SubApp;
@@ -77,5 +78,5 @@ export function subAppHref(view: AppView): string {
 }
 
 export function isAppView(value: unknown): value is AppView {
-  return value === "home" || value === "users" || isSubApp(value);
+  return value === "home" || value === "users" || value === "automations" || isSubApp(value);
 }

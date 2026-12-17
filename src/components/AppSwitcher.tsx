@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, ChevronDown, LayoutGrid, Users } from "lucide-react";
+import { Activity, Check, ChevronDown, LayoutGrid, Users } from "lucide-react";
 import { useAccess } from "@/context/AccessContext";
 import { Portal } from "@/components/Portal";
 import { SUB_APPS, getSubApp, type AppView, type SubApp } from "@/lib/subApps";
@@ -145,6 +145,22 @@ export function AppSwitcher({ current, onSelect, className }: AppSwitcherProps) 
                     <span className="flex-1 min-w-0">
                       <span className="block text-xs font-bold text-white truncate">Users</span>
                       <span className="block text-[10px] text-neutral-400 truncate">Choose who can use which apps</span>
+                    </span>
+                  </button>
+                )}
+                {isAdmin && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => choose("automations")}
+                    className="w-full flex items-center gap-2.5 px-2 py-2 rounded-xl text-left transition-colors hover:bg-neutral-800/60"
+                  >
+                    <span className="w-8 h-8 rounded-lg bg-neutral-800 border border-neutral-700 flex items-center justify-center flex-shrink-0">
+                      <Activity className="w-4 h-4 text-neutral-200" />
+                    </span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-xs font-bold text-white truncate">Automations</span>
+                      <span className="block text-[10px] text-neutral-400 truncate">How the automated jobs ran</span>
                     </span>
                   </button>
                 )}

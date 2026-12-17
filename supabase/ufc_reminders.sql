@@ -213,6 +213,9 @@ begin
     exception when others then
       -- One account's bad setting (e.g. an unknown time zone) never stops the others.
       raise warning 'ufc reminders for %: %', s.user_id, sqlerrm;
+      -- Shown on the admin's Automations screen (supabase/automation_runs.sql).
+      perform public.automation_log('ufc-reminders', 'warning', null, null,
+        'Account ' || public.automation_account(s.user_id) || ': ' || sqlerrm);
     end;
   end loop;
   return v_sent;
@@ -221,6 +224,8 @@ end $$;
 revoke execute on function public.ufc_send_reminders() from public, anon, authenticated;
 
 -- Run every minute so the "10 minutes before" message is on time (re-running just updates the job).
+-- supabase/automation_runs.sql changes this job to run through public.automation_run(), which logs each
+-- run that sent something or failed; run that file again after this one.
 select cron.schedule(
   'flowstate-ufc-reminders',
   '* * * * *',

@@ -18,8 +18,8 @@ export function AccessSplash() {
 }
 
 /** An app this account may not use (an old link or bookmark, or the admin switched it off). */
-export function NoAccessScreen({ app, onHome }: { app: SubApp | "users"; onHome: () => void }) {
-  const info = app === "users" ? null : getSubApp(app);
+export function NoAccessScreen({ app, onHome }: { app: SubApp | "users" | "automations"; onHome: () => void }) {
+  const info = app === "users" || app === "automations" ? null : getSubApp(app);
   const Icon = info?.icon ?? Lock;
   return (
     <div className="fixed inset-0 bg-neutral-950 text-white flex items-center justify-center px-6">
@@ -48,7 +48,9 @@ export function NoAccessScreen({ app, onHome }: { app: SubApp | "users"; onHome:
         <p className="mt-1.5 text-sm text-neutral-400">
           {info
             ? "Ask the Flow State admin to switch it on for your account. Anything you saved in it is kept."
-            : "This screen picks which apps each account can use."}
+            : app === "automations"
+              ? "This screen shows how Flow State's automated jobs ran."
+              : "This screen picks which apps each account can use."}
         </p>
         <button
           type="button"

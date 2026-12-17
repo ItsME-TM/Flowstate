@@ -190,6 +190,9 @@ begin
       -- A manual test run (p_force) shows the error instead.
       if p_force then raise; end if;
       raise warning 'telegram reminders failed for user %: %', s.user_id, sqlerrm;
+      -- Shown on the admin's Automations screen (supabase/automation_runs.sql).
+      perform public.automation_log('telegram-reminders', 'warning', null, null,
+        'Account ' || public.automation_account(s.user_id) || ': ' || sqlerrm);
     end;
   end loop;
 
@@ -202,6 +205,8 @@ revoke execute on function public.telegram_send(text, text) from public, anon, a
 revoke execute on function public.telegram_send_due_reminders(boolean, uuid) from public, anon, authenticated;
 
 -- Run every 5 minutes (re-running this file just updates the job).
+-- supabase/automation_runs.sql changes this job to run through public.automation_run(), which logs each
+-- run that sent something or failed; run that file again after this one.
 select cron.schedule(
   'flowstate-telegram-reminders',
   '*/5 * * * *',
@@ -753,6 +758,9 @@ exception
   when others then
     -- Answer Telegram with success anyway, so it doesn't retry a message that can never work.
     raise warning 'telegram webhook update % failed: %', v_id, sqlerrm;
+    -- Shown on the admin's Automations screen (supabase/automation_runs.sql).
+    perform public.automation_log('telegram-webhook', 'error', null, null,
+      'Bot message ' || coalesce(v_id::text, '?') || ' failed: ' || sqlerrm);
     return 0;
 end $$;
 
