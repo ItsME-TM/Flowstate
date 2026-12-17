@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useFlowState } from "@/context/FlowStateContext";
 import { TelegramCard } from "@/components/TelegramCard";
+import { ChangePassword } from "@/components/ChangePassword";
 import { IOS_EASE, modalVariants } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 import {
@@ -237,6 +238,7 @@ function SettingsPanel() {
                       {signingOut ? "Signing out…" : "Sign out"}
                     </button>
                   </div>
+                  <ChangePassword email={user.email ?? ""} />
                 </div>
               )}
             </div>

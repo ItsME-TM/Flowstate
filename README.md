@@ -217,9 +217,19 @@ Data is cached in the browser and synced to Supabase when you are signed in, so 
 1. Create a Supabase project and copy the **Project URL** and **anon public key** (Project Settings → API).
 2. Open **SQL Editor → New query**, paste the contents of [`supabase/schema.sql`](supabase/schema.sql) and run it. This creates the tables with per-user Row Level Security.
    Then run [`supabase/exercises_seed.sql`](supabase/exercises_seed.sql) to load the exercise library (safe to re-run). To change exercises, edit [`src/data/exercises.json`](src/data/exercises.json) and run `node scripts/generate-exercise-seed.mjs`, or add rows directly in the `exercises` table: the app picks them up on next launch.
-3. (Optional) **Authentication → Providers → Email → turn off "Confirm email"** for instant sign-up without an email step.
+3. Keep **Authentication → Sign In / Providers → Email → "Confirm email"** on, so nobody can sign up with someone else's address. Set **Minimum password length** to 8 there (the app asks for 8 on new passwords).
 4. In Vercel add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (the older name `NEXT_PUBLIC_SUPABASE_ANON_KEY` also works), then **redeploy** (these values are baked in at build time).
 5. Open the **production domain** (not a per-deployment URL), create an account, and your existing local data is uploaded automatically.
+
+### Before you share Flow State with other people
+
+- **Authentication → URL Configuration:** set **Site URL** to the production address (for example `https://flowstate-ten-umber.vercel.app`) and add `https://flowstate-ten-umber.vercel.app/**` under **Redirect URLs**. Confirmation and reset links only return to addresses listed here.
+- **Email sending:** Supabase's built-in email only reaches the members of your Supabase organization, a few emails an hour. Other people get no confirmation or reset email until you add your own SMTP under **Authentication → Emails → SMTP Settings** (Resend, Brevo and others have free plans).
+- **Password reset:** "Forgot password?" emails a link. Opening it shows **Set a new password**; saving it signs the account out on every other device.
+- **Change password:** Settings → Account → **Change password** (also signs out other devices).
+- **New accounts** get the Tasks app only (and the AI helper that comes with it). Switch other apps on per person in the **Users** card on the home screen.
+
+Run the sign-in helper tests with `npm test` (Node 22 or newer).
 
 ---
 
