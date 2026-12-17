@@ -55,6 +55,16 @@ create policy automation_runs_admin_read on public.automation_runs
 
 alter table public.automation_runs add column if not exists repeats integer not null default 1;
 
+-- Which job made a pg_net call, for calls other than the Telegram bot's (the phone notifications in
+-- supabase/push_notifications.sql). Housekeeping uses it to name the right job when a call fails.
+create table if not exists public.automation_http_calls (
+  request_id bigint primary key,
+  job        text not null check (job ~ '^[a-z0-9-]{1,40}$'),
+  created_at timestamptz not null default now()
+);
+alter table public.automation_http_calls enable row level security;
+revoke all on table public.automation_http_calls from anon, authenticated;
+
 -- ---------------------------------------------------------------------------
 -- Writing the log (database only)
 -- ---------------------------------------------------------------------------
@@ -89,8 +99,9 @@ returns text language sql stable security definer set search_path = '' as $$
   select coalesce((select a.email from public.app_access a where a.user_id = p_user), left(p_user::text, 8));
 $$;
 
--- Copies Telegram calls that failed (pg_net keeps answers only a few hours; only the Telegram bot uses
--- pg_net here) into the log, and trims old history. Returns how many failures it copied.
+-- Copies pg_net calls that failed (pg_net keeps answers only a few hours) into the log, and trims old
+-- history. A call listed in automation_http_calls is logged under its own job (e.g. 'push-send');
+-- every other call is the Telegram bot's. Returns how many failures it copied.
 create or replace function public.automation_housekeeping()
 returns integer language plpgsql security definer set search_path = '' as $$
 declare
@@ -98,8 +109,14 @@ declare
 begin
   insert into public.automation_runs (job, status, started_at, finished_at, error, ref)
   select
-    'telegram-send', 'error', r.created, r.created,
+    coalesce(c.job, 'telegram-send'), 'error', r.created, r.created,
     left(case
+      when c.job is not null then case
+        when r.timed_out then 'The app didn''t answer in time'
+        when r.error_msg is not null then 'Couldn''t reach the app: ' || r.error_msg
+        else 'The app answered ' || r.status_code || coalesce(': ' || case when r.content is json object
+                                                                        then (r.content::jsonb)->>'error' end, '')
+      end
       when r.timed_out then 'Telegram didn''t answer in time'
       when r.error_msg is not null then 'Couldn''t reach Telegram: ' || r.error_msg
       else 'Telegram answered ' || r.status_code || coalesce(': ' || case when r.content is json object
@@ -107,12 +124,14 @@ begin
     end, 1000),
     'net:' || r.id
   from net._http_response r
+  left join public.automation_http_calls c on c.request_id = r.id
   where r.created > now() - interval '1 day'
     and (coalesce(r.timed_out, false) or r.error_msg is not null or r.status_code is null or r.status_code >= 400)
   on conflict (ref) do nothing;
   get diagnostics v_copied = row_count;
 
   delete from public.automation_runs where started_at < now() - interval '30 days';
+  delete from public.automation_http_calls where created_at < now() - interval '2 days';
   delete from cron.job_run_details where start_time < now() - interval '7 days';
   return v_copied;
 end $$;
@@ -134,12 +153,14 @@ begin
   end if;
 
   begin
-    v_done := case p_job
-      when 'telegram-reminders' then public.telegram_send_due_reminders()
-      when 'telegram-poll'      then public.telegram_poll_updates()
-      when 'ufc-reminders'      then public.ufc_send_reminders()
-      when 'housekeeping'       then public.automation_housekeeping()
-    end;
+    -- One statement per job: each is only looked up when it runs, so this works on a database
+    -- without supabase/push_notifications.sql.
+    if p_job = 'telegram-reminders' then v_done := public.telegram_send_due_reminders();
+    elsif p_job = 'telegram-poll' then v_done := public.telegram_poll_updates();
+    elsif p_job = 'ufc-reminders' then v_done := public.ufc_send_reminders();
+    elsif p_job = 'housekeeping' then v_done := public.automation_housekeeping();
+    elsif p_job = 'push-reminders' then v_done := public.push_queue_due();
+    end if;
     if v_done is null then
       raise exception 'Unknown job %', p_job;
     end if;
@@ -155,7 +176,8 @@ begin
       case
         when v_done = 0 then 'worked, nothing was due'
         when p_job = 'telegram-poll' then 'Handled ' || v_done || ' bot message(s)'
-        when p_job = 'housekeeping' then 'Copied ' || v_done || ' failed Telegram call(s)'
+        when p_job = 'housekeeping' then 'Copied ' || v_done || ' failed call(s)'
+        when p_job = 'push-reminders' then 'Queued ' || v_done || ' phone notification(s)'
         else 'Sent ' || v_done || ' Telegram message(s)'
       end, null, v_start);
   end if;
@@ -175,7 +197,11 @@ begin
   if not public.is_app_admin() then
     raise exception 'Only the admin can run this' using errcode = '42501';
   end if;
-  foreach v_job in array array['telegram-reminders', 'ufc-reminders', 'telegram-poll', 'housekeeping'] loop
+  foreach v_job in array array['telegram-reminders', 'ufc-reminders', 'push-reminders', 'telegram-poll', 'housekeeping'] loop
+    -- Phone notifications are in their own file; skip them on a database that doesn't have it.
+    if v_job = 'push-reminders' and to_regprocedure('public.push_queue_due()') is null then
+      continue;
+    end if;
     v_done := public.automation_run(v_job, true);
     v_error := null;
     if v_done = -1 then

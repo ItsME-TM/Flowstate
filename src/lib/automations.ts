@@ -91,6 +91,21 @@ export const AUTOMATIONS: JobDefinition[] = [
     cronName: "flowstate-ufc-reminders",
   },
   {
+    id: "push-reminders",
+    label: "Phone notifications",
+    description: "Picks the phone notifications that are due (tasks, training, UFC) and wakes the sender.",
+    source: "Database timer",
+    cadence: "Every minute",
+    cronName: "flowstate-push-reminders",
+  },
+  {
+    id: "push-send",
+    label: "Phone notification sends",
+    description: "The app sending queued notifications to phones, and phones that refused them.",
+    source: "Flow State app",
+    cadence: "When something is due",
+  },
+  {
     id: "ufc-refresh",
     label: "UFC events refresh",
     description: "Reads UFC's upcoming events and fight cards and saves them for the reminders.",
@@ -124,7 +139,7 @@ export const AUTOMATIONS: JobDefinition[] = [
   {
     id: "housekeeping",
     label: "Housekeeping",
-    description: "Copies refused Telegram sends into this log and trims old history.",
+    description: "Copies refused Telegram and notification calls into this log and trims old history.",
     source: "Database timer",
     cadence: "Every 30 minutes",
     cronName: "flowstate-automation-housekeeping",

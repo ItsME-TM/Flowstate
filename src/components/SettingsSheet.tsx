@@ -16,9 +16,11 @@ import {
   RotateCcw,
   Database,
   Keyboard,
+  Bell,
 } from "lucide-react";
 import { useFlowState } from "@/context/FlowStateContext";
 import { TelegramCard } from "@/components/TelegramCard";
+import { PushCard } from "@/components/PushCard";
 import { ChangePassword } from "@/components/ChangePassword";
 import { IOS_EASE, modalVariants } from "@/lib/animations";
 import { cn } from "@/lib/utils";
@@ -57,7 +59,7 @@ function SectionTitle({
 const rowButton =
   "flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-neutral-800/70 border border-neutral-700/80 hover:border-neutral-600 text-xs font-medium text-white transition-colors disabled:opacity-50";
 
-/** One place for account, Telegram reminders and data settings. Opens from the gear button. */
+/** One place for account, phone notifications, Telegram reminders and data settings. Opens from the gear button. */
 export function SettingsSheet() {
   const { settingsOpen } = useFlowState();
   return (
@@ -243,6 +245,14 @@ function SettingsPanel() {
               )}
             </div>
           </section>
+
+          {/* Phone notifications */}
+          {cloudConfigured && (
+            <section>
+              <SectionTitle icon={Bell}>Phone notifications</SectionTitle>
+              <PushCard />
+            </section>
+          )}
 
           {/* Telegram */}
           {cloudConfigured && (
