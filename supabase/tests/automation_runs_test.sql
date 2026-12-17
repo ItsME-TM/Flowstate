@@ -180,4 +180,46 @@ do $$ begin
   if (select count(*) from public.automation_runs) = 0 then raise exception '10: log lost'; end if;
 end $$;
 
+-- 11) "Test all": only the admin can press it; it runs each database job and logs every result.
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+do $$ begin
+  begin
+    perform public.automation_test_all();
+    raise exception '11: user can run the test';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+do $$ declare o jsonb; v_before integer; begin
+  select count(*) into v_before from public.automation_runs where note like 'Test run%';
+  o := public.automation_test_all();
+  if jsonb_array_length(o) <> 4 then raise exception '11: expected 4 results, got %', o; end if;
+  if exists (select 1 from jsonb_array_elements(o) e where e->>'status' <> 'ok') then
+    raise exception '11: a job failed in the test %', o;
+  end if;
+  if (select count(*) from public.automation_runs where note like 'Test run%') - v_before <> 4 then
+    raise exception '11: expected 4 test rows';
+  end if;
+  if not exists (select 1 from public.automation_runs where job = 'telegram-poll' and note = 'Test run: worked, nothing was due') then
+    raise exception '11: quiet test run not described';
+  end if;
+end $$;
+reset role;
+set role anon;
+do $$ begin
+  begin
+    perform public.automation_test_all();
+    raise exception '11: anon can run the test';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+-- A normal timer run still logs nothing when nothing was due.
+do $$ declare v integer; begin
+  select count(*) into v from public.automation_runs;
+  perform public.automation_run('telegram-poll');
+  if (select count(*) from public.automation_runs) <> v then raise exception '11: quiet timer run logged'; end if;
+end $$;
+
 select 'automation_runs tests passed' as result;

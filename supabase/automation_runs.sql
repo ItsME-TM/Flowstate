@@ -12,6 +12,8 @@
 --                                pg_cron's history to 7 days and this log to 30 days.
 --   * public.ufc_log_refresh()   lets the twice-weekly GitHub "UFC refresh" job log its result (it checks the
 --                                same secret as public.ufc_save_events).
+--   * public.automation_test_all() the admin's "Test all" button: runs each database job once now and logs
+--                                every result, even when nothing was due (marked "Test run").
 --   * public.automation_overview() what the admin's Automations screen reads: each job's pg_cron history,
 --                                the log, and recent pg_cron failures. Admin only.
 --   * The task reminders, UFC reminders and Telegram webhook now log the per-account errors they used to
@@ -117,12 +119,20 @@ end $$;
 
 -- What pg_cron runs. Calls the job; logs it when it did something (returned more than 0) or failed.
 -- A failure is logged and not raised again, so the log row is kept.
-create or replace function public.automation_run(p_job text)
+-- p_test (the admin's "Test all" button): logs the run even when nothing was due, marked as a test.
+-- Returns what the job returned, -1 when it failed, -2 when the same job was already running.
+drop function if exists public.automation_run(text);
+create or replace function public.automation_run(p_job text, p_test boolean default false)
 returns integer language plpgsql security definer set search_path = '' as $$
 declare
   v_start timestamptz := clock_timestamp();
   v_done  integer;
 begin
+  -- One run of a job at a time, so a test and the timer never send the same reminder twice.
+  if not pg_try_advisory_xact_lock(hashtext('flowstate-automation:' || coalesce(p_job, ''))) then
+    return -2;
+  end if;
+
   begin
     v_done := case p_job
       when 'telegram-reminders' then public.telegram_send_due_reminders()
@@ -134,25 +144,59 @@ begin
       raise exception 'Unknown job %', p_job;
     end if;
   exception when others then
-    perform public.automation_log(left(coalesce(p_job, 'unknown'), 40), 'error', null, null, sqlerrm, v_start);
+    perform public.automation_log(left(coalesce(p_job, 'unknown'), 40), 'error', null,
+      case when p_test then 'Test run' end, sqlerrm, v_start);
     return -1;
   end;
 
-  if v_done > 0 then
+  if v_done > 0 or p_test then
     perform public.automation_log(p_job, 'ok', v_done,
-      case p_job
-        when 'telegram-poll' then 'Handled ' || v_done || ' bot message(s)'
-        when 'housekeeping' then 'Copied ' || v_done || ' failed Telegram call(s)'
+      case when p_test then 'Test run: ' else '' end ||
+      case
+        when v_done = 0 then 'worked, nothing was due'
+        when p_job = 'telegram-poll' then 'Handled ' || v_done || ' bot message(s)'
+        when p_job = 'housekeeping' then 'Copied ' || v_done || ' failed Telegram call(s)'
         else 'Sent ' || v_done || ' Telegram message(s)'
       end, null, v_start);
   end if;
   return v_done;
 end $$;
 
+-- The admin's "Test all" button: runs each database job once now and logs every result.
+-- Safe to press: the reminders only send what is due and never send the same one twice.
+create or replace function public.automation_test_all()
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  v_job    text;
+  v_done   integer;
+  v_error  text;
+  v_out    jsonb := '[]'::jsonb;
+begin
+  if not public.is_app_admin() then
+    raise exception 'Only the admin can run this' using errcode = '42501';
+  end if;
+  foreach v_job in array array['telegram-reminders', 'ufc-reminders', 'telegram-poll', 'housekeeping'] loop
+    v_done := public.automation_run(v_job, true);
+    v_error := null;
+    if v_done = -1 then
+      select r.error into v_error from public.automation_runs r
+      where r.job = v_job and r.status = 'error' order by coalesce(r.finished_at, r.started_at) desc, r.id desc limit 1;
+    end if;
+    v_out := v_out || jsonb_build_object(
+      'job', v_job,
+      'status', case when v_done = -1 then 'error' when v_done = -2 then 'busy' else 'ok' end,
+      'items', case when v_done >= 0 then v_done end,
+      'error', v_error);
+  end loop;
+  return v_out;
+end $$;
+
 revoke execute on function public.automation_log(text, text, integer, text, text, timestamptz) from public, anon, authenticated;
 revoke execute on function public.automation_account(uuid) from public, anon, authenticated;
 revoke execute on function public.automation_housekeeping() from public, anon, authenticated;
-revoke execute on function public.automation_run(text) from public, anon, authenticated;
+revoke execute on function public.automation_run(text, boolean) from public, anon, authenticated;
+revoke execute on function public.automation_test_all() from public, anon;
+grant execute on function public.automation_test_all() to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- The GitHub "UFC refresh" job logs its result through the refresh route
