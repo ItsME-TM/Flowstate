@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { KickboxingProgress } from "@/types/kickboxing";
 import { useAuth } from "@/context/AuthContext";
+import { isOnlineNow, useReconnectTick } from "@/lib/useOnline";
 import {
   mergeKickboxingProgress,
   pullKickboxingProgress,
@@ -28,20 +29,27 @@ export function useKickboxingCloudSync(
   setProgress: React.Dispatch<React.SetStateAction<KickboxingProgress>>,
   isLoaded: boolean
 ) {
-  const { user, registerSignOutHandler } = useAuth();
-  const userId = user?.id ?? null;
+  const { user, sessionLive, registerSignOutHandler } = useAuth();
+  // Only sync with a live session (not a saved one waiting for its token to refresh offline).
+  const userId = sessionLive ? user?.id ?? null : null;
+  // Goes up when the connection comes back, so a download that failed offline runs again.
+  const reconnectTick = useReconnectTick();
   const [syncedUserId, setSyncedUserId] = useState<string | null>(null);
+  const syncedUserIdRef = useRef<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
 
   const progressRef = useRef(progress);
   const hasPendingPush = useRef(false);
   useEffect(() => {
     progressRef.current = progress;
+    syncedUserIdRef.current = syncedUserId;
   });
 
   // Download once after sign-in (or when the Dojo opens) and merge into local progress.
   useEffect(() => {
     if (!isLoaded || !userId) return;
+    if (syncedUserIdRef.current === userId) return; // already synced; uploads retry on reconnect
+    if (!isOnlineNow()) return;
     let cancelled = false;
     resetKickboxingSyncState();
 
@@ -54,14 +62,14 @@ export function useKickboxingCloudSync(
         setSyncedUserId(userId);
       } catch (error) {
         console.error("Kickboxing cloud load failed:", error);
-        if (!cancelled) setSyncError(getErrorMessage(error));
+        if (!cancelled && isOnlineNow()) setSyncError(getErrorMessage(error));
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [isLoaded, userId, setProgress]);
+  }, [isLoaded, userId, setProgress, reconnectTick]);
 
   const isCloudReady = userId !== null && syncedUserId === userId;
 
@@ -76,7 +84,7 @@ export function useKickboxingCloudSync(
         .catch((error) => {
           console.error("Kickboxing cloud push failed:", error);
           hasPendingPush.current = true;
-          setSyncError(getErrorMessage(error));
+          if (isOnlineNow()) setSyncError(getErrorMessage(error));
         });
     }, PUSH_DELAY_MS);
     return () => window.clearTimeout(timer);
@@ -103,6 +111,21 @@ export function useKickboxingCloudSync(
       flushPendingPush();
     };
   }, [isCloudReady, userId]);
+
+  // Back online: upload workouts logged offline.
+  const handledReconnect = useRef(reconnectTick);
+  useEffect(() => {
+    if (reconnectTick === handledReconnect.current) return;
+    handledReconnect.current = reconnectTick;
+    if (!isCloudReady || !userId || !hasPendingPush.current || !isOnlineNow()) return;
+    hasPendingPush.current = false;
+    pushKickboxingProgress(progressRef.current, userId)
+      .then(() => setSyncError(null))
+      .catch((error) => {
+        console.error("Kickboxing cloud push failed:", error);
+        hasPendingPush.current = true;
+      });
+  }, [reconnectTick, isCloudReady, userId]);
 
   // Upload a just-finished workout before the account signs out.
   useEffect(() => {

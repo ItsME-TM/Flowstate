@@ -203,6 +203,7 @@ function SettingsPanel() {
                           (syncError
                             ? "Sync error: " + syncError
                             : "Sync error")}
+                        {syncStatus === "offline" && "Offline · saved on this phone, syncs when back online"}
                         {syncStatus === "off" && "Cloud sync"}
                       </p>
                     </div>

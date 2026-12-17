@@ -40,13 +40,24 @@ import {
   pullTable,
   pushTable,
   markPulled,
+  readCloudBase,
   resetCloudSnapshots,
   serializeAll,
+  type CloudTable,
 } from "@/lib/cloudSync";
+import { mergeWithBase } from "@/lib/syncBase";
+import { isOnlineNow, useOnline, useReconnectTick } from "@/lib/useOnline";
 
 export type { AuthResult } from "@/context/AuthContext";
 
-export type SyncStatus = "off" | "syncing" | "synced" | "error";
+export type SyncStatus = "off" | "syncing" | "synced" | "error" | "offline";
+
+/** A failed request because there's no connection (not a server or permission error). */
+function isConnectionError(e: unknown): boolean {
+  if (!isOnlineNow()) return true;
+  const message = (e instanceof Error ? e.message : (e as { message?: string })?.message || "").toLowerCase();
+  return message.includes("failed to fetch") || message.includes("load failed") || message.includes("network");
+}
 
 interface FlowStateContextType {
   tasks: Task[];
@@ -166,9 +177,13 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
 
   // Cloud sync state
   const auth = useAuth();
-  const { user, authReady, cloudConfigured, registerSignOutHandler } = auth;
+  const { user, sessionLive, authReady, cloudConfigured, registerSignOutHandler } = auth;
+  // Goes up when the connection comes back (or the app returns to the front), to retry syncing.
+  const reconnectTick = useReconnectTick();
+  const online = useOnline();
   const [cloudUserId, setCloudUserId] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("off");
+  const syncStatusRef = useRef<SyncStatus>("off");
   const [syncError, setSyncError] = useState<string | null>(null);
   const pushTimer = useRef<number | null>(null);
   const dirtyRef = useRef(false);
@@ -288,17 +303,31 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
   // ---------------------------------------------------------------------------
   // Cloud sync (Supabase). Local storage stays the instant cache; the cloud is the source of truth.
   // ---------------------------------------------------------------------------
-  const cloudReady = !!user && cloudUserId === user.id && tasksAllowed;
+  const cloudReady = !!user && sessionLive && cloudUserId === user.id && tasksAllowed;
+  const cloudReadyRef = useRef(cloudReady);
 
   // Keep refs in sync (used by async callbacks / timers)
   useEffect(() => {
-    userRef.current = user;
+    userRef.current = sessionLive ? user : null;
     tasksAllowedRef.current = tasksAllowed;
+    cloudReadyRef.current = cloudReady;
+    syncStatusRef.current = syncStatus;
     latest.current = { tasks, projects, pages, propertyDefs, activityLogs };
   });
 
-  // Download from the cloud. If the account already has data it wins; otherwise local data gets uploaded.
-  const loadFromCloud = useCallback(async () => {
+  // Download from the cloud and join it with this device's data. Changes made here while offline
+  // (found by comparing with what the server had at the last sync) are kept and uploaded next; with
+  // no earlier sync on this device, an account that already has data wins. Returns how many rows
+  // this device changed while out of sync.
+  const loadFromCloud = useCallback(async (): Promise<number> => {
+    const uid = userRef.current?.id;
+    if (!uid) return 0;
+    // Read before markPulled() replaces them.
+    const tableNames: CloudTable[] = ["tasks", "projects", "pages", "property_defs", "activity_logs"];
+    const bases = Object.fromEntries(tableNames.map((t) => [t, readCloudBase(t, uid)])) as Record<
+      CloudTable,
+      ReturnType<typeof readCloudBase>
+    >;
     const [t, p, pg, pr, lg] = await Promise.all([
       pullTable<Task>("tasks"),
       pullTable<Project>("projects"),
@@ -306,34 +335,51 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       pullTable<PropertyDef>("property_defs"),
       pullTable<ActivityLog>("activity_logs"),
     ]);
-    markPulled("tasks", t);
-    markPulled("projects", p);
-    markPulled("pages", pg);
-    markPulled("property_defs", pr);
-    markPulled("activity_logs", lg);
+    markPulled("tasks", t, uid);
+    markPulled("projects", p, uid);
+    markPulled("pages", pg, uid);
+    markPulled("property_defs", pr, uid);
+    markPulled("activity_logs", lg, uid);
 
     const hasRemote = t.length + p.length + pg.length + pr.length + lg.length > 0;
-    if (!hasRemote) return;
+    if (!hasRemote) return 0;
 
     const cur = latest.current;
+    let keptLocal = 0;
+    const join = <T extends { id: string }>(table: CloudTable, local: T[], remote: T[]): T[] => {
+      const base = bases[table];
+      if (!base) return remote;
+      const merged = mergeWithBase(base, local, remote);
+      keptLocal += merged.keptLocalChanges;
+      return merged.rows;
+    };
+    const mt = join("tasks", cur.tasks, t);
+    const mp = join("projects", cur.projects, p);
+    const mpg = join("pages", cur.pages, pg);
+    const mpr = join("property_defs", cur.propertyDefs, pr);
+    const mlg = join("activity_logs", cur.activityLogs, lg);
+
     const byNewest = <T extends { createdAt: string }>(a: T[]) =>
       [...a].sort((x, y) => y.createdAt.localeCompare(x.createdAt));
-    const projectsSorted = (p.length ? p : DEFAULT_PROJECTS)
+    const projectsSorted = (mp.length ? mp : DEFAULT_PROJECTS)
       .slice()
       .sort((a, b) => Number(b.isInbox) - Number(a.isInbox) || a.createdAt.localeCompare(b.createdAt));
-    const pagesSorted = [...pg].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    const props = pr.length ? pr : DEFAULT_PROPERTIES;
+    const pagesSorted = [...mpg].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const props = mpr.length ? mpr : DEFAULT_PROPERTIES;
 
-    if (serializeAll(t) !== serializeAll(cur.tasks)) setTasks(byNewest(t));
+    if (serializeAll(mt) !== serializeAll(cur.tasks)) setTasks(byNewest(mt));
     if (serializeAll(projectsSorted) !== serializeAll(cur.projects)) setProjects(projectsSorted);
-    if (serializeAll(pg) !== serializeAll(cur.pages)) setPages(pagesSorted);
+    if (serializeAll(mpg) !== serializeAll(cur.pages)) setPages(pagesSorted);
     if (serializeAll(props) !== serializeAll(cur.propertyDefs)) setPropertyDefs(props);
-    if (serializeAll(lg) !== serializeAll(cur.activityLogs)) setActivityLogs(byNewest(lg));
+    if (serializeAll(mlg) !== serializeAll(cur.activityLogs)) setActivityLogs(byNewest(mlg));
+    return keptLocal;
   }, []);
 
-  // Initial sync right after sign-in
+  // Initial sync right after sign-in. Offline it waits, and tries again when the connection is back.
   useEffect(() => {
-    if (!isLoaded || !user || !tasksAllowed) return;
+    if (!isLoaded || !user || !sessionLive || !tasksAllowed) return;
+    if (cloudReadyRef.current) return; // already synced; reconnects are handled below
+    if (!isOnlineNow()) return; // shown as "offline" below; retried on reconnect
     let cancelled = false;
     (async () => {
       try {
@@ -346,6 +392,11 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       } catch (e) {
         console.error("Cloud load failed:", e);
         if (!cancelled) {
+          if (isConnectionError(e)) {
+            setSyncStatus("offline");
+            setSyncError(null);
+            return;
+          }
           setSyncStatus("error");
           setSyncError(
             e instanceof Error ? e.message : (e as { message?: string })?.message || "Cloud sync failed"
@@ -356,13 +407,18 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [isLoaded, user, tasksAllowed, loadFromCloud]);
+  }, [isLoaded, user, sessionLive, tasksAllowed, loadFromCloud, reconnectTick]);
 
   const flushToCloud = useCallback(async () => {
     const uid = userRef.current?.id;
     if (!uid || !supabase || !tasksAllowedRef.current) return;
     const s = latest.current;
     dirtyRef.current = false;
+    if (!isOnlineNow()) {
+      dirtyRef.current = true;
+      setSyncStatus("offline");
+      return;
+    }
     setSyncStatus("syncing");
     try {
       await Promise.all([
@@ -377,6 +433,12 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
     } catch (e) {
       console.error("Cloud push failed:", e);
       dirtyRef.current = true;
+      if (isConnectionError(e)) {
+        // Kept on this device; uploaded when the connection is back.
+        setSyncStatus("offline");
+        setSyncError(null);
+        return;
+      }
       setSyncStatus("error");
       setSyncError(
         e instanceof Error ? e.message : (e as { message?: string })?.message || "Cloud sync failed"
@@ -405,11 +467,44 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       if (dirtyRef.current) return; // local edits waiting to upload win
-      loadFromCloud().catch((e) => console.error("Cloud refresh failed:", e));
+      if (!isOnlineNow()) return;
+      loadFromCloud()
+        .then((keptLocal) => {
+          if (keptLocal > 0) void flushToCloud();
+        })
+        .catch((e) => console.error("Cloud refresh failed:", e));
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, [cloudReady, flushToCloud, loadFromCloud]);
+
+  // Back online after editing offline: upload what's waiting, then pick up changes from elsewhere.
+  const handledReconnect = useRef(reconnectTick);
+  useEffect(() => {
+    if (reconnectTick === handledReconnect.current) return;
+    handledReconnect.current = reconnectTick;
+    if (!cloudReady || !isOnlineNow()) return;
+    if (!dirtyRef.current && syncStatusRef.current !== "offline") return; // nothing waiting
+    if (pushTimer.current) window.clearTimeout(pushTimer.current);
+    void (async () => {
+      if (dirtyRef.current) await flushToCloud();
+      if (dirtyRef.current) return; // still failing: stays "offline"/"error"
+      try {
+        await loadFromCloud();
+        setSyncStatus("synced");
+      } catch (e) {
+        console.error("Cloud refresh failed:", e);
+      }
+    })();
+  }, [reconnectTick, cloudReady, flushToCloud, loadFromCloud]);
+
+  // Show "offline" as soon as the connection drops, and clear it once it's back and synced.
+  useEffect(() => {
+    if (!cloudReady) return;
+    const onOffline = () => setSyncStatus("offline");
+    window.addEventListener("offline", onOffline);
+    return () => window.removeEventListener("offline", onOffline);
+  }, [cloudReady]);
 
   const syncNow = useCallback(async () => {
     if (!userRef.current || !tasksAllowedRef.current) return;
@@ -1074,7 +1169,13 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       cloudConfigured,
       user,
       authReady,
-      syncStatus: !user ? "off" : !cloudReady && syncStatus !== "error" ? "syncing" : syncStatus,
+      syncStatus: !user
+        ? "off"
+        : !sessionLive || (!cloudReady && !online)
+          ? "offline"
+          : !cloudReady && syncStatus !== "error" && syncStatus !== "offline"
+            ? "syncing"
+            : syncStatus,
       syncError,
       authOpen,
       setAuthOpen,
@@ -1155,6 +1256,8 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       sidebarOpen,
       cloudConfigured,
       user,
+      sessionLive,
+      online,
       authReady,
       cloudReady,
       syncStatus,

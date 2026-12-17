@@ -8,7 +8,7 @@ export const gamesRowSync = createRowSync<GameEntry>("games");
 export const resetGamesSyncState = () => gamesRowSync.reset();
 
 /** Download every game of the signed-in account. */
-export const pullGames = () => gamesRowSync.pull();
+export const pullGames = (userId: string) => gamesRowSync.pull(userId);
 
 /** Upload new or changed games and delete the ones removed on this device. */
 export const pushGames = (games: GameEntry[], userId: string) => gamesRowSync.push(games, userId);
