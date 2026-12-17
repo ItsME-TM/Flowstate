@@ -16,6 +16,7 @@ import { Priority, Project } from "@/types/flowstate";
 import { getFormattedDate } from "@/lib/storage";
 import { useVisualViewportStyle, scrollFocusedIntoView } from "@/lib/useVisualViewport";
 import { IOS_EASE, modalVariants, SPRING_BOUNCE } from "@/lib/animations";
+import { callAi } from "@/lib/aiClient";
 
 interface ExtractedTaskItem {
   id: string;
@@ -115,33 +116,20 @@ export function RambleModal({
     if (!transcript.trim()) return;
     setIsParsing(true);
 
-    try {
-      const res = await fetch("/api/ai", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "ramble", text: transcript }),
-      });
-
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success && json.data?.tasks && Array.isArray(json.data.tasks) && json.data.tasks.length > 0) {
-          const mapped: ExtractedTaskItem[] = json.data.tasks.map(
-            (t: { title?: string; durationMinutes?: number; dueDateOffsetDays?: number; priority?: number }, idx: number) => ({
-              id: "ai-extracted-" + idx + "-" + Date.now(),
-              title: t.title || `Action item ${idx + 1}`,
-              durationMinutes: typeof t.durationMinutes === "number" ? Math.max(5, t.durationMinutes) : 25,
-              dueDate: getFormattedDate(typeof t.dueDateOffsetDays === "number" ? t.dueDateOffsetDays : 0),
-              priority: (t.priority && [1, 2, 3, 4].includes(t.priority) ? t.priority : 3) as Priority,
-              selected: true,
-            })
-          );
-          setExtractedTasks(mapped);
-          setIsParsing(false);
-          return;
-        }
-      }
-    } catch (e) {
-      console.info("OpenRouter endpoint unavailable or offline, running local NLP parser:", e);
+    type AiTask = { title?: string; durationMinutes?: number; dueDateOffsetDays?: number; priority?: number };
+    const ai = await callAi<{ tasks?: AiTask[] }>({ action: "ramble", text: transcript });
+    if (ai && Array.isArray(ai.tasks) && ai.tasks.length > 0) {
+      const mapped: ExtractedTaskItem[] = ai.tasks.map((t, idx) => ({
+        id: "ai-extracted-" + idx + "-" + Date.now(),
+        title: t.title || `Action item ${idx + 1}`,
+        durationMinutes: typeof t.durationMinutes === "number" ? Math.max(5, t.durationMinutes) : 25,
+        dueDate: getFormattedDate(typeof t.dueDateOffsetDays === "number" ? t.dueDateOffsetDays : 0),
+        priority: (t.priority && [1, 2, 3, 4].includes(t.priority) ? t.priority : 3) as Priority,
+        selected: true,
+      }));
+      setExtractedTasks(mapped);
+      setIsParsing(false);
+      return;
     }
 
     // Client-side heuristic fallback

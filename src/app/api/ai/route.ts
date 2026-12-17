@@ -1,4 +1,32 @@
 import { NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
+import { supabasePublicKey, supabaseUrl } from "@/lib/supabase";
+
+// Only signed-in accounts that have the Tasks app may use this route, so the OpenRouter key
+// can't be spent by anyone who finds the address. The browser sends its Supabase access token
+// (src/lib/aiClient.ts); Supabase checks it and the database says whether the account has Tasks.
+// Long inputs are cut, and the answer is capped, so one call can't cost much.
+const MAX_TEXT = 6000;
+const MAX_TITLE = 300;
+const MAX_NOTES = 2000;
+const MAX_OUTPUT_TOKENS = 800;
+
+async function callerMayUseAi(req: Request): Promise<boolean> {
+  const token = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
+  if (!token || !supabaseUrl || !supabasePublicKey) return false;
+  const client = createClient(supabaseUrl, supabasePublicKey, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  const { data: userData, error: userError } = await client.auth.getUser(token);
+  if (userError || !userData.user) return false;
+  const { data: hasTasks, error: accessError } = await client.rpc("has_app", { p_app: "tasks" });
+  return !accessError && hasTasks === true;
+}
+
+function clip(value: unknown, max: number): string | undefined {
+  return typeof value === "string" ? value.slice(0, max) : undefined;
+}
 
 interface OpenRouterResponse {
   choices?: Array<{
@@ -13,6 +41,13 @@ interface OpenRouterResponse {
 
 export async function POST(req: Request) {
   try {
+    if (!(await callerMayUseAi(req))) {
+      return NextResponse.json(
+        { success: false, fallback: true, error: "Sign in to use the AI helper" },
+        { status: 401 }
+      );
+    }
+
     const apiKey = process.env.OPENROUTER_API_KEY;
 
     // If no API key is configured, tell client to fall back to local heuristics
@@ -25,7 +60,10 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { action, text, title, notes } = body;
+    const action = body?.action;
+    const text = clip(body?.text, MAX_TEXT);
+    const title = clip(body?.title, MAX_TITLE);
+    const notes = clip(body?.notes, MAX_NOTES);
 
     // Allow user to configure custom model via env var, default to fast & cheap text model
     const model = process.env.OPENROUTER_MODEL || "google/gemini-2.0-flash-001";
@@ -99,6 +137,7 @@ Keep each subtask concise, highly specific, and manageable in 15-45 minutes. Do 
           { role: "user", content: userPrompt },
         ],
         temperature: 0.3,
+        max_tokens: MAX_OUTPUT_TOKENS,
         response_format: { type: "json_object" },
       }),
     });

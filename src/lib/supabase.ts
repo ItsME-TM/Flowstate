@@ -46,3 +46,7 @@ export const supabase: SupabaseClient | null =
     : null;
 
 export const isCloudConfigured = supabase !== null;
+
+/** The project's address and public key, for server routes that check a caller's sign-in. */
+export const supabaseUrl: string | null = isHttpUrl(url) ? url : null;
+export const supabasePublicKey: string | null = anonKey ?? null;
