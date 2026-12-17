@@ -17,4 +17,9 @@ status=0
 out=$(psql -q -v ON_ERROR_STOP=1 -d "$db" -tA -f tests/automation_runs_test.sql 2>&1) || status=$?
 # Show the result and any failure; skip the expected warnings and the values that setup queries print.
 printf '%s\n' "$out" | grep -v 'WARNING\|^$\|^[0-9a-f-]\{36\}$\|^[0-9]*$' || true
+[ "$status" -eq 0 ] || exit "$status"
+# Phone notifications go on top (they add a timer, which the checks above don't expect).
+sed '/create extension/d' push_notifications.sql | run
+out=$(psql -q -v ON_ERROR_STOP=1 -d "$db" -tA -f tests/push_notifications_test.sql 2>&1) || status=$?
+printf '%s\n' "$out" | grep -v 'WARNING\|^$\|^[0-9a-f-]\{36\}$\|^[0-9]*$' || true
 exit "$status"
