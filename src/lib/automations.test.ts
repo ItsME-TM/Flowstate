@@ -1,7 +1,7 @@
 // Run: node --experimental-strip-types --test src/lib/automations.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { describeRun, filterRuns, jobStates, needsLook, scheduleMinutes, timeAgo } from "./automations.ts";
+import { describeRun, filterRuns, isTestRun, jobStates, needsLook, scheduleMinutes, summarizeTest, timeAgo } from "./automations.ts";
 import type { AutomationOverview, CronJobInfo, LoggedJobInfo } from "./automations.ts";
 
 const NOW = "2026-12-17T12:00:00Z";
@@ -119,4 +119,29 @@ test("times read as how long ago", () => {
   assert.equal(timeAgo(ago(180), now), "3 h ago");
   assert.equal(timeAgo(ago(60 * 24), now), "1 day ago");
   assert.equal(timeAgo(ago(60 * 24 * 3), now), "3 days ago");
+});
+
+test("Test all results read plainly", () => {
+  const all = summarizeTest([
+    { job: "telegram-reminders", status: "ok", items: 0, error: null },
+    { job: "ufc-reminders", status: "ok", items: 2, error: null },
+  ]);
+  assert.equal(all.allOk, true);
+  assert.equal(all.headline, "All 2 jobs worked.");
+  assert.equal(all.lines[0].text, "Worked, nothing was due");
+  assert.equal(all.lines[1].text, "Worked, 2 done");
+
+  const some = summarizeTest([
+    { job: "telegram-reminders", status: "error", items: null, error: "boom" },
+    { job: "housekeeping", status: "busy", items: null, error: null },
+    { job: "telegram-poll", status: "ok", items: 0, error: null },
+  ]);
+  assert.equal(some.allOk, false);
+  assert.equal(some.headline, "2 of 3 jobs didn't work.");
+  assert.equal(some.lines[0].text, "Failed: boom");
+  assert.equal(some.lines[1].text, "Was already running, try again in a moment");
+
+  const base = { id: 1, job: "telegram-poll", status: "ok" as const, started_at: NOW, finished_at: NOW, items: 0, error: null, repeats: 1 };
+  assert.equal(isTestRun({ ...base, note: "Test run: worked, nothing was due" }), true);
+  assert.equal(isTestRun({ ...base, note: "Sent 1 Telegram message(s)" }), false);
 });

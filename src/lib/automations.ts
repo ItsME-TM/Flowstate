@@ -258,3 +258,41 @@ export function filterRuns(runs: AutomationRun[], filter: RunFilter): Automation
   if (filter === "problems") return runs.filter((r) => r.status !== "ok");
   return runs.filter((r) => r.job === filter);
 }
+
+/** One job's result from the "Test all" button (public.automation_test_all). */
+export type TestResult = {
+  job: string;
+  status: "ok" | "error" | "busy";
+  items: number | null;
+  error: string | null;
+};
+
+/** A log row written by the "Test all" button. */
+export function isTestRun(run: AutomationRun): boolean {
+  return (run.note ?? "").startsWith("Test run");
+}
+
+/** The headline and one line per job for the "Test all" results. */
+export function summarizeTest(results: TestResult[]): { allOk: boolean; headline: string; lines: { job: string; ok: boolean; text: string }[] } {
+  const lines = results.map((r) => ({
+    job: jobLabel(r.job),
+    ok: r.status === "ok",
+    text:
+      r.status === "ok"
+        ? r.items && r.items > 0
+          ? `Worked, ${r.items} done`
+          : "Worked, nothing was due"
+        : r.status === "busy"
+          ? "Was already running, try again in a moment"
+          : `Failed: ${r.error ?? "unknown error"}`,
+  }));
+  const failed = results.filter((r) => r.status !== "ok").length;
+  return {
+    allOk: failed === 0,
+    headline:
+      failed === 0
+        ? `All ${results.length} jobs worked.`
+        : `${failed} of ${results.length} ${results.length === 1 ? "job" : "jobs"} didn't work.`,
+    lines,
+  };
+}

@@ -1,22 +1,25 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, AlertTriangle, ArrowLeft, CheckCircle2, CircleSlash, Clock, HelpCircle, RefreshCw, XCircle } from "lucide-react";
+import { Activity, AlertTriangle, ArrowLeft, CheckCircle2, CircleSlash, Clock, FlaskConical, HelpCircle, RefreshCw, XCircle } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import type { AppView } from "@/lib/subApps";
 import {
   AUTOMATIONS,
   describeRun,
   filterRuns,
+  isTestRun,
   jobLabel,
   jobStates,
   needsLook,
+  summarizeTest,
   timeAgo,
   type AutomationOverview,
   type Health,
   type JobState,
   type RunFilter,
   type RunStatus,
+  type TestResult,
 } from "@/lib/automations";
 import { cn } from "@/lib/utils";
 
@@ -103,6 +106,9 @@ export function AutomationsAdmin({ onSwitchApp }: { onSwitchApp: (view: AppView)
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<RunFilter>("all");
+  const [testing, setTesting] = useState(false);
+  const [testResults, setTestResults] = useState<TestResult[] | null>(null);
+  const [testError, setTestError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!supabase) {
@@ -125,6 +131,29 @@ export function AutomationsAdmin({ onSwitchApp }: { onSwitchApp: (view: AppView)
     setError(null);
     setOverview(data as AutomationOverview);
   }, []);
+
+  // "Test all": runs each database job once now and logs every result, then reloads the screen.
+  const testAll = useCallback(async () => {
+    if (!supabase || testing) return;
+    setTesting(true);
+    setTestError(null);
+    setTestResults(null);
+    const { data, error: testFailed } = await supabase.rpc("automation_test_all");
+    setTesting(false);
+    if (testFailed) {
+      const missing = testFailed.code === "PGRST202" || testFailed.code === "42883";
+      setTestError(
+        missing
+          ? "The Test all button needs the latest database update (supabase/automation_runs.sql)."
+          : `Couldn't run the test: ${getErrorMessage(testFailed)}`
+      );
+      return;
+    }
+    setTestResults(data as TestResult[]);
+    await load();
+  }, [load, testing]);
+
+  const testSummary = useMemo(() => (testResults ? summarizeTest(testResults) : null), [testResults]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
@@ -172,6 +201,56 @@ export function AutomationsAdmin({ onSwitchApp }: { onSwitchApp: (view: AppView)
             <RefreshCw className={cn("w-4 h-4", loading && "animate-spin")} />
           </button>
         </header>
+
+        <div className="mb-4 flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => void testAll()}
+            disabled={testing || !supabase}
+            className="h-10 px-4 rounded-full bg-emerald-500 text-neutral-950 text-sm font-bold flex items-center gap-2 hover:bg-emerald-400 disabled:opacity-60"
+          >
+            <FlaskConical className={cn("w-4 h-4", testing && "animate-pulse")} />
+            {testing ? "Testing…" : "Test all"}
+          </button>
+          <p className="flex-1 text-[11px] text-neutral-400 leading-snug">
+            Runs each database job once now. Reminders only go out if they're due, never twice.
+          </p>
+        </div>
+
+        {testError && (
+          <p className="mb-4 px-4 py-3 rounded-2xl bg-red-500/10 border border-red-500/30 text-xs text-red-300">{testError}</p>
+        )}
+
+        {testSummary && (
+          <div
+            className={cn(
+              "mb-4 px-4 py-3 rounded-2xl border",
+              testSummary.allOk ? "bg-emerald-500/10 border-emerald-500/30" : "bg-red-500/10 border-red-500/30"
+            )}
+          >
+            <p className={cn("text-sm font-semibold", testSummary.allOk ? "text-emerald-200" : "text-red-200")}>
+              {testSummary.headline}
+            </p>
+            <ul className="mt-2 space-y-1">
+              {testSummary.lines.map((line) => (
+                <li key={line.job} className="flex items-start gap-2 text-xs">
+                  {line.ok ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 mt-0.5 text-emerald-400 flex-shrink-0" />
+                  ) : (
+                    <XCircle className="w-3.5 h-3.5 mt-0.5 text-red-400 flex-shrink-0" />
+                  )}
+                  <span className="text-neutral-200">
+                    <span className="font-semibold">{line.job}:</span> {line.text}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-[11px] text-neutral-400">
+              The UFC refresh runs from GitHub (Actions tab, UFC refresh, Run workflow). The Telegram bot is tested by
+              sending it a message.
+            </p>
+          </div>
+        )}
 
         {error && (
           <p className="mb-4 px-4 py-3 rounded-2xl bg-red-500/10 border border-red-500/30 text-xs text-red-300">{error}</p>
@@ -235,8 +314,15 @@ export function AutomationsAdmin({ onSwitchApp }: { onSwitchApp: (view: AppView)
                     <li key={run.id} className="px-4 py-3">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-white truncate">{jobLabel(run.job)}</span>
-                        <span className={cn("px-2 py-0.5 rounded-full border text-[10px] font-bold flex-shrink-0", RUN_STYLE[run.status])}>
-                          {RUN_LABEL[run.status]}
+                        <span className="flex items-center gap-1.5 flex-shrink-0">
+                          {isTestRun(run) && (
+                            <span className="px-2 py-0.5 rounded-full border border-sky-500/40 bg-sky-500/10 text-sky-200 text-[10px] font-bold">
+                              Test
+                            </span>
+                          )}
+                          <span className={cn("px-2 py-0.5 rounded-full border text-[10px] font-bold", RUN_STYLE[run.status])}>
+                            {RUN_LABEL[run.status]}
+                          </span>
                         </span>
                       </div>
                       <p className={cn("text-xs mt-1 break-words", run.status === "ok" ? "text-neutral-300" : "text-red-200")}>
