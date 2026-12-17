@@ -12,14 +12,14 @@
  * caches are managed by the app.
  */
 
-const VERSION = "v1";
+const VERSION = "v2"; // v2: new icons and the launch intro
 const PAGES_CACHE = `flowstate-sw-pages-${VERSION}`;
 const STATIC_CACHE = `flowstate-sw-static-${VERSION}`;
 const ASSETS_CACHE = `flowstate-sw-assets-${VERSION}`;
 const OWN_CACHES = [PAGES_CACHE, STATIC_CACHE, ASSETS_CACHE];
 
 const APP_PAGES = ["/", "/kickboxing", "/games", "/books", "/songs"];
-const APP_FILES = ["/manifest.json", "/icon-192.png", "/icon-512.png", "/icon.svg"];
+const APP_FILES = ["/manifest.json", "/icon-192.png", "/icon-512.png", "/icon.svg", "/apple-touch-icon.png"];
 
 // Wait this long for the network before opening the saved page (bad signal shouldn't mean a blank screen).
 const NAVIGATION_TIMEOUT_MS = 3500;
