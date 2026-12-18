@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
-import { SUB_APPS, isSubApp, type SubApp } from "@/lib/subApps";
+import { SHAREABLE_APPS, SUB_APPS, isSubApp, type SubApp } from "@/lib/subApps";
 
 /**
  * Which apps this account may use (public.app_access, see "App access" in supabase/schema.sql).
@@ -33,8 +33,11 @@ interface AccessContextValue {
 }
 
 const ALL_APPS: SubApp[] = SUB_APPS.map((app) => app.id);
+// Admin-only apps (Master Drive) are never given to anyone else, whatever app_access says.
+const SHAREABLE: SubApp[] = SHAREABLE_APPS.map((app) => app.id);
 const DEFAULT_ACCESS: AppAccess = { role: "user", apps: ["tasks"] };
-const FULL_ACCESS: AppAccess = { role: "user", apps: ALL_APPS };
+// No accounts at all (device-only): admin-only apps need the cloud, so they stay hidden.
+const FULL_ACCESS: AppAccess = { role: "user", apps: SHAREABLE };
 
 const CACHE_PREFIX = "flowstate_app_access_v1:";
 // Used in offline mode, where nobody is signed in: the last account's apps on this device.
@@ -45,7 +48,7 @@ function normalize(row: { role?: unknown; apps?: unknown } | null | undefined): 
   if (role === "admin") return { role, apps: ALL_APPS };
   const raw = row?.apps;
   const list = Array.isArray(raw) ? raw.filter(isSubApp) : [];
-  return { role, apps: ALL_APPS.filter((app) => list.includes(app)) };
+  return { role, apps: SHAREABLE.filter((app) => list.includes(app)) };
 }
 
 function readCache(key: string): AppAccess | null {

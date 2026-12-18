@@ -2,6 +2,7 @@
 
 import React, { Suspense, useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
+import dynamic from "next/dynamic";
 import { motion, AnimatePresence, MotionConfig } from "framer-motion";
 import { TopBar } from "@/components/TopBar";
 import { TodayView } from "@/components/TodayView";
@@ -33,6 +34,12 @@ import { adminHref, adminTabFromParams, type AdminTab } from "@/lib/adminRoute";
 import { FlowStateProvider, useFlowState } from "@/context/FlowStateContext";
 import { isDateOverdue } from "@/lib/storage";
 import { TAB_TRANSITION } from "@/lib/animations";
+
+// Master Drive is loaded only when opened, so it adds nothing to the rest of Flow State.
+const MasterDriveApp = dynamic(() => import("@/components/drive/MasterDriveApp").then((m) => m.MasterDriveApp), {
+  ssr: false,
+  loading: () => <AccessSplash />,
+});
 
 function FlowStateApp() {
   const {
@@ -218,6 +225,7 @@ function FlowStateApp() {
         onSelectGames={() => setAppMode("games")}
         onSelectBooks={() => setAppMode("books")}
         onSelectSongs={() => setAppMode("songs")}
+        onSelectDrive={() => setAppMode("drive")}
         onOpenAdmin={() => setAppMode("admin")}
       />
     );
@@ -233,6 +241,10 @@ function FlowStateApp() {
 
   if (appMode === "songs") {
     return <TrendingApp onSwitchApp={setAppMode} />;
+  }
+
+  if (appMode === "drive") {
+    return <MasterDriveApp onSwitchApp={setAppMode} />;
   }
 
   if (appMode === "kickboxing") {

@@ -46,7 +46,9 @@ export function NoAccessScreen({ app, onHome }: { app: SubApp | "admin"; onHome:
           {info ? `You don't have access to ${info.label}` : "Only the admin can open this"}
         </h1>
         <p className="mt-1.5 text-sm text-neutral-400">
-          {info
+          {info?.adminOnly
+            ? "This app is only for the Flow State owner."
+            : info
             ? "Ask the Flow State admin to switch it on for your account. Anything you saved in it is kept."
             : "Admin picks which apps each account can use and shows how Flow State's automated jobs ran."}
         </p>

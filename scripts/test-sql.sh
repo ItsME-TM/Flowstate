@@ -22,4 +22,9 @@ printf '%s\n' "$out" | grep -v 'WARNING\|^$\|^[0-9a-f-]\{36\}$\|^[0-9]*$' || tru
 sed '/create extension/d' push_notifications.sql | run
 out=$(psql -q -v ON_ERROR_STOP=1 -d "$db" -tA -f tests/push_notifications_test.sql 2>&1) || status=$?
 printf '%s\n' "$out" | grep -v 'WARNING\|^$\|^[0-9a-f-]\{36\}$\|^[0-9]*$' || true
+[ "$status" -eq 0 ] || exit "$status"
+# Master Drive pins the one admin as its owner, so it runs after the tests above made one.
+run -f master_drive.sql
+out=$(psql -q -v ON_ERROR_STOP=1 -d "$db" -tA -f tests/master_drive_test.sql 2>&1) || status=$?
+printf '%s\n' "$out" | grep -v 'WARNING\|^$\|^[0-9a-f-]\{36\}$\|^[0-9]*$' || true
 exit "$status"
