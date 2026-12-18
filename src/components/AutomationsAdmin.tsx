@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, AlertTriangle, ArrowLeft, CheckCircle2, CircleSlash, Clock, FlaskConical, HelpCircle, RefreshCw, XCircle } from "lucide-react";
+import { Activity, AlertTriangle, ArrowLeft, CheckCircle2, CircleSlash, Clock, FlaskConical, HelpCircle, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import type { AppView } from "@/lib/subApps";
 import {
@@ -101,7 +101,7 @@ function JobCard({ state, now }: { state: JobState; now: Date }) {
   );
 }
 
-export function AutomationsAdmin({ onSwitchApp }: { onSwitchApp: (view: AppView) => void }) {
+export function AutomationsAdmin({ onSwitchApp, tabs }: { onSwitchApp: (view: AppView) => void; tabs?: React.ReactNode }) {
   const [overview, setOverview] = useState<AutomationOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -185,10 +185,10 @@ export function AutomationsAdmin({ onSwitchApp }: { onSwitchApp: (view: AppView)
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-600 flex items-center justify-center">
-            <Activity className="w-4.5 h-4.5 text-white" />
+            {tabs ? <ShieldCheck className="w-4.5 h-4.5 text-white" /> : <Activity className="w-4.5 h-4.5 text-white" />}
           </div>
           <div className="flex-1 min-w-0">
-            <h1 className="text-lg font-extrabold tracking-tight">Automations</h1>
+            <h1 className="text-lg font-extrabold tracking-tight">{tabs ? "Admin" : "Automations"}</h1>
             <p className="text-[11px] text-neutral-400">How each automated job ran, and where it broke</p>
           </div>
           <button
@@ -201,6 +201,7 @@ export function AutomationsAdmin({ onSwitchApp }: { onSwitchApp: (view: AppView)
             <RefreshCw className={cn("w-4 h-4", loading && "animate-spin")} />
           </button>
         </header>
+        {tabs}
 
         <div className="mb-4 flex items-center gap-3">
           <button

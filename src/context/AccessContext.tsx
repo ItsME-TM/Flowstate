@@ -7,7 +7,7 @@ import { SUB_APPS, isSubApp, type SubApp } from "@/lib/subApps";
 
 /**
  * Which apps this account may use (public.app_access, see "App access" in supabase/schema.sql).
- * The admin can use every app and picks the apps of everyone else on the home screen's Users card.
+ * The admin can use every app and picks the apps of everyone else in Admin > Users.
  * The database enforces it; this only decides what the app shows.
  *
  * The last answer is kept on the device, so the home screen shows the right apps straight away and
