@@ -12,6 +12,7 @@ import {
   encodeCursor,
   fileKind,
   formatBytes,
+  googleThumbSize,
   freeBytes,
   isDriveId,
   missingScopes,
@@ -283,4 +284,25 @@ test("sortForFolder keeps folders first and sorts files", () => {
   assert.deepEqual(sortForFolder(items, "name").map((i) => i.name), ["Alpha", "Zed", "a.jpg", "b.jpg"]);
   assert.deepEqual(sortForFolder(items, "newest").map((i) => i.name), ["Alpha", "Zed", "b.jpg", "a.jpg"]);
   assert.deepEqual(sortForFolder(items, "largest").map((i) => i.name), ["Alpha", "Zed", "a.jpg", "b.jpg"]);
+});
+
+test("googleThumbSize resizes Google picture links and rejects anything else", () => {
+  const link = "https://lh3.googleusercontent.com/drive-storage/AJQWtBabc123=s220";
+  assert.equal(googleThumbSize(link, 480), "https://lh3.googleusercontent.com/drive-storage/AJQWtBabc123=s480");
+  assert.equal(googleThumbSize(link, 1600), "https://lh3.googleusercontent.com/drive-storage/AJQWtBabc123=s1600");
+  assert.equal(googleThumbSize(null, 480), null);
+  assert.equal(googleThumbSize(undefined, 480), null);
+  assert.equal(googleThumbSize("not a url", 480), null);
+  assert.equal(googleThumbSize("http://lh3.googleusercontent.com/x=s220", 480), null);
+  assert.equal(googleThumbSize("https://evil.example.com/x=s220", 480), null);
+  assert.equal(googleThumbSize("https://googleusercontent.com.evil.com/x=s220", 480), null);
+  assert.equal(googleThumbSize("https://user:pw@lh3.googleusercontent.com/x=s220", 480), null);
+  assert.equal(googleThumbSize("https://lh3.googleusercontent.com/x", 480), null);
+  assert.equal(googleThumbSize("https://lh3.googleusercontent.com/x", 480, { server: true }), "https://lh3.googleusercontent.com/x");
+  assert.equal(googleThumbSize(link, 0), null);
+  assert.equal(googleThumbSize(link, 99999), null);
+  const docs = "https://docs.google.com/feeds/vt?gd=true&id=abc&v=1&sz=s220";
+  assert.equal(googleThumbSize(docs, 480), null);
+  assert.equal(googleThumbSize(docs, 480, { server: true }), "https://docs.google.com/feeds/vt?gd=true&id=abc&v=1&sz=s480");
+  assert.equal(googleThumbSize("https://google.com.evil.com/x=s220", 480, { server: true }), null);
 });

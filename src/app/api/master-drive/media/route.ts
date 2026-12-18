@@ -1,11 +1,12 @@
 // A thumbnail or a photo/video from one linked Drive, for <img> and <video> tags, which can't send
 // a sign-in. The link itself is the permission: signed by the server for one file of one account,
-// for 2 hours (see mediaLink in src/lib/masterDriveServer.ts). Videos stream with Range requests.
+// for 2 to 8 hours (see mediaLink in src/lib/masterDriveServer.ts). Videos stream with Range requests.
 // Files are served with a locked-down Content-Security-Policy and never as HTML, so a file in a
 // Drive can't run code on Flow State's site. k=download sends any file (not Google Docs) as a
 // download to save on the phone.
 import { NextResponse } from "next/server";
 import { verify } from "@/lib/masterDriveCrypto";
+import { THUMB_SIZE, googleThumbSize } from "@/lib/masterDrive";
 import { dbClient, driveFetch, getFileMeta, readConfig, type LinkedAccount, type OwnerContext } from "@/lib/masterDriveServer";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +18,8 @@ interface MediaPayload {
   f: string;
   k: "thumb" | "file" | "download";
   exp: number;
+  /** For thumbnails: Google's picture address at the right size, signed in with the link. */
+  u?: string;
 }
 
 const SAFE_HEADERS = {
@@ -59,23 +62,30 @@ export async function GET(req: Request) {
 
   try {
     if (payload.k === "thumb") {
+      const sendThumb = (upstream: Response) => {
+        const type = upstream.headers.get("content-type") ?? "";
+        return new NextResponse(upstream.body, {
+          status: 200,
+          headers: {
+            ...SAFE_HEADERS,
+            "Content-Type": type.startsWith("image/") && !type.includes("svg") ? type : "image/jpeg",
+            "Cache-Control": "private, max-age=21600",
+          },
+        });
+      };
+      // Fast path: the link already carries Google's picture address, so skip asking Drive for it.
+      // That address only lasts a few hours, so on any failure ask Drive for a fresh one.
+      const carried = googleThumbSize(payload.u, THUMB_SIZE, { server: true });
+      if (carried) {
+        const upstream = await driveFetch(ctx, account, carried).catch(() => null);
+        if (upstream?.ok && upstream.body) return sendThumb(upstream);
+      }
       const meta = await getFileMeta(ctx, account, payload.f);
-      if (!meta.thumbnailLink) return fail(404, "No thumbnail");
-      const thumbUrl = new URL(meta.thumbnailLink);
-      if (!thumbUrl.hostname.endsWith(".googleusercontent.com") && !thumbUrl.hostname.endsWith(".google.com")) return fail(502, "Unexpected thumbnail host");
-      // Ask for a sharper picture than Google's default 220 px.
-      const sized = meta.thumbnailLink.replace(/=s\d+$/, "=s480");
+      const sized = googleThumbSize(meta.thumbnailLink, THUMB_SIZE, { server: true });
+      if (!sized) return fail(404, "No thumbnail");
       const upstream = await driveFetch(ctx, account, sized);
       if (!upstream.ok || !upstream.body) return fail(502, "Couldn't load the thumbnail");
-      const type = upstream.headers.get("content-type") ?? "";
-      return new NextResponse(upstream.body, {
-        status: 200,
-        headers: {
-          ...SAFE_HEADERS,
-          "Content-Type": type.startsWith("image/") && !type.includes("svg") ? type : "image/jpeg",
-          "Cache-Control": "private, max-age=3600",
-        },
-      });
+      return sendThumb(upstream);
     }
 
     const meta = await getFileMeta(ctx, account, payload.f);
@@ -105,7 +115,7 @@ export async function GET(req: Request) {
     const svg = meta.mimeType.includes("svg");
     out.set("Content-Type", svg ? "application/octet-stream" : meta.mimeType);
     out.set("Content-Disposition", `${svg ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(meta.name)}`);
-    out.set("Cache-Control", "private, max-age=3600");
+    out.set("Cache-Control", "private, max-age=21600");
     out.set("Accept-Ranges", "bytes");
     for (const name of ["content-length", "content-range"]) {
       const value = upstream.headers.get(name);

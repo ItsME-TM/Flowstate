@@ -1,11 +1,11 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Download, ExternalLink, FolderInput, Info, Pencil, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, ExternalLink, FolderInput, Info, Pencil, Sparkles, Trash2, X } from "lucide-react";
 import { Portal } from "@/components/Portal";
 import { formatBytes, type DriveItem } from "@/lib/masterDrive";
 import type { ManageMode } from "@/components/drive/ManageSheet";
-import { formatDate } from "@/components/drive/DriveBits";
+import { DriveImg, formatDate } from "@/components/drive/DriveBits";
 import { cn } from "@/lib/utils";
 
 /**
@@ -35,6 +35,9 @@ export function Viewer({
   const item = items[index];
   const [showInfo, setShowInfo] = useState(false);
   const [loaded, setLoaded] = useState<string | null>(null);
+  // Files whose original the user asked for, and previews Google couldn't give (keyed by file).
+  const [original, setOriginal] = useState<Set<string>>(() => new Set());
+  const [previewFailed, setPreviewFailed] = useState<Set<string>>(() => new Set());
   const touch = useRef<{ x: number; y: number; t: number } | null>(null);
   const [drag, setDrag] = useState(0);
 
@@ -52,7 +55,15 @@ export function Viewer({
   const account = accountsById.get(item.accountId);
   const next = items[index + 1];
   const prev = items[index - 1];
-  const isLoaded = loaded === `${item.accountId}:${item.id}`;
+  const key = `${item.accountId}:${item.id}`;
+  // Photos open as a large picture from Google (quick), not the original file (can be many MB).
+  // The original loads when asked for, or when Google has no preview.
+  const showOriginal = !item.previewDirect || original.has(key) || previewFailed.has(key);
+  const mainSrc = item.kind === "image" ? (showOriginal ? item.fileUrl : item.previewDirect) : null;
+  const isLoaded = loaded === `${key}:${mainSrc}`;
+  const keepPreview = showOriginal && !!item.previewDirect && original.has(key) && !previewFailed.has(key);
+  const nextKey = next ? `${next.accountId}:${next.id}` : "";
+  const nextSrc = next?.kind === "image" ? (next.previewDirect && !original.has(nextKey) && !previewFailed.has(nextKey) ? next.previewDirect : next.fileUrl) : null;
 
   // Swipe left/right to move; a short, mostly sideways swipe only.
   const onTouchStart = (e: React.TouchEvent) => {
@@ -111,20 +122,34 @@ export function Viewer({
         >
           <div className="max-w-full max-h-full flex items-center justify-center transition-transform duration-75" style={{ transform: drag ? `translateX(${drag}px)` : undefined }}>
             {item.kind === "video" && item.fileUrl ? (
-              <video key={item.id} src={item.fileUrl} poster={item.thumbUrl ?? undefined} controls playsInline className="max-w-full max-h-[calc(100dvh-11rem)] rounded-lg" />
-            ) : item.fileUrl ? (
+              <video key={item.id} src={item.fileUrl} poster={item.thumbDirect ?? item.thumbUrl ?? undefined} controls playsInline className="max-w-full max-h-[calc(100dvh-11rem)] rounded-lg" />
+            ) : mainSrc ? (
               <div className="relative">
-                {/* The small picture shows at once, the full photo fades in over it. */}
-                {!isLoaded && item.thumbUrl && (
+                {/* The small picture (already on the phone from the grid) shows at once; the large one fades in over it. */}
+                {!isLoaded && keepPreview && (
+                  // While the original loads, the large preview stays in place.
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={item.thumbUrl} alt="" className="max-w-full max-h-[calc(100dvh-11rem)] object-contain rounded-lg blur-[2px] opacity-70" />
+                  <img src={item.previewDirect ?? ""} alt="" referrerPolicy="no-referrer" className="max-w-full max-h-[calc(100dvh-11rem)] object-contain rounded-lg" />
+                )}
+                {!isLoaded && !keepPreview && (item.thumbDirect || item.thumbUrl) && (
+                  <DriveImg
+                    direct={item.thumbDirect}
+                    fallback={item.thumbUrl}
+                    alt=""
+                    className="max-w-full max-h-[calc(100dvh-11rem)] object-contain rounded-lg blur-[2px] opacity-70"
+                  />
                 )}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  key={item.id}
-                  src={item.fileUrl}
+                  key={mainSrc}
+                  src={mainSrc}
                   alt={item.name}
-                  onLoad={() => setLoaded(`${item.accountId}:${item.id}`)}
+                  referrerPolicy="no-referrer"
+                  onLoad={() => setLoaded(`${key}:${mainSrc}`)}
+                  onError={() => {
+                    // Google's preview link only lasts a few hours: fall back to the original.
+                    if (!showOriginal) setPreviewFailed((s) => new Set(s).add(key));
+                  }}
                   className={cn(
                     "max-w-full max-h-[calc(100dvh-11rem)] object-contain rounded-lg transition-opacity duration-200",
                     isLoaded ? "opacity-100" : "opacity-0 absolute inset-0 m-auto"
@@ -137,9 +162,20 @@ export function Viewer({
             )}
           </div>
           {/* Fetch the next photo early so swiping feels instant. */}
-          {next?.kind === "image" && next.fileUrl && (
+          {nextSrc && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={next.fileUrl} alt="" aria-hidden className="hidden" />
+            <img src={nextSrc} alt="" aria-hidden referrerPolicy="no-referrer" className="hidden" />
+          )}
+          {item.kind === "image" && item.fileUrl && !showOriginal && (
+            <button
+              type="button"
+              onClick={() => setOriginal((s) => new Set(s).add(key))}
+              className="absolute top-2 right-3 flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/60 border border-neutral-700 text-[11px] font-semibold text-neutral-200 hover:text-white"
+              aria-label="Show the original photo"
+            >
+              <Sparkles className="w-3 h-3" />
+              Original
+            </button>
           )}
           {prev && (
             <button type="button" onClick={() => onMove(index - 1)} className="hidden sm:block absolute left-2 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-black/60 border border-neutral-800" aria-label="Previous">
