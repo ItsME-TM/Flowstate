@@ -7,11 +7,10 @@ import { BookOpen, CheckSquare, Flame, Gamepad2, HardDrive, TrendingUp, type Luc
 export type SubApp = "tasks" | "kickboxing" | "games" | "books" | "songs" | "drive";
 
 /**
- * A part of Flow State, "home" for the screen that lists them, "users" for the admin's
- * screen that picks which apps each account may use, or "automations" for the admin's run log
- * of the automated jobs.
+ * A part of Flow State, "home" for the screen that lists them, or "admin" for the admin
+ * account's own app (Users and Automations, see components/AdminApp.tsx and lib/adminRoute.ts).
  */
-export type AppView = SubApp | "home" | "users" | "automations";
+export type AppView = SubApp | "home" | "admin";
 
 export interface SubAppInfo {
   id: SubApp;
@@ -98,5 +97,5 @@ export function subAppHref(view: AppView): string {
 }
 
 export function isAppView(value: unknown): value is AppView {
-  return value === "home" || value === "users" || value === "automations" || isSubApp(value);
+  return value === "home" || value === "admin" || isSubApp(value);
 }
