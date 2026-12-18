@@ -201,6 +201,33 @@ create policy "books_delete_own" on public.books for delete to authenticated usi
 grant select, insert, update, delete on table public.books to authenticated;
 
 -- ---------------------------------------------------------------------------
+-- Links
+-- ---------------------------------------------------------------------------
+-- One row per saved link (the app's own object in data: address, name, platform such as YouTube
+-- or Facebook, kind, picture, note, favourite and how often it was opened). Each user sees and
+-- changes only their own links. supabase/links.sql adds this to a database made before it.
+
+create table if not exists public.links (
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  id         text not null,
+  data       jsonb not null,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, id)
+);
+
+alter table public.links enable row level security;
+drop policy if exists "links_select_own" on public.links;
+drop policy if exists "links_insert_own" on public.links;
+drop policy if exists "links_update_own" on public.links;
+drop policy if exists "links_delete_own" on public.links;
+create policy "links_select_own" on public.links for select to authenticated using ((select auth.uid()) = user_id);
+create policy "links_insert_own" on public.links for insert to authenticated with check ((select auth.uid()) = user_id);
+create policy "links_update_own" on public.links for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+create policy "links_delete_own" on public.links for delete to authenticated using ((select auth.uid()) = user_id);
+
+grant select, insert, update, delete on table public.links to authenticated;
+
+-- ---------------------------------------------------------------------------
 -- App access (admin + which apps each account may use)
 -- ---------------------------------------------------------------------------
 -- One row per account. The admin can use every app and picks, on the home screen's "Users" card,
@@ -218,15 +245,15 @@ create table if not exists public.app_access (
   email      text,
   role       text not null default 'user' check (role in ('admin', 'user')),
   apps       text[] not null default array['tasks']::text[]
-             check (apps <@ array['tasks', 'kickboxing', 'games', 'books', 'songs']::text[]),
+             check (apps <@ array['tasks', 'kickboxing', 'games', 'books', 'songs', 'links']::text[]),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
--- New Songs ('songs') was added later: widen the list on databases made before it.
+-- New Songs ('songs') and Links ('links') were added later: widen the list on databases made before them.
 alter table public.app_access drop constraint if exists app_access_apps_check;
 alter table public.app_access add constraint app_access_apps_check
-  check (apps <@ array['tasks', 'kickboxing', 'games', 'books', 'songs']::text[]);
+  check (apps <@ array['tasks', 'kickboxing', 'games', 'books', 'songs', 'links']::text[]);
 
 alter table public.app_access enable row level security;
 
@@ -323,7 +350,7 @@ begin
       ('tasks', 'tasks'), ('projects', 'tasks'), ('pages', 'tasks'),
       ('property_defs', 'tasks'), ('activity_logs', 'tasks'),
       ('kickboxing_progress', 'kickboxing'), ('workout_logs', 'kickboxing'),
-      ('games', 'games'), ('books', 'books')
+      ('games', 'games'), ('books', 'books'), ('links', 'links')
     ) as t(tbl, app)
   loop
     v_check := format('(select auth.uid()) = user_id and (select public.has_app(%L))', r.app);

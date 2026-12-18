@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { CheckSquare, Flame, ArrowRight, Sparkles, LogOut, CloudOff, Cloud, Gamepad2, BookOpen, TrendingUp, ShieldCheck, Lock, HardDrive } from "lucide-react";
+import { CheckSquare, Flame, ArrowRight, Sparkles, LogOut, CloudOff, Cloud, Gamepad2, BookOpen, TrendingUp, ShieldCheck, Lock, HardDrive, Link2 } from "lucide-react";
 import { useAccess } from "@/context/AccessContext";
 import { StorageService, getFormattedDate } from "@/lib/storage";
 import { useAuth } from "@/context/AuthContext";
@@ -19,6 +19,7 @@ interface AppLauncherProps {
   onSelectGames: () => void;
   onSelectBooks: () => void;
   onSelectSongs: () => void;
+  onSelectLinks: () => void;
   /** Master Drive (admin only). */
   onSelectDrive: () => void;
   /** Admin: the admin account's app with Users and Automations inside. */
@@ -33,6 +34,7 @@ export function AppLauncher({
   onSelectGames,
   onSelectBooks,
   onSelectSongs,
+  onSelectLinks,
   onSelectDrive,
   onOpenAdmin,
 }: AppLauncherProps) {
@@ -46,6 +48,8 @@ export function AppLauncher({
   const [booksReading, setBooksReading] = useState(0);
   const [booksFinished, setBooksFinished] = useState(0);
   const [songsSaved, setSongsSaved] = useState(0);
+  const [linksSaved, setLinksSaved] = useState(0);
+  const [linksFavorites, setLinksFavorites] = useState(0);
   const { cloudConfigured, user, signOut, requestSignIn } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
 
@@ -66,6 +70,9 @@ export function AppLauncher({
       const books = StorageService.getBooks();
       setBooksReading(books.filter((b) => b.status === "reading").length);
       setBooksFinished(books.filter((b) => b.status === "finished").length);
+      const links = StorageService.getLinks();
+      setLinksSaved(links.length);
+      setLinksFavorites(links.filter((l) => l.favorite).length);
       try {
         const count = (key: string) => {
           const list = JSON.parse(localStorage.getItem(key) ?? "[]");
@@ -87,10 +94,11 @@ export function AppLauncher({
       else if (e.key === "4" && canUse("books")) onSelectBooks();
       else if (e.key === "5" && canUse("songs")) onSelectSongs();
       else if (e.key === "6" && canUse("drive")) onSelectDrive();
+      else if (e.key === "7" && canUse("links")) onSelectLinks();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onSelectTasks, onSelectKickboxing, onSelectGames, onSelectBooks, onSelectSongs, onSelectDrive, canUse]);
+  }, [onSelectTasks, onSelectKickboxing, onSelectGames, onSelectBooks, onSelectSongs, onSelectLinks, onSelectDrive, canUse]);
 
   const belt = getBeltRank(kbXp);
 
@@ -113,7 +121,7 @@ export function AppLauncher({
             Choose your mode
           </h1>
           <p className="text-xs sm:text-sm text-neutral-400 mt-1.5">
-            Switch between tasks, kickboxing training, your games, your books and what's trending anytime
+            Switch between tasks, kickboxing training, your games, your books, what&apos;s trending and your saved links anytime
           </p>
         </motion.div>
 
@@ -313,6 +321,41 @@ export function AppLauncher({
               </div>
             </motion.button>
           )}
+          {/* App Icon: Links */}
+          {canUse("links") && (
+            <motion.button
+              type="button"
+              initial={false}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={onSelectLinks}
+              className="group relative text-left p-5 sm:p-6 rounded-3xl bg-neutral-900/75 border border-neutral-800 hover:border-sky-500/50 glass shadow-2xl transition-colors flex sm:flex-col items-center sm:items-start gap-4"
+            >
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-indigo-500 via-sky-500 to-cyan-400 flex items-center justify-center flex-shrink-0 shadow-xl shadow-sky-500/25">
+                <Link2 className="w-8 h-8 sm:w-10 sm:h-10 text-white stroke-[2.2]" />
+              </div>
+
+              <div className="flex-1 min-w-0 w-full">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
+                    Links
+                  </h2>
+                  <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-sky-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+                </div>
+                <p className="text-xs text-neutral-400 mt-1">
+                  Facebook pages, YouTube channels and links that open in their own apps
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                  <span className="px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-[11px] font-semibold text-sky-300">
+                    {linksSaved} saved
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-neutral-800 text-[11px] font-semibold text-neutral-200">
+                    {linksFavorites} favourites
+                  </span>
+                </div>
+              </div>
+            </motion.button>
+          )}
           {/* App Icon 6: Master Drive (admin only) */}
           {canUse("drive") && (
             <motion.button
@@ -383,7 +426,7 @@ export function AppLauncher({
         )}
 
         <p className="text-[11px] text-neutral-600 mt-8 text-center">
-          Tip: Press 1 for Tasks, 2 for Kickboxing, 3 for Games, 4 for Books, 5 for Trending{canUse("drive") ? ", 6 for Master Drive" : ""}. Use the menu in the top-right corner to switch anytime.
+          Tip: Press 1 for Tasks, 2 for Kickboxing, 3 for Games, 4 for Books, 5 for Trending{canUse("drive") ? ", 6 for Master Drive" : ""}{canUse("links") ? ", 7 for Links" : ""}. Use the menu in the top-right corner to switch anytime.
         </p>
 
         {cloudConfigured && (

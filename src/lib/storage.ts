@@ -2,6 +2,7 @@ import { Task, Project, ActivityLog, Page, PropertyDef, Block, TaskStatus } from
 import type { KickboxingProgress } from "@/types/kickboxing";
 import type { GameEntry } from "@/types/games";
 import type { BookEntry } from "@/types/books";
+import type { LinkEntry } from "@/types/links";
 import { clearSyncBases } from "@/lib/syncBase";
 
 const STORAGE_KEYS = {
@@ -13,6 +14,7 @@ const STORAGE_KEYS = {
   KICKBOXING: "flowstate_kickboxing_v1",
   GAMES: "flowstate_games_v1",
   BOOKS: "flowstate_books_v1",
+  LINKS: "flowstate_links_v1",
   /** Supabase user id whose data the cache above holds (unset = data made offline, not yet synced). */
   OWNER: "flowstate_cache_owner_v1",
 };
@@ -399,6 +401,26 @@ export class StorageService {
     }
   }
 
+  static getLinks(): LinkEntry[] {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.LINKS);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(parsed) ? (parsed as LinkEntry[]).filter((l) => l && l.id && l.url) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  static saveLinks(links: LinkEntry[]): void {
+    if (typeof window === "undefined") return;
+    try {
+      localStorage.setItem(STORAGE_KEYS.LINKS, JSON.stringify(links));
+    } catch (e) {
+      console.error("Saving links failed:", e);
+    }
+  }
+
   /** Which account this device's cached data belongs to, if any. */
   static getCacheOwner(): string | null {
     if (typeof window === "undefined") return null;
@@ -418,7 +440,7 @@ export class StorageService {
     }
   }
 
-  /** Remove every account's data from this device (tasks, pages, Dojo progress, games, books and the owner tag). */
+  /** Remove every account's data from this device (tasks, pages, Dojo progress, games, books, links and the owner tag). */
   static clearAllLocalData(): void {
     if (typeof window === "undefined") return;
     Object.values(STORAGE_KEYS).forEach((key) => {

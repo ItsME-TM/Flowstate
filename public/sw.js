@@ -18,7 +18,7 @@ const STATIC_CACHE = `flowstate-sw-static-${VERSION}`;
 const ASSETS_CACHE = `flowstate-sw-assets-${VERSION}`;
 const OWN_CACHES = [PAGES_CACHE, STATIC_CACHE, ASSETS_CACHE];
 
-const APP_PAGES = ["/", "/kickboxing", "/games", "/books", "/songs"];
+const APP_PAGES = ["/", "/kickboxing", "/games", "/books", "/songs", "/links"];
 const APP_FILES = ["/manifest.json", "/icon-192.png", "/icon-512.png", "/icon.svg", "/apple-touch-icon.png"];
 
 // Wait this long for the network before opening the saved page (bad signal shouldn't mean a blank screen).

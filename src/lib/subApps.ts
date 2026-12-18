@@ -1,10 +1,10 @@
-import { BookOpen, CheckSquare, Flame, Gamepad2, HardDrive, TrendingUp, type LucideIcon } from "lucide-react";
+import { BookOpen, CheckSquare, Flame, Gamepad2, HardDrive, Link2, TrendingUp, type LucideIcon } from "lucide-react";
 
 // The parts of Flow State. The app opens on the home screen (components/AppLauncher.tsx),
 // which lists them; the menu in the top-right corner of every screen
 // (components/AppSwitcher.tsx) jumps between them or back home.
 
-export type SubApp = "tasks" | "kickboxing" | "games" | "books" | "songs" | "drive";
+export type SubApp = "tasks" | "kickboxing" | "games" | "books" | "songs" | "links" | "drive";
 
 /**
  * A part of Flow State, "home" for the screen that lists them, or "admin" for the admin
@@ -67,6 +67,13 @@ export const SUB_APPS: SubAppInfo[] = [
     tile: "from-pink-500 via-rose-500 to-orange-500",
   },
   {
+    id: "links",
+    label: "Links",
+    description: "Facebook pages, YouTube channels and links that open in their apps",
+    icon: Link2,
+    tile: "from-indigo-500 via-sky-500 to-cyan-400",
+  },
+  {
     id: "drive",
     label: "Master Drive",
     description: "All your Google Drives as one gallery and file browser",
@@ -91,7 +98,7 @@ export function getSubApp(id: SubApp): SubAppInfo {
   return SUB_APPS.find((app) => app.id === id) ?? SUB_APPS[0];
 }
 
-/** Address that opens Flow State on this view (used by the /games, /books, /songs, /drive and /kickboxing pages). */
+/** Address that opens Flow State on this view (used by the /games, /books, /songs, /links, /drive and /kickboxing pages). */
 export function subAppHref(view: AppView): string {
   return view === "home" ? "/" : `/?mode=${view}`;
 }
