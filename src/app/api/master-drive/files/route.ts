@@ -1,6 +1,7 @@
 // Files across the linked Drives.
 //   view=gallery            photos and videos you own, newest first, from every Drive (or ?account=)
 //   view=folder&account=&folder=   one folder of one Drive ("root" = My Drive), folders first
+//                                  (&foldersOnly=1 for just its folders)
 //   view=search&q=          names containing q, in every Drive
 // "Load more" sends back the cursor from the last answer. Links to thumbnails and files are signed
 // and short-lived; no Google token reaches the browser.
@@ -39,7 +40,9 @@ export async function GET(req: Request) {
     if (view === "folder") {
       const folder = params.get("folder") ?? "root";
       if (!onlyAccount || accounts.length !== 1 || !isDriveId(folder)) return json({ error: "Which folder?" }, 400);
-      q = `'${folder}' in parents and trashed=false`;
+      // foldersOnly=1: just the folders, for picking where to move a file.
+      const foldersOnly = params.get("foldersOnly") === "1";
+      q = `'${folder}' in parents and trashed=false${foldersOnly ? " and mimeType='application/vnd.google-apps.folder'" : ""}`;
       orderBy = "folder,name_natural";
       pageSize = 100;
     } else if (view === "search") {
