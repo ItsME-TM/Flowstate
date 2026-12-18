@@ -104,7 +104,7 @@ export function UsersAdmin({ onSwitchApp, tabs }: { onSwitchApp: (view: AppView)
     const key = `${row.user_id}:${app}`;
     if (saving.has(key)) return;
     const had = row.apps.includes(app);
-    // Keep the menu order (Tasks, Kickboxing, Games, Books, Songs).
+    // Keep the menu order (Tasks, Kickboxing, Games, Books, Songs, Links).
     const nextApps = SHAREABLE_APPS.map((a) => a.id).filter((id) => (id === app ? !had : row.apps.includes(id)));
 
     const setApps = (apps: SubApp[]) =>
