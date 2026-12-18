@@ -7,6 +7,7 @@ import {
   displayHost,
   normalizeUrl,
   openTarget,
+  safeAppUrl,
   sameLink,
   suggestTitle,
 } from "./links.ts";
@@ -105,7 +106,6 @@ test("openTarget opens the app on phones and the web page on computers", () => {
   assert.equal(openTarget("https://youtu.be/abc123", "ios").appUrl, "youtube://www.youtube.com/watch?v=abc123");
 
   const fb = "https://www.facebook.com/NASA";
-  assert.equal(openTarget(fb, "ios").appUrl, `fb://facewebmodal/f?href=${encodeURIComponent(fb)}`);
   assert.match(openTarget(fb, "android").appUrl ?? "", /package=com\.facebook\.katana;/);
 
   assert.equal(openTarget("https://www.instagram.com/natgeo/", "ios").appUrl, "instagram://user?username=natgeo");
@@ -144,4 +144,60 @@ test("sameLink spots the same link written differently", () => {
   assert.ok(sameLink("https://m.facebook.com/NASA", "https://www.facebook.com/nasa"));
   assert.ok(!sameLink("https://www.youtube.com/@x", "https://www.youtube.com/@y"));
   assert.ok(!sameLink("https://www.youtube.com/watch?v=a", "https://www.youtube.com/watch?v=b"));
+});
+
+test("Facebook on iPhone never uses the old fb://facewebmodal address, which only opens the app's home", () => {
+  for (const url of [
+    "https://www.facebook.com/NASA",
+    "https://www.facebook.com/groups/srilankadevs",
+    "https://www.facebook.com/share/g/1AbCdEf/",
+    "https://www.facebook.com/profile.php?id=100064",
+  ]) {
+    const target = openTarget(url, "ios");
+    assert.equal(target.appUrl, undefined, url);
+    assert.equal(target.universal, true, url);
+    assert.equal(target.webUrl, url);
+  }
+  // Phone and old-browser addresses become www.facebook.com, the address the app answers to.
+  assert.equal(openTarget("https://m.facebook.com/groups/123/", "ios").webUrl, "https://www.facebook.com/groups/123/");
+  assert.equal(openTarget("https://web.facebook.com/NASA", "ios").webUrl, "https://www.facebook.com/NASA");
+  assert.equal(openTarget("https://facebook.com/NASA", "ios").webUrl, "https://www.facebook.com/NASA");
+  assert.equal(openTarget("https://fb.watch/abc/", "ios").webUrl, "https://fb.watch/abc/");
+});
+
+test("the app address Facebook gives for a page or group opens it directly", () => {
+  const page = "https://www.facebook.com/NASA";
+  const ios = openTarget(page, "ios", "facebook", { iosAppUrl: "fb://page/?id=54971236771" });
+  assert.deepEqual(ios, { appUrl: "fb://page/?id=54971236771", webUrl: page });
+
+  const android = openTarget(page, "android", "facebook", { androidAppUrl: "fb://page/54971236771" });
+  assert.equal(
+    android.appUrl,
+    `intent://page/54971236771#Intent;scheme=fb;package=com.facebook.katana;S.browser_fallback_url=${encodeURIComponent(page)};end`
+  );
+
+  // An address for another app, or a web or script address, is ignored.
+  assert.equal(openTarget(page, "ios", "facebook", { iosAppUrl: "javascript:alert(1)" }).universal, true);
+  assert.equal(openTarget(page, "ios", "facebook", { iosAppUrl: "https://evil.example/x" }).universal, true);
+  assert.equal(openTarget(page, "ios", "facebook", { iosAppUrl: "instagram://user?username=x" }).universal, true);
+});
+
+test("safeAppUrl keeps only the platform's own app addresses", () => {
+  assert.equal(safeAppUrl("fb://group/?id=123", "facebook"), "fb://group/?id=123");
+  assert.equal(safeAppUrl("FB://page/?id=1", "facebook"), "fb://page/?id=1");
+  assert.equal(safeAppUrl("instagram://media?id=99", "instagram"), "instagram://media?id=99");
+  assert.equal(safeAppUrl("fb://page/?id=1", "instagram"), undefined);
+  assert.equal(safeAppUrl("fb://page/ ?id=1", "facebook"), undefined);
+  assert.equal(safeAppUrl("fb://page/\"onload=x", "facebook"), undefined);
+  assert.equal(safeAppUrl("fb://" + "a".repeat(400), "facebook"), undefined);
+  assert.equal(safeAppUrl("fb://page/?id=1", "website"), undefined);
+  assert.equal(safeAppUrl(undefined, "facebook"), undefined);
+});
+
+test("Facebook links copied with the Share button get the right kind and name", () => {
+  assert.equal(detectKind("https://www.facebook.com/share/g/1AbCdEf/"), "group");
+  assert.equal(suggestTitle("https://www.facebook.com/share/g/1AbCdEf/"), "Facebook group");
+  assert.equal(detectKind("https://www.facebook.com/share/v/1AbC/"), "video");
+  assert.equal(detectKind("https://www.facebook.com/share/r/1AbC/"), "video");
+  assert.equal(detectKind("https://www.facebook.com/share/p/1AbC/"), "post");
 });

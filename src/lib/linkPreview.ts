@@ -5,6 +5,9 @@
 export interface LinkPreview {
   title?: string;
   image?: string;
+  /** App Links (al:ios:url / al:android:url): the address the site gives for opening this page in its app. */
+  iosAppUrl?: string;
+  androidAppUrl?: string;
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
@@ -77,6 +80,17 @@ export function parsePreview(html: string, pageUrl: string): LinkPreview {
   const preview: LinkPreview = {};
   if (title) preview.title = title;
   if (image) preview.image = image;
+  // The app checks these against the platform's own schemes before using them (safeAppUrl).
+  const appUrl = (key: string) => {
+    const raw = meta([key]);
+    if (!raw) return undefined;
+    const value = decodeEntities(raw).trim();
+    return value.length <= 300 && /^[a-z][a-z0-9+.-]*:\S+$/i.test(value) ? value : undefined;
+  };
+  const ios = appUrl("al:ios:url") ?? appUrl("al:iphone:url");
+  const android = appUrl("al:android:url");
+  if (ios) preview.iosAppUrl = ios;
+  if (android) preview.androidAppUrl = android;
   return preview;
 }
 

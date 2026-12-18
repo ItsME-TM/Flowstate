@@ -76,3 +76,20 @@ test("isFetchableUrl only allows public web pages on normal ports", () => {
   assert.equal(isFetchableUrl("http://printer.local/"), null);
   assert.equal(isFetchableUrl("not a url"), null);
 });
+
+test("parsePreview reads the app address a page gives for itself (App Links)", () => {
+  const html = `<head>
+    <meta property="og:title" content="NASA">
+    <meta property="al:ios:url" content="fb://page/?id=54971236771&amp;ref=1">
+    <meta property="al:android:url" content="fb://page/54971236771">
+    <meta property="al:ios:app_name" content="Facebook">
+  </head>`;
+  assert.deepEqual(parsePreview(html, "https://www.facebook.com/NASA"), {
+    title: "NASA",
+    iosAppUrl: "fb://page/?id=54971236771&ref=1",
+    androidAppUrl: "fb://page/54971236771",
+  });
+  // Spaces or a missing scheme: not an app address.
+  const bad = `<meta property="al:ios:url" content="fb://page/ x"><meta property="al:android:url" content="page/1">`;
+  assert.deepEqual(parsePreview(bad, "https://www.facebook.com/x"), {});
+});
