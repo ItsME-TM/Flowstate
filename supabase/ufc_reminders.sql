@@ -2,7 +2,7 @@
 --
 -- What this adds:
 --   * public.ufc_events          the upcoming events and their fight cards. A GitHub Actions job calls
---                                /api/trending/ufc/refresh twice a week, which reads UFC's own event
+--                                /api/trending/ufc/refresh three times a week, which reads UFC's own event
 --                                pages and saves them here through public.ufc_save_events().
 --   * public.ufc_reminder_users  the accounts that turned on "Telegram reminders" on the UFC tab.
 --   * public.ufc_send_reminders() runs every minute (pg_cron) and sends, through the same Telegram
@@ -77,17 +77,21 @@ grant execute on function public.ufc_my_reminders() to authenticated;
 grant execute on function public.ufc_set_my_reminders(boolean) to authenticated;
 
 -- ---------------------------------------------------------------------------
--- Saving the events (called by the twice-weekly refresh)
+-- Saving the events (called by the refresh, three times a week)
 -- ---------------------------------------------------------------------------
 
 -- p_secret must match the vault secret 'ufc_refresh_secret'; the refresh route passes on the
 -- secret that GitHub sends it, so only that job can save events.
+-- Every run overwrites the saved events with what UFC lists now, even when nothing changed
+-- (updated_at shows the last refresh), and drops upcoming events that UFC no longer lists
+-- (cancelled or renamed), so the table only ever holds the latest list.
 create or replace function public.ufc_save_events(p_secret text, p_events jsonb)
 returns integer language plpgsql security definer set search_path = '' as $$
 declare
   v_secret text;
   e        jsonb;
   v_count  integer := 0;
+  v_slugs  text[] := '{}';
 begin
   select decrypted_secret into v_secret
   from vault.decrypted_secrets where name = 'ufc_refresh_secret'
@@ -126,8 +130,15 @@ begin
       fights = case when jsonb_array_length(excluded.fights) > 0 then excluded.fights else u.fights end,
       updated_at = now();
     v_count := v_count + 1;
+    v_slugs := v_slugs || (e->>'slug');
   end loop;
 
+  -- Upcoming events missing from this run's list were cancelled or renamed: remove them.
+  -- Skipped when fewer than 3 events came through (UFC lists about 8), so a page that only
+  -- half loaded can't empty the table.
+  if v_count >= 3 then
+    delete from public.ufc_events where starts_at > now() and not (slug = any (v_slugs));
+  end if;
   delete from public.ufc_events where starts_at < now() - interval '3 days';
   return v_count;
 end $$;

@@ -10,7 +10,7 @@
 --   * flowstate-automation-housekeeping (every 30 minutes): copies Telegram messages that Telegram refused
 --                                (pg_net keeps its answers only about 6 hours) into the log, and trims
 --                                pg_cron's history to 7 days and this log to 30 days.
---   * public.ufc_log_refresh()   lets the twice-weekly GitHub "UFC refresh" job log its result (it checks the
+--   * public.ufc_log_refresh()   lets the GitHub "UFC refresh" job (three times a week) log its result (it checks the
 --                                same secret as public.ufc_save_events).
 --   * public.automation_test_all() the admin's "Test all" button: runs each database job once now and logs
 --                                every result, even when nothing was due (marked "Test run").

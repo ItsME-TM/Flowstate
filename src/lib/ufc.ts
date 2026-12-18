@@ -1,5 +1,5 @@
 // Trending > UFC: upcoming events and their fight cards, read from UFC's own public event pages.
-// Used on the server only: by the UFC list, the details popup and the twice-weekly refresh that
+// Used on the server only: by the UFC list, the details popup and the three-times-a-week refresh that
 // saves the events for the Telegram reminders.
 
 import { decodeEntities, plainText } from "@/lib/trending";
