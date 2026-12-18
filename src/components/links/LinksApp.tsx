@@ -46,7 +46,7 @@ import {
   type DeviceOs,
   type LinkPlatform,
 } from "@/lib/links";
-import type { LinkPreview } from "@/lib/linkPreview";
+import { isPlaceholderTitle, type LinkPreview } from "@/lib/linkPreview";
 import { StorageService } from "@/lib/storage";
 import { Portal } from "@/components/Portal";
 import { useVisualViewportStyle, scrollFocusedIntoView, shouldAutoFocus } from "@/lib/useVisualViewport";
@@ -649,10 +649,12 @@ export function LinksApp({ onSwitchApp }: LinksAppProps) {
         setLinks((list) =>
           list.map((l) => {
             if (l.id !== next.id) return l;
-            const keepTitle = l.title !== suggestTitle(l.url);
+            // A name typed by hand stays; the suggested one, or a sign-in page's, is replaced.
+            const keepTitle = l.title !== suggestTitle(l.url) && !isPlaceholderTitle(l.title);
             return {
               ...l,
-              title: found.title && !keepTitle ? found.title : l.title,
+              title: found.title && !keepTitle ? found.title : isPlaceholderTitle(l.title) ? suggestTitle(l.url) : l.title,
+              kind: detectKind(l.url, l.platform),
               image: found.image ?? l.image,
               iosAppUrl: safeAppUrl(found.iosAppUrl, l.platform) ?? l.iosAppUrl,
               androidAppUrl: safeAppUrl(found.androidAppUrl, l.platform) ?? l.androidAppUrl,

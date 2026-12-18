@@ -37,7 +37,13 @@ function clean(text: string | undefined, max = 140): string | undefined {
 
 // Titles sites give pages that aren't a real name (login walls, error pages).
 const USELESS_TITLES = /^(facebook|instagram|log ?in|sign ?in|login • instagram|youtube|x|tiktok - make your day|error|page not found|404.*|just a moment\.*)$/i;
-const SIGN_IN_WALL = /^(log ?in|sign ?in|sign ?up)\b/i;
+const SIGN_IN_WALL = /^(log ?in(to)?|sign ?in(to)?|sign ?up)\b/i;
+
+/** True for a name that is really a sign-in or error page ("Log into Facebook"), not the page's own. */
+export function isPlaceholderTitle(title: string): boolean {
+  const t = title.trim();
+  return USELESS_TITLES.test(t) || SIGN_IN_WALL.test(t);
+}
 
 /** og:title / twitter:title / <title>, and og:image / twitter:image, from a page's HTML. */
 export function parsePreview(html: string, pageUrl: string): LinkPreview {

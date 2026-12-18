@@ -153,9 +153,10 @@ export function detectKind(url: string, platform: LinkPlatform = detectPlatform(
       if (host === "fb.watch" || first === "watch" || first === "reel" || first === "videos" || parts.includes("videos")) return "video";
       if (first === "groups") return "group";
       // Links copied with the app's Share button: /share/g/… is a group, /share/v/ and /share/r/
-      // a video or reel, /share/p/ a post.
+      // a video or reel, /share/p/ a post, and /share/<code>/ alone a page or profile.
       if (first === "share" && parts[1]?.toLowerCase() === "g") return "group";
       if (first === "share" && /^(v|r)$/i.test(parts[1] ?? "")) return "video";
+      if (first === "share" && parts.length === 2 && parts[1].length > 1) return "page";
       if (first === "share" || first === "permalink.php" || first === "story.php" || parts.includes("posts")) return "post";
       return parts.length ? "page" : "link";
     case "instagram":

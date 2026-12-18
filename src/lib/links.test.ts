@@ -200,4 +200,5 @@ test("Facebook links copied with the Share button get the right kind and name", 
   assert.equal(detectKind("https://www.facebook.com/share/v/1AbC/"), "video");
   assert.equal(detectKind("https://www.facebook.com/share/r/1AbC/"), "video");
   assert.equal(detectKind("https://www.facebook.com/share/p/1AbC/"), "post");
+  assert.equal(detectKind("https://www.facebook.com/share/1AbCdEfGh/"), "page");
 });
