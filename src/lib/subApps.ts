@@ -1,10 +1,10 @@
-import { BookOpen, CheckSquare, Flame, Gamepad2, TrendingUp, type LucideIcon } from "lucide-react";
+import { BookOpen, CheckSquare, Flame, Gamepad2, HardDrive, TrendingUp, type LucideIcon } from "lucide-react";
 
 // The parts of Flow State. The app opens on the home screen (components/AppLauncher.tsx),
 // which lists them; the menu in the top-right corner of every screen
 // (components/AppSwitcher.tsx) jumps between them or back home.
 
-export type SubApp = "tasks" | "kickboxing" | "games" | "books" | "songs";
+export type SubApp = "tasks" | "kickboxing" | "games" | "books" | "songs" | "drive";
 
 /**
  * A part of Flow State, "home" for the screen that lists them, "users" for the admin's
@@ -22,6 +22,11 @@ export interface SubAppInfo {
   tile: string;
   /** Filled icons (Flame) look better solid. */
   filledIcon?: boolean;
+  /**
+   * Only the admin sees it, and the Users screen can't switch it on for anyone. Master Drive's
+   * server and database also check its one pinned owner (supabase/master_drive.sql).
+   */
+  adminOnly?: boolean;
 }
 
 export const SUB_APPS: SubAppInfo[] = [
@@ -62,7 +67,22 @@ export const SUB_APPS: SubAppInfo[] = [
     icon: TrendingUp,
     tile: "from-pink-500 via-rose-500 to-orange-500",
   },
+  {
+    id: "drive",
+    label: "Master Drive",
+    description: "All your Google Drives as one gallery and file browser",
+    icon: HardDrive,
+    tile: "from-sky-500 via-blue-600 to-violet-600",
+    adminOnly: true,
+  },
 ];
+
+/** Apps the admin can switch on for other accounts on the Users screen. */
+export const SHAREABLE_APPS: SubAppInfo[] = SUB_APPS.filter((app) => !app.adminOnly);
+
+export function isAdminOnlyApp(id: SubApp): boolean {
+  return SUB_APPS.some((app) => app.id === id && app.adminOnly);
+}
 
 export function isSubApp(value: unknown): value is SubApp {
   return typeof value === "string" && SUB_APPS.some((app) => app.id === value);
@@ -72,7 +92,7 @@ export function getSubApp(id: SubApp): SubAppInfo {
   return SUB_APPS.find((app) => app.id === id) ?? SUB_APPS[0];
 }
 
-/** Address that opens Flow State on this view (used by the /games, /books, /songs and /kickboxing pages). */
+/** Address that opens Flow State on this view (used by the /games, /books, /songs, /drive and /kickboxing pages). */
 export function subAppHref(view: AppView): string {
   return view === "home" ? "/" : `/?mode=${view}`;
 }

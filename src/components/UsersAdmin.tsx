@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowDownUp, ArrowLeft, Loader2, RefreshCw, Search, ShieldCheck, Users, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { SUB_APPS, isSubApp, type AppView, type SubApp } from "@/lib/subApps";
+import { SHAREABLE_APPS, isSubApp, type AppView, type SubApp } from "@/lib/subApps";
 import { IOS_EASE } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 
@@ -28,7 +28,7 @@ const FILTERS: { id: AccessFilter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "admin", label: "Admins" },
   { id: "none", label: "No apps" },
-  ...SUB_APPS.map((app) => ({ id: app.id as AccessFilter, label: app.label })),
+  ...SHAREABLE_APPS.map((app) => ({ id: app.id as AccessFilter, label: app.label })),
 ];
 
 function matchesFilter(row: AccessRow, filter: AccessFilter): boolean {
@@ -105,7 +105,7 @@ export function UsersAdmin({ onSwitchApp }: { onSwitchApp: (view: AppView) => vo
     if (saving.has(key)) return;
     const had = row.apps.includes(app);
     // Keep the menu order (Tasks, Kickboxing, Games, Books, Songs).
-    const nextApps = SUB_APPS.map((a) => a.id).filter((id) => (id === app ? !had : row.apps.includes(id)));
+    const nextApps = SHAREABLE_APPS.map((a) => a.id).filter((id) => (id === app ? !had : row.apps.includes(id)));
 
     const setApps = (apps: SubApp[]) =>
       setRows((current) => current?.map((r) => (r.user_id === row.user_id ? { ...r, apps } : r)) ?? current);
@@ -282,7 +282,7 @@ export function UsersAdmin({ onSwitchApp }: { onSwitchApp: (view: AppView) => vo
                   <p className="mt-3 text-xs text-neutral-400">Can use every app.</p>
                 ) : (
                   <div className="mt-3 grid grid-cols-2 gap-2">
-                    {SUB_APPS.map((app) => {
+                    {SHAREABLE_APPS.map((app) => {
                       const Icon = app.icon;
                       const on = row.apps.includes(app.id);
                       const busy = saving.has(`${row.user_id}:${app.id}`);

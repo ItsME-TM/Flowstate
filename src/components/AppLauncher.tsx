@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Activity, CheckSquare, Flame, ArrowRight, Sparkles, LogOut, CloudOff, Cloud, Gamepad2, BookOpen, TrendingUp, Users, Lock } from "lucide-react";
+import { Activity, CheckSquare, Flame, ArrowRight, Sparkles, LogOut, CloudOff, Cloud, Gamepad2, BookOpen, TrendingUp, Users, Lock, HardDrive } from "lucide-react";
 import { useAccess } from "@/context/AccessContext";
 import { StorageService, getFormattedDate } from "@/lib/storage";
 import { useAuth } from "@/context/AuthContext";
@@ -19,6 +19,8 @@ interface AppLauncherProps {
   onSelectGames: () => void;
   onSelectBooks: () => void;
   onSelectSongs: () => void;
+  /** Master Drive (admin only). */
+  onSelectDrive: () => void;
   /** The admin's screen for choosing which apps each account may use. */
   onOpenUsers: () => void;
   /** The admin's run log of the automated jobs. */
@@ -33,6 +35,7 @@ export function AppLauncher({
   onSelectGames,
   onSelectBooks,
   onSelectSongs,
+  onSelectDrive,
   onOpenUsers,
   onOpenAutomations,
 }: AppLauncherProps) {
@@ -86,10 +89,11 @@ export function AppLauncher({
       else if (e.key === "3" && canUse("games")) onSelectGames();
       else if (e.key === "4" && canUse("books")) onSelectBooks();
       else if (e.key === "5" && canUse("songs")) onSelectSongs();
+      else if (e.key === "6" && canUse("drive")) onSelectDrive();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onSelectTasks, onSelectKickboxing, onSelectGames, onSelectBooks, onSelectSongs, canUse]);
+  }, [onSelectTasks, onSelectKickboxing, onSelectGames, onSelectBooks, onSelectSongs, onSelectDrive, canUse]);
 
   const belt = getBeltRank(kbXp);
 
@@ -312,6 +316,34 @@ export function AppLauncher({
               </div>
             </motion.button>
           )}
+          {/* App Icon 6: Master Drive (admin only) */}
+          {canUse("drive") && (
+            <motion.button
+              type="button"
+              initial={false}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={onSelectDrive}
+              className="group relative text-left p-5 sm:p-6 rounded-3xl bg-neutral-900/75 border border-neutral-800 hover:border-blue-500/50 glass shadow-2xl transition-colors flex sm:flex-col items-center sm:items-start gap-4"
+            >
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-sky-500 via-blue-600 to-violet-600 flex items-center justify-center flex-shrink-0 shadow-xl shadow-blue-500/25">
+                <HardDrive className="w-8 h-8 sm:w-10 sm:h-10 text-white stroke-[2.2]" />
+              </div>
+
+              <div className="flex-1 min-w-0 w-full">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">Master Drive</h2>
+                  <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-blue-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+                </div>
+                <p className="text-xs text-neutral-400 mt-1">All your Google Drives as one gallery and file browser</p>
+                <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                  <span className="px-2.5 py-0.5 rounded-full bg-blue-500/15 border border-blue-500/30 text-[11px] font-semibold text-blue-300">
+                    Only you
+                  </span>
+                </div>
+              </div>
+            </motion.button>
+          )}
           {/* Admin only: who can use which app */}
           {isAdmin && (
             <motion.button
@@ -379,7 +411,7 @@ export function AppLauncher({
         )}
 
         <p className="text-[11px] text-neutral-600 mt-8 text-center">
-          Tip: Press 1 for Tasks, 2 for Kickboxing, 3 for Games, 4 for Books, 5 for Trending. Use the menu in the top-right corner to switch anytime.
+          Tip: Press 1 for Tasks, 2 for Kickboxing, 3 for Games, 4 for Books, 5 for Trending{canUse("drive") ? ", 6 for Master Drive" : ""}. Use the menu in the top-right corner to switch anytime.
         </p>
 
         {cloudConfigured && (
