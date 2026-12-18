@@ -211,10 +211,15 @@ async function driveJson<T>(ctx: OwnerContext, account: LinkedAccount, path: str
 }
 
 export async function getQuota(ctx: OwnerContext, account: LinkedAccount): Promise<DriveQuota> {
-  const body = await driveJson<{ storageQuota?: { limit?: string; usage?: string } }>(ctx, account, "/about?fields=storageQuota(limit,usage)");
+  const body = await driveJson<{ storageQuota?: { limit?: string; usage?: string; usageInDriveTrash?: string } }>(
+    ctx,
+    account,
+    "/about?fields=storageQuota(limit,usage,usageInDriveTrash)"
+  );
   const limit = body.storageQuota?.limit;
   const usage = body.storageQuota?.usage;
-  return { limit: limit ? Number(limit) : null, usage: usage ? Number(usage) : null };
+  const trash = body.storageQuota?.usageInDriveTrash;
+  return { limit: limit ? Number(limit) : null, usage: usage ? Number(usage) : null, trash: trash ? Number(trash) : null };
 }
 
 /** Accounts with their storage, for the screen. Never includes a token. */
@@ -243,7 +248,7 @@ export async function summarizeAccounts(ctx: OwnerContext, accounts: LinkedAccou
 }
 
 const FILE_FIELDS =
-  "id,name,mimeType,size,createdTime,modifiedTime,thumbnailLink,webViewLink,imageMediaMetadata(width,height),videoMediaMetadata(width,height),capabilities(canTrash,canRename,canMoveItemWithinDrive)";
+  "id,name,mimeType,size,createdTime,modifiedTime,thumbnailLink,webViewLink,imageMediaMetadata(width,height),videoMediaMetadata(width,height),capabilities(canTrash,canUntrash,canDelete,canRename,canMoveItemWithinDrive),md5Checksum,trashedTime,explicitlyTrashed";
 
 interface GoogleFile {
   id: string;
@@ -256,13 +261,21 @@ interface GoogleFile {
   webViewLink?: string;
   imageMediaMetadata?: { width?: number; height?: number };
   videoMediaMetadata?: { width?: number; height?: number };
-  capabilities?: { canTrash?: boolean; canRename?: boolean; canMoveItemWithinDrive?: boolean };
+  capabilities?: { canTrash?: boolean; canUntrash?: boolean; canDelete?: boolean; canRename?: boolean; canMoveItemWithinDrive?: boolean };
+  md5Checksum?: string;
+  trashedTime?: string;
+  explicitlyTrashed?: boolean;
   parents?: string[];
   trashed?: boolean;
 }
 
-export function mediaLink(ctx: OwnerContext, accountId: string, fileId: string, kind: "thumb" | "file"): string {
-  const exp = Math.floor(Date.now() / 1000) + MEDIA_LINK_SECONDS;
+export type MediaKind = "thumb" | "file" | "download";
+
+export function mediaLink(ctx: OwnerContext, accountId: string, fileId: string, kind: MediaKind): string {
+  // The end time is rounded up to the next hour, so the same file gets the same link for up to an
+  // hour and the phone can reuse the thumbnail it already has. Links last 2 to 3 hours.
+  const hour = 60 * 60;
+  const exp = Math.ceil(Date.now() / 1000 / hour) * hour + MEDIA_LINK_SECONDS;
   return `/api/master-drive/media?t=${encodeURIComponent(sign(ctx.config.master, "media", { o: ctx.userId, a: accountId, f: fileId, k: kind, exp }))}`;
 }
 
@@ -282,10 +295,16 @@ function toItem(ctx: OwnerContext, account: LinkedAccount, file: GoogleFile): Dr
     height: meta?.height ?? null,
     thumbUrl: file.thumbnailLink ? mediaLink(ctx, account.id, file.id, "thumb") : null,
     fileUrl: kind === "image" || kind === "video" ? mediaLink(ctx, account.id, file.id, "file") : null,
+    // Google Docs, Sheets and Slides have no bytes to download; they open in Drive instead.
+    downloadUrl: kind !== "folder" && !file.mimeType.startsWith("application/vnd.google-apps.") ? mediaLink(ctx, account.id, file.id, "download") : null,
+    md5: typeof file.md5Checksum === "string" && /^[0-9a-f]{32}$/i.test(file.md5Checksum) ? file.md5Checksum.toLowerCase() : null,
     webViewLink: file.webViewLink && file.webViewLink.startsWith("https://") ? file.webViewLink : null,
     canTrash: file.capabilities?.canTrash === true,
     canRename: file.capabilities?.canRename === true,
     canMove: file.capabilities?.canMoveItemWithinDrive === true,
+    canRestore: file.capabilities?.canUntrash === true,
+    canDelete: file.capabilities?.canDelete === true,
+    trashedTime: file.trashedTime ?? null,
   };
 }
 
@@ -293,7 +312,7 @@ function toItem(ctx: OwnerContext, account: LinkedAccount, file: GoogleFile): Dr
 export async function listFiles(
   ctx: OwnerContext,
   account: LinkedAccount,
-  options: { q: string; orderBy: string; pageSize: number; pageToken?: string }
+  options: { q: string; orderBy: string; pageSize: number; pageToken?: string; onlyExplicitlyTrashed?: boolean }
 ): Promise<{ items: DriveItem[]; nextPageToken: string | null }> {
   const params = new URLSearchParams({
     q: options.q,
@@ -305,7 +324,9 @@ export async function listFiles(
   });
   if (options.pageToken) params.set("pageToken", options.pageToken);
   const body = await driveJson<{ files?: GoogleFile[]; nextPageToken?: string }>(ctx, account, `/files?${params}`);
-  return { items: (body.files ?? []).map((f) => toItem(ctx, account, f)), nextPageToken: body.nextPageToken ?? null };
+  // In the trash, files inside a trashed folder come back too; show only what was put there.
+  const files = (body.files ?? []).filter((f) => !options.onlyExplicitlyTrashed || f.explicitlyTrashed !== false);
+  return { items: files.map((f) => toItem(ctx, account, f)), nextPageToken: body.nextPageToken ?? null };
 }
 
 export async function getFileMeta(ctx: OwnerContext, account: LinkedAccount, fileId: string): Promise<GoogleFile> {
@@ -315,16 +336,17 @@ export async function getFileMeta(ctx: OwnerContext, account: LinkedAccount, fil
 export class ManageNotAllowed extends Error {}
 
 /**
- * Renames, moves, trashes or restores one file in one Drive. "trash" only moves the file to Drive's
- * trash (Google keeps it 30 days); nothing here deletes a file for good. Moving stays inside the
- * same Drive. Returns the file as the screen sees it.
+ * Renames, moves, trashes or restores one file in one Drive, or deletes it for good. "trash" only
+ * moves the file to Drive's trash (Google keeps it 30 days). "delete" is permanent and only works on
+ * a file that is already in the trash, so nothing can skip the trash by mistake. Moving stays inside
+ * the same Drive. Returns the file as the screen sees it (null after a permanent delete).
  */
 export async function manageFile(
   ctx: OwnerContext,
   account: LinkedAccount,
   fileId: string,
-  change: { action: "trash" } | { action: "restore" } | { action: "rename"; name: string } | { action: "move"; folderId: string }
-): Promise<DriveItem> {
+  change: { action: "trash" } | { action: "restore" } | { action: "delete" } | { action: "rename"; name: string } | { action: "move"; folderId: string }
+): Promise<DriveItem | null> {
   if (!canManage(account.scopes)) throw new ManageNotAllowed(`Reconnect ${account.email} on the Accounts tab to turn on rename, move and delete.`);
   const fields = encodeURIComponent(FILE_FIELDS);
   const path = `/files/${encodeURIComponent(fileId)}`;
@@ -334,6 +356,17 @@ export async function manageFile(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
+
+  if (change.action === "delete") {
+    const current = await driveJson<GoogleFile>(ctx, account, `${path}?fields=trashed`);
+    if (current.trashed !== true) throw new ManageNotAllowed("Only files in the trash can be deleted for good. Delete it first.");
+    const res = await driveFetch(ctx, account, `${DRIVE_API}${path}`, { method: "DELETE" });
+    if (!res.ok && res.status !== 404) {
+      const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+      throw new Error(body.error?.message ?? `Google Drive answered ${res.status}`);
+    }
+    return null;
+  }
 
   let file: GoogleFile;
   if (change.action === "trash") file = await patch("", { trashed: true });
@@ -347,6 +380,16 @@ export async function manageFile(
     file = await patch(query, {});
   }
   return toItem(ctx, account, file);
+}
+
+/** Deletes everything in this Drive's trash for good (only files this account owns). */
+export async function emptyTrash(ctx: OwnerContext, account: LinkedAccount): Promise<void> {
+  if (!canManage(account.scopes)) throw new ManageNotAllowed(`Reconnect ${account.email} on the Accounts tab to turn on emptying the trash.`);
+  const res = await driveFetch(ctx, account, `${DRIVE_API}/files/trash`, { method: "DELETE" });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+    throw new Error(body.error?.message ?? `Google Drive answered ${res.status}`);
+  }
 }
 
 const folderCache = new Map<string, string>();

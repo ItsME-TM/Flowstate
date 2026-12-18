@@ -18,6 +18,20 @@ import {
   pickDriveForUpload,
   sortForBrowser,
   sortNewestFirst,
+  DEFAULT_FILTERS,
+  activeFilterCount,
+  buildDriveQuery,
+  combineQuota,
+  filtersToParams,
+  groupDuplicates,
+  hasSearch,
+  keysBetween,
+  orderByFor,
+  parseFilters,
+  passesSize,
+  sortItems,
+  groupByMonth,
+  sortForFolder,
 } from "./masterDrive.ts";
 
 const GB = 1024 ** 3;
@@ -133,4 +147,140 @@ test("formatBytes", () => {
   assert.equal(formatBytes(15 * GB), "15 GB");
   assert.equal(formatBytes(null), "");
   assert.equal(formatBytes(Infinity), "");
+});
+
+// ---- Storage across every Drive ----
+
+test("combineQuota adds up working Drives and skips broken ones", () => {
+  const total = combineQuota([acct("a", 5 * GB, 15 * GB), acct("b", 10 * GB, 100 * GB), acct("c", 1 * GB, 15 * GB, { status: "reconnect" }), acct("d", 1 * GB, 15 * GB, { error: "no" })]);
+  assert.deepEqual(total, { usage: 15 * GB, limit: 115 * GB, free: 100 * GB, trash: 0, counted: 2 });
+  const withTrash = combineQuota([{ status: "ok", quota: { usage: 3, limit: 10, trash: 2 } }, { status: "ok", quota: { usage: 1, limit: 10, trash: null } }]);
+  assert.equal(withTrash?.trash, 2);
+});
+
+test("combineQuota has no limit when one Drive has none, and is null with nothing known", () => {
+  const total = combineQuota([acct("a", 5 * GB, 15 * GB), acct("b", 2 * GB, null)]);
+  assert.equal(total?.limit, null);
+  assert.equal(total?.free, null);
+  assert.equal(total?.usage, 7 * GB);
+  assert.equal(combineQuota([]), null);
+  assert.equal(combineQuota([{ status: "ok", quota: null }]), null);
+});
+
+// ---- Filters ----
+
+test("parseFilters keeps good values and drops odd ones", () => {
+  const f = parseFilters(new URLSearchParams("q=  beach  &type=videos&account=11111111-2222-3333-4444-555555555555&after=2025-01-31&before=2025-02-30&minSize=1048576&sort=largest"));
+  assert.deepEqual(f, { text: "beach", type: "videos", accountId: "11111111-2222-3333-4444-555555555555", after: "2025-01-31", before: null, minSize: 1048576, sort: "largest" });
+  assert.deepEqual(parseFilters(new URLSearchParams("type=evil&sort=x&account=root&minSize=-5")), DEFAULT_FILTERS);
+});
+
+test("filtersToParams round-trips through parseFilters", () => {
+  const f = { ...DEFAULT_FILTERS, text: "trip", type: "photos" as const, after: "2024-06-01", minSize: 10, sort: "oldest" as const };
+  assert.deepEqual(parseFilters(filtersToParams(f)), f);
+  assert.equal(filtersToParams(DEFAULT_FILTERS).toString(), "");
+});
+
+test("activeFilterCount and hasSearch", () => {
+  assert.equal(activeFilterCount(DEFAULT_FILTERS), 0);
+  assert.equal(hasSearch(DEFAULT_FILTERS), false);
+  assert.equal(hasSearch({ ...DEFAULT_FILTERS, text: "a" }), false);
+  assert.equal(hasSearch({ ...DEFAULT_FILTERS, text: "ab" }), true);
+  assert.equal(hasSearch({ ...DEFAULT_FILTERS, sort: "largest" }), true);
+  assert.equal(activeFilterCount({ ...DEFAULT_FILTERS, type: "docs", after: "2024-01-01", before: "2024-02-01", minSize: 5 }), 3);
+});
+
+test("buildDriveQuery covers name, type, dates and size", () => {
+  assert.equal(buildDriveQuery(DEFAULT_FILTERS), "trashed=false");
+  const q = buildDriveQuery({ ...DEFAULT_FILTERS, text: "Mom's", type: "photos", after: "2024-01-01", before: "2024-12-31", minSize: 5 });
+  assert.equal(
+    q,
+    "trashed=false and name contains 'Mom\\'s' and mimeType contains 'image/' and mimeType != 'application/vnd.google-apps.folder' and createdTime >= '2024-01-01T00:00:00' and createdTime < '2025-01-01T00:00:00'"
+  );
+  const other = buildDriveQuery({ ...DEFAULT_FILTERS, type: "other" });
+  assert.match(other, /not mimeType contains 'image\/'/);
+  assert.match(other, /not \(mimeType = 'application\/pdf'/);
+  assert.match(buildDriveQuery({ ...DEFAULT_FILTERS, type: "docs" }), /^trashed=false and \(mimeType = 'application\/pdf' or /);
+  // Folders have no size, so they're left out when sorting by size; and the folder rule appears once.
+  const largest = buildDriveQuery({ ...DEFAULT_FILTERS, sort: "largest", minSize: 1 });
+  assert.equal(largest.split("vnd.google-apps.folder").length - 1, 1);
+});
+
+test("orderByFor maps each sort to Google's order", () => {
+  assert.equal(orderByFor("newest"), "createdTime desc");
+  assert.equal(orderByFor("oldest"), "createdTime");
+  assert.equal(orderByFor("largest"), "quotaBytesUsed desc");
+  assert.equal(orderByFor("name"), "name_natural");
+});
+
+test("sortItems merges Drives in the chosen order", () => {
+  const items = [
+    { name: "b", time: "2024-03-01T00:00:00Z", size: 5 },
+    { name: "a10", time: null, size: null },
+    { name: "a2", time: "2024-01-01T00:00:00Z", size: 50 },
+  ];
+  assert.deepEqual(sortItems(items, "newest").map((i) => i.name), ["b", "a2", "a10"]);
+  assert.deepEqual(sortItems(items, "oldest").map((i) => i.name), ["a2", "b", "a10"]);
+  assert.deepEqual(sortItems(items, "largest").map((i) => i.name), ["a2", "b", "a10"]);
+  assert.deepEqual(sortItems(items, "name").map((i) => i.name), ["a2", "a10", "b"]);
+});
+
+test("passesSize", () => {
+  assert.equal(passesSize({ size: null }, null), true);
+  assert.equal(passesSize({ size: null }, 1), false);
+  assert.equal(passesSize({ size: 10 }, 10), true);
+  assert.equal(passesSize({ size: 9 }, 10), false);
+});
+
+// ---- Duplicates and selection ----
+
+test("groupDuplicates matches by fingerprint, then by name and size, oldest copy first", () => {
+  const f = (name: string, size: number | null, md5: string | null, time: string, kind = "image" as const) => ({ name, size, md5, time, kind });
+  const groups = groupDuplicates([
+    f("IMG_1.jpg", 100, "aa", "2024-05-01T00:00:00Z"),
+    f("IMG_1 (1).jpg", 100, "aa", "2023-05-01T00:00:00Z"),
+    f("video.mp4", 1000, null, "2024-01-01T00:00:00Z"),
+    f("VIDEO.mp4", 1000, null, "2022-01-01T00:00:00Z"),
+    f("VIDEO.mp4", 1000, null, "2023-01-01T00:00:00Z"),
+    f("alone.png", 5, "bb", "2024-01-01T00:00:00Z"),
+    f("empty.txt", 0, "cc", "2024-01-01T00:00:00Z"),
+    f("empty2.txt", 0, "cc", "2024-01-01T00:00:00Z"),
+  ]);
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].wasted, 2000);
+  assert.deepEqual(groups[0].items.map((i) => i.time.slice(0, 4)), ["2022", "2023", "2024"]);
+  assert.deepEqual(groups[1].items.map((i) => i.name), ["IMG_1 (1).jpg", "IMG_1.jpg"]);
+  assert.equal(groups[1].wasted, 100);
+});
+
+test("keysBetween picks a range either way", () => {
+  const keys = ["a", "b", "c", "d"];
+  assert.deepEqual(keysBetween(keys, "b", "d"), ["b", "c", "d"]);
+  assert.deepEqual(keysBetween(keys, "d", "b"), ["b", "c", "d"]);
+  assert.deepEqual(keysBetween(keys, "x", "c"), ["c"]);
+  assert.deepEqual(keysBetween(keys, "a", "x"), []);
+});
+
+test("groupByMonth keeps list order and puts undated photos together", () => {
+  const groups = groupByMonth(
+    [{ time: "2024-12-31T23:00:00Z" }, { time: "2024-12-01T00:00:00Z" }, { time: null }, { time: "2024-11-05T00:00:00Z" }, { time: "bad" }],
+    "en-US"
+  );
+  assert.deepEqual(groups.map((g) => [g.key, g.label, g.items.length]), [
+    ["2024-12", "December 2024", 2],
+    ["unknown", "No date", 2],
+    ["2024-11", "November 2024", 1],
+  ]);
+});
+
+test("sortForFolder keeps folders first and sorts files", () => {
+  const items = [
+    { kind: "image" as const, name: "b.jpg", time: "2024-01-02T00:00:00Z", size: 1 },
+    { kind: "folder" as const, name: "Zed", time: null, size: null },
+    { kind: "image" as const, name: "a.jpg", time: "2024-01-01T00:00:00Z", size: 9 },
+    { kind: "folder" as const, name: "Alpha", time: null, size: null },
+  ];
+  assert.deepEqual(sortForFolder(items, "name").map((i) => i.name), ["Alpha", "Zed", "a.jpg", "b.jpg"]);
+  assert.deepEqual(sortForFolder(items, "newest").map((i) => i.name), ["Alpha", "Zed", "b.jpg", "a.jpg"]);
+  assert.deepEqual(sortForFolder(items, "largest").map((i) => i.name), ["Alpha", "Zed", "a.jpg", "b.jpg"]);
 });
