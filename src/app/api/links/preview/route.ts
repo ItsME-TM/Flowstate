@@ -11,12 +11,14 @@ import { isFetchableUrl, isPublicIp, parsePreview, type LinkPreview } from "@/li
 //
 // Safety: only public web pages are read. Every connection, redirects included, checks the
 // address it actually connects to (the lookup below), so a name can't point the server at its own
-// network. At most 512 KB is read, for at most 6 seconds.
+// network. At most 1.5 MB (up to the end of <head>) is read, for at most 6 seconds.
 
 export const runtime = "nodejs";
 
 const TIMEOUT_MS = 6000;
-const MAX_BYTES = 512 * 1024;
+// YouTube puts its page name after ~0.5-1 MB of inline scripts, so allow 1.5 MB, but stop as
+// soon as the page's <head> has ended (the name and picture are always in it).
+const MAX_BYTES = 1536 * 1024;
 const MAX_REDIRECTS = 4;
 const DAY_SECONDS = 60 * 60 * 24;
 const HEADERS = {
@@ -65,10 +67,14 @@ function getOnce(url: URL): Promise<{ status: number; location?: string; html?: 
       }
       const chunks: Buffer[] = [];
       let size = 0;
+      let carry = "";
       res.on("data", (chunk: Buffer) => {
         size += chunk.length;
         chunks.push(chunk);
-        if (size >= MAX_BYTES) res.destroy();
+        // Look for </head> in this chunk (plus a little of the one before, in case it was split).
+        const tail = chunk.toString("latin1");
+        if (size >= MAX_BYTES || /<\/head>/i.test(tail) || /<\/head>/i.test(carry + tail.slice(0, 8))) res.destroy();
+        carry = tail.slice(-8);
       });
       const done = () => resolve({ status, html: Buffer.concat(chunks).toString("utf8").slice(0, MAX_BYTES) });
       res.on("end", done);
