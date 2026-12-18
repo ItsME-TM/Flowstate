@@ -7,6 +7,7 @@ import { supabasePublicKey, supabaseUrl } from "@/lib/supabase";
 import { dbProof, decryptToken, readMasterKey, sign } from "@/lib/masterDriveCrypto";
 import {
   UPLOAD_FOLDER_NAME,
+  canManage,
   fileKind,
   type AccountSummary,
   type DriveItem,
@@ -227,6 +228,7 @@ export async function summarizeAccounts(ctx: OwnerContext, accounts: LinkedAccou
         status: account.status,
         statusDetail: account.statusDetail,
         connectedAt: account.connectedAt,
+        canManage: canManage(account.scopes),
       };
       if (account.status !== "ok") return { ...base, quota: null, error: null };
       try {
@@ -241,7 +243,7 @@ export async function summarizeAccounts(ctx: OwnerContext, accounts: LinkedAccou
 }
 
 const FILE_FIELDS =
-  "id,name,mimeType,size,createdTime,modifiedTime,thumbnailLink,webViewLink,imageMediaMetadata(width,height),videoMediaMetadata(width,height)";
+  "id,name,mimeType,size,createdTime,modifiedTime,thumbnailLink,webViewLink,imageMediaMetadata(width,height),videoMediaMetadata(width,height),capabilities(canTrash,canRename,canMoveItemWithinDrive)";
 
 interface GoogleFile {
   id: string;
@@ -254,6 +256,9 @@ interface GoogleFile {
   webViewLink?: string;
   imageMediaMetadata?: { width?: number; height?: number };
   videoMediaMetadata?: { width?: number; height?: number };
+  capabilities?: { canTrash?: boolean; canRename?: boolean; canMoveItemWithinDrive?: boolean };
+  parents?: string[];
+  trashed?: boolean;
 }
 
 export function mediaLink(ctx: OwnerContext, accountId: string, fileId: string, kind: "thumb" | "file"): string {
@@ -278,6 +283,9 @@ function toItem(ctx: OwnerContext, account: LinkedAccount, file: GoogleFile): Dr
     thumbUrl: file.thumbnailLink ? mediaLink(ctx, account.id, file.id, "thumb") : null,
     fileUrl: kind === "image" || kind === "video" ? mediaLink(ctx, account.id, file.id, "file") : null,
     webViewLink: file.webViewLink && file.webViewLink.startsWith("https://") ? file.webViewLink : null,
+    canTrash: file.capabilities?.canTrash === true,
+    canRename: file.capabilities?.canRename === true,
+    canMove: file.capabilities?.canMoveItemWithinDrive === true,
   };
 }
 
@@ -302,6 +310,43 @@ export async function listFiles(
 
 export async function getFileMeta(ctx: OwnerContext, account: LinkedAccount, fileId: string): Promise<GoogleFile> {
   return driveJson<GoogleFile>(ctx, account, `/files/${encodeURIComponent(fileId)}?fields=${encodeURIComponent("id,name,mimeType,size,thumbnailLink")}`);
+}
+
+export class ManageNotAllowed extends Error {}
+
+/**
+ * Renames, moves, trashes or restores one file in one Drive. "trash" only moves the file to Drive's
+ * trash (Google keeps it 30 days); nothing here deletes a file for good. Moving stays inside the
+ * same Drive. Returns the file as the screen sees it.
+ */
+export async function manageFile(
+  ctx: OwnerContext,
+  account: LinkedAccount,
+  fileId: string,
+  change: { action: "trash" } | { action: "restore" } | { action: "rename"; name: string } | { action: "move"; folderId: string }
+): Promise<DriveItem> {
+  if (!canManage(account.scopes)) throw new ManageNotAllowed(`Reconnect ${account.email} on the Accounts tab to turn on rename, move and delete.`);
+  const fields = encodeURIComponent(FILE_FIELDS);
+  const path = `/files/${encodeURIComponent(fileId)}`;
+  const patch = (query: string, body: Record<string, unknown>) =>
+    driveJson<GoogleFile>(ctx, account, `${path}?fields=${fields}${query}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  let file: GoogleFile;
+  if (change.action === "trash") file = await patch("", { trashed: true });
+  else if (change.action === "restore") file = await patch("", { trashed: false });
+  else if (change.action === "rename") file = await patch("", { name: change.name });
+  else {
+    if (change.folderId === fileId) throw new ManageNotAllowed("A folder can't go inside itself.");
+    const current = await driveJson<GoogleFile>(ctx, account, `${path}?fields=parents`);
+    const parents = (current.parents ?? []).filter((p) => p !== change.folderId);
+    const query = `&addParents=${encodeURIComponent(change.folderId)}${parents.length ? `&removeParents=${encodeURIComponent(parents.join(","))}` : ""}`;
+    file = await patch(query, {});
+  }
+  return toItem(ctx, account, file);
 }
 
 const folderCache = new Map<string, string>();
@@ -333,6 +378,7 @@ export async function uploadFolderId(ctx: OwnerContext, account: LinkedAccount):
 export function errorResponse(e: unknown): NextResponse {
   if (e instanceof KeyMismatchError) return json({ error: e.message, code: "key_mismatch" }, 409);
   if (e instanceof ReconnectNeeded) return json({ error: e.message, code: "reconnect" }, 409);
+  if (e instanceof ManageNotAllowed) return json({ error: e.message, code: "not_allowed" }, 409);
   console.error("Master Drive:", e);
   return json({ error: e instanceof Error ? e.message : "Something went wrong" }, 500);
 }

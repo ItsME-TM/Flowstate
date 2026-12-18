@@ -1,38 +1,27 @@
 // Master Drive: shared rules for the server routes (src/app/api/master-drive) and the screen
 // (src/components/drive). No secrets and no Node-only code here, so the browser can use it too.
 
-/**
- * What Master Drive asks Google for, and why. These are the narrowest scopes that still let it show
- * every photo and file and add new ones:
- * - drive.readonly: see and download every file in the Drive. Can't change, move, share or delete
- *   anything. Needed because drive.file alone only sees files this app made.
- * - drive.file: add new files, and change or delete only the files this app added.
- * The full "drive" scope (change or delete anything) is never asked for.
- * openid/email/profile only tell the app which Google account signed in.
- */
-export const DRIVE_SCOPES = [
-  "openid",
-  "email",
-  "profile",
-  "https://www.googleapis.com/auth/drive.readonly",
-  "https://www.googleapis.com/auth/drive.file",
-] as const;
+/** Google's full Drive scope: see, add, rename, move and delete any file in that Drive. */
+export const FULL_DRIVE_SCOPE = "https://www.googleapis.com/auth/drive";
 
-export const REQUIRED_DRIVE_SCOPES = [
-  "https://www.googleapis.com/auth/drive.readonly",
-  "https://www.googleapis.com/auth/drive.file",
-] as const;
+/**
+ * What Master Drive asks Google for, and why.
+ * - drive (full): see every file and photo, add new ones, and rename, move or delete them, so space
+ *   can be freed from the phone. Delete always sends a file to Drive's trash (Google keeps it there
+ *   for 30 days, and it can be restored); Master Drive never deletes anything for good.
+ * openid/email/profile only tell the app which Google account signed in.
+ * Accounts linked before this change hold drive.readonly + drive.file: they can still see and add
+ * files, and are asked to reconnect once to turn on rename, move and delete.
+ */
+export const DRIVE_SCOPES = ["openid", "email", "profile", FULL_DRIVE_SCOPE] as const;
+
+export const REQUIRED_DRIVE_SCOPES = [FULL_DRIVE_SCOPE] as const;
 
 export const SCOPE_EXPLAINERS: { scope: string; label: string; allows: string }[] = [
   {
-    scope: "drive.readonly",
-    label: "See and download your Drive files",
-    allows: "Lists and opens every file and photo. It can't change, move, share or delete anything.",
-  },
-  {
-    scope: "drive.file",
-    label: "Add files to your Drive",
-    allows: "Uploads new files. It can only change or delete files Master Drive itself added.",
+    scope: "drive",
+    label: "See, add, rename, move and delete your Drive files",
+    allows: "Shows every file and photo, uploads new ones, and lets you tidy up. Delete only moves a file to Drive's trash, where you can restore it for 30 days.",
   },
   {
     scope: "email, profile",
@@ -40,6 +29,25 @@ export const SCOPE_EXPLAINERS: { scope: string; label: string; allows: string }[
     allows: "Reads the account's email address and name, to label its files.",
   },
 ];
+
+/** True when this account's sign-in lets Master Drive rename, move and delete (the full Drive scope). */
+export function canManage(scopes: readonly string[] | null | undefined): boolean {
+  return (scopes ?? []).includes(FULL_DRIVE_SCOPE);
+}
+
+/** What the screen can ask the server to do to one file. */
+export type ManageAction = "trash" | "restore" | "rename" | "move";
+
+/**
+ * A new file or folder name, cleaned: no control characters or slashes, trimmed, at most 250
+ * characters. Null when nothing usable is left.
+ */
+export function cleanFileName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const name = value.replace(/[\u0000-\u001f\u007f]/g, "").replace(/[\\/]/g, "-").trim().slice(0, 250).trim();
+  if (!name || name === "." || name === "..") return null;
+  return name;
+}
 
 /** Name of the folder each Drive gets for uploads from Master Drive. */
 export const UPLOAD_FOLDER_NAME = "Master Drive uploads";
@@ -64,6 +72,8 @@ export interface AccountSummary {
   status: "ok" | "reconnect";
   statusDetail: string | null;
   connectedAt: string;
+  /** Rename, move and delete are on (linked with the full Drive scope). */
+  canManage: boolean;
   quota: DriveQuota | null;
   /** Problem reading this Drive just now (e.g. Google said no). */
   error: string | null;
@@ -133,6 +143,10 @@ export interface DriveItem {
   fileUrl: string | null;
   /** Opens the file in Google Drive. */
   webViewLink: string | null;
+  /** What Google lets this account do to the file (a file shared by someone else may say no). */
+  canTrash: boolean;
+  canRename: boolean;
+  canMove: boolean;
 }
 
 /** Newest first across all Drives; ties keep a stable order by name. */

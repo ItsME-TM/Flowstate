@@ -2,7 +2,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  DRIVE_SCOPES,
+  FULL_DRIVE_SCOPE,
   REQUIRED_DRIVE_SCOPES,
+  canManage,
+  cleanFileName,
   decodeCursor,
   driveQueryText,
   encodeCursor,
@@ -25,16 +29,34 @@ const acct = (id: string, usage: number | null, limit: number | null, extra: Par
   ...extra,
 });
 
-test("never asks for the full Drive scope", () => {
-  assert.ok(REQUIRED_DRIVE_SCOPES.every((s) => !s.endsWith("/auth/drive")));
-  assert.ok(REQUIRED_DRIVE_SCOPES.some((s) => s.endsWith("drive.readonly")));
-  assert.ok(REQUIRED_DRIVE_SCOPES.some((s) => s.endsWith("drive.file")));
+test("asks for the full Drive scope (rename, move, delete) and nothing wider", () => {
+  assert.equal(FULL_DRIVE_SCOPE, "https://www.googleapis.com/auth/drive");
+  assert.deepEqual([...REQUIRED_DRIVE_SCOPES], [FULL_DRIVE_SCOPE]);
+  assert.deepEqual([...DRIVE_SCOPES], ["openid", "email", "profile", FULL_DRIVE_SCOPE]);
 });
 
 test("missingScopes lists what Google didn't grant", () => {
-  assert.deepEqual(missingScopes(REQUIRED_DRIVE_SCOPES.join(" ")), []);
-  assert.deepEqual(missingScopes(`openid ${REQUIRED_DRIVE_SCOPES[0]}`), REQUIRED_DRIVE_SCOPES.slice(1));
-  assert.deepEqual(missingScopes(null), REQUIRED_DRIVE_SCOPES);
+  assert.deepEqual(missingScopes(`openid email ${FULL_DRIVE_SCOPE}`), []);
+  // Old sign-in (see + add only) isn't enough for a new link.
+  assert.deepEqual(missingScopes("openid https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.file"), [FULL_DRIVE_SCOPE]);
+  assert.deepEqual(missingScopes(null), [FULL_DRIVE_SCOPE]);
+});
+
+test("canManage is on only for accounts linked with the full Drive scope", () => {
+  assert.equal(canManage(["openid", FULL_DRIVE_SCOPE]), true);
+  assert.equal(canManage(["https://www.googleapis.com/auth/drive.readonly", "https://www.googleapis.com/auth/drive.file"]), false);
+  assert.equal(canManage([]), false);
+  assert.equal(canManage(null), false);
+});
+
+test("cleanFileName trims, drops control characters and slashes, and refuses empty names", () => {
+  assert.equal(cleanFileName("  Holiday 2026.jpg  "), "Holiday 2026.jpg");
+  assert.equal(cleanFileName("a/b\\c"), "a-b-c");
+  assert.equal(cleanFileName("line\nbreak\u0007"), "linebreak");
+  assert.equal(cleanFileName("x".repeat(400))?.length, 250);
+  assert.equal(cleanFileName("   "), null);
+  assert.equal(cleanFileName(".."), null);
+  assert.equal(cleanFileName(42), null);
 });
 
 test("freeBytes handles no limit and unknown usage", () => {
