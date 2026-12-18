@@ -51,7 +51,7 @@ function formatDate(iso: string): string {
     : date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
-export function UsersAdmin({ onSwitchApp }: { onSwitchApp: (view: AppView) => void }) {
+export function UsersAdmin({ onSwitchApp, tabs }: { onSwitchApp: (view: AppView) => void; tabs?: React.ReactNode }) {
   const [rows, setRows] = useState<AccessRow[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -146,10 +146,10 @@ export function UsersAdmin({ onSwitchApp }: { onSwitchApp: (view: AppView) => vo
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 via-blue-500 to-indigo-600 flex items-center justify-center">
-            <Users className="w-4.5 h-4.5 text-white" />
+            {tabs ? <ShieldCheck className="w-4.5 h-4.5 text-white" /> : <Users className="w-4.5 h-4.5 text-white" />}
           </div>
           <div className="flex-1 min-w-0">
-            <h1 className="text-lg font-extrabold tracking-tight">Users</h1>
+            <h1 className="text-lg font-extrabold tracking-tight">{tabs ? "Admin" : "Users"}</h1>
             <p className="text-[11px] text-neutral-400">Choose which apps each account can use</p>
           </div>
           <button
@@ -162,6 +162,7 @@ export function UsersAdmin({ onSwitchApp }: { onSwitchApp: (view: AppView) => vo
             <RefreshCw className={cn("w-4 h-4", loading && "animate-spin")} />
           </button>
         </header>
+        {tabs}
 
         {error && (
           <p className="mb-4 px-4 py-3 rounded-2xl bg-red-500/10 border border-red-500/30 text-xs text-red-300">{error}</p>
