@@ -2,7 +2,8 @@
 // a sign-in. The link itself is the permission: signed by the server for one file of one account,
 // for 2 hours (see mediaLink in src/lib/masterDriveServer.ts). Videos stream with Range requests.
 // Files are served with a locked-down Content-Security-Policy and never as HTML, so a file in a
-// Drive can't run code on Flow State's site.
+// Drive can't run code on Flow State's site. k=download sends any file (not Google Docs) as a
+// download to save on the phone.
 import { NextResponse } from "next/server";
 import { verify } from "@/lib/masterDriveCrypto";
 import { dbClient, driveFetch, getFileMeta, readConfig, type LinkedAccount, type OwnerContext } from "@/lib/masterDriveServer";
@@ -14,7 +15,7 @@ interface MediaPayload {
   o: string;
   a: string;
   f: string;
-  k: "thumb" | "file";
+  k: "thumb" | "file" | "download";
   exp: number;
 }
 
@@ -78,6 +79,19 @@ export async function GET(req: Request) {
     }
 
     const meta = await getFileMeta(ctx, account, payload.f);
+    if (payload.k === "download") {
+      if (meta.mimeType.startsWith("application/vnd.google-apps.")) return fail(415, "Google Docs, Sheets and Slides open in Google Drive");
+      const upstream = await driveFetch(ctx, account, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(payload.f)}?alt=media`);
+      if (!upstream.ok || !upstream.body) return fail(502, "Couldn't download the file");
+      const out = new Headers(SAFE_HEADERS);
+      // Always a download, never shown on this site.
+      out.set("Content-Type", "application/octet-stream");
+      out.set("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(meta.name)}`);
+      out.set("Cache-Control", "private, no-store");
+      const length = upstream.headers.get("content-length");
+      if (length) out.set("Content-Length", length);
+      return new NextResponse(upstream.body, { status: 200, headers: out });
+    }
     const isMedia = meta.mimeType.startsWith("image/") || meta.mimeType.startsWith("video/");
     if (!isMedia) return fail(415, "Only photos and videos open here");
     const headers = new Headers();

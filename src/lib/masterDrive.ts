@@ -36,7 +36,7 @@ export function canManage(scopes: readonly string[] | null | undefined): boolean
 }
 
 /** What the screen can ask the server to do to one file. */
-export type ManageAction = "trash" | "restore" | "rename" | "move";
+export type ManageAction = "trash" | "restore" | "delete" | "rename" | "move";
 
 /**
  * A new file or folder name, cleaned: no control characters or slashes, trimmed, at most 250
@@ -63,6 +63,8 @@ export interface DriveQuota {
   usage: number | null;
   /** Total bytes; null for no limit. */
   limit: number | null;
+  /** Bytes held by files in Drive's trash (they still count until the trash is emptied). */
+  trash?: number | null;
 }
 
 export interface AccountSummary {
@@ -141,12 +143,22 @@ export interface DriveItem {
   thumbUrl: string | null;
   /** Signed link to the file itself (photos and videos only). */
   fileUrl: string | null;
+  /** Signed link that saves the file to the phone (null for folders and Google Docs/Sheets/Slides). */
+  downloadUrl: string | null;
+  /** Google's fingerprint of the file's bytes (null for folders and Google Docs/Sheets/Slides). */
+  md5: string | null;
   /** Opens the file in Google Drive. */
   webViewLink: string | null;
   /** What Google lets this account do to the file (a file shared by someone else may say no). */
   canTrash: boolean;
   canRename: boolean;
   canMove: boolean;
+  /** In the trash and can be brought back. */
+  canRestore: boolean;
+  /** Can be deleted for good (only offered for files in the trash). */
+  canDelete: boolean;
+  /** When it went to the trash (ISO), for the Trash view; null otherwise. */
+  trashedTime: string | null;
 }
 
 /** Newest first across all Drives; ties keep a stable order by name. */
@@ -219,4 +231,254 @@ export function formatBytes(bytes: number | null | undefined): string {
     unit += 1;
   }
   return `${value >= 100 ? Math.round(value) : value.toFixed(1).replace(/\.0$/, "")} ${units[unit]}`;
+}
+
+// ---------------------------------------------------------------------------
+// Storage across every Drive
+// ---------------------------------------------------------------------------
+
+export interface CombinedQuota {
+  /** Bytes in use across the Drives that reported it. */
+  usage: number;
+  /** Total bytes; null when any Drive has no limit. */
+  limit: number | null;
+  /** Free bytes (null when there's no limit). */
+  free: number | null;
+  /** Bytes in the trash across those Drives. */
+  trash: number;
+  /** How many Drives counted (working, with storage known). */
+  counted: number;
+}
+
+/** One storage figure for all linked Drives together. Null when no Drive reported its storage. */
+export function combineQuota(accounts: { status: string; quota: DriveQuota | null; error?: string | null }[]): CombinedQuota | null {
+  let usage = 0;
+  let limit: number | null = 0;
+  let counted = 0;
+  let trash = 0;
+  for (const account of accounts) {
+    if (account.status !== "ok" || account.error || !account.quota || account.quota.usage === null) continue;
+    counted += 1;
+    usage += account.quota.usage;
+    trash += account.quota.trash ?? 0;
+    if (account.quota.limit === null) limit = null;
+    else if (limit !== null) limit += account.quota.limit;
+  }
+  if (counted === 0) return null;
+  return { usage, limit, free: limit === null ? null : Math.max(0, limit - usage), trash, counted };
+}
+
+// ---------------------------------------------------------------------------
+// Search filters and sorting
+// ---------------------------------------------------------------------------
+
+export type TypeFilter = "all" | "photos" | "videos" | "docs" | "other";
+export type SortOrder = "newest" | "oldest" | "largest" | "name";
+
+export interface FileFilters {
+  /** Words in the file name ("" for any name). */
+  text: string;
+  type: TypeFilter;
+  /** One Drive only, or null for every Drive. */
+  accountId: string | null;
+  /** Made on or after this day (YYYY-MM-DD), or null. */
+  after: string | null;
+  /** Made on or before this day (YYYY-MM-DD), or null. */
+  before: string | null;
+  /** At least this many bytes, or null. */
+  minSize: number | null;
+  sort: SortOrder;
+}
+
+export const DEFAULT_FILTERS: FileFilters = { text: "", type: "all", accountId: null, after: null, before: null, minSize: null, sort: "newest" };
+
+export const TYPE_LABELS: Record<TypeFilter, string> = { all: "Everything", photos: "Photos", videos: "Videos", docs: "Docs", other: "Other" };
+export const SORT_LABELS: Record<SortOrder, string> = { newest: "Newest", oldest: "Oldest", largest: "Largest", name: "Name" };
+/** Size choices in the filter sheet. */
+export const SIZE_STEPS: { label: string; bytes: number }[] = [
+  { label: "10 MB+", bytes: 10 * 1024 * 1024 },
+  { label: "100 MB+", bytes: 100 * 1024 * 1024 },
+  { label: "500 MB+", bytes: 500 * 1024 * 1024 },
+  { label: "1 GB+", bytes: 1024 * 1024 * 1024 },
+];
+
+const TYPE_VALUES: readonly TypeFilter[] = ["all", "photos", "videos", "docs", "other"];
+const SORT_VALUES: readonly SortOrder[] = ["newest", "oldest", "largest", "name"];
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function validDay(value: string | null | undefined): string | null {
+  if (!value || !DAY.test(value)) return null;
+  const t = Date.parse(`${value}T00:00:00Z`);
+  return Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== value ? null : value;
+}
+
+/** Reads filters from a web address's query (anything odd falls back to the default). */
+export function parseFilters(params: URLSearchParams): FileFilters {
+  const type = params.get("type") as TypeFilter | null;
+  const sort = params.get("sort") as SortOrder | null;
+  const account = params.get("account");
+  const min = Number(params.get("minSize"));
+  return {
+    text: (params.get("q") ?? "").trim().slice(0, 100),
+    type: type && TYPE_VALUES.includes(type) ? type : "all",
+    accountId: account && /^[0-9a-f-]{36}$/i.test(account) ? account : null,
+    after: validDay(params.get("after")),
+    before: validDay(params.get("before")),
+    minSize: Number.isFinite(min) && min > 0 ? Math.floor(min) : null,
+    sort: sort && SORT_VALUES.includes(sort) ? sort : "newest",
+  };
+}
+
+/** The query part for these filters (only what differs from the default). */
+export function filtersToParams(filters: FileFilters): URLSearchParams {
+  const params = new URLSearchParams();
+  if (filters.text.trim()) params.set("q", filters.text.trim());
+  if (filters.type !== "all") params.set("type", filters.type);
+  if (filters.accountId) params.set("account", filters.accountId);
+  if (filters.after) params.set("after", filters.after);
+  if (filters.before) params.set("before", filters.before);
+  if (filters.minSize) params.set("minSize", String(filters.minSize));
+  if (filters.sort !== "newest") params.set("sort", filters.sort);
+  return params;
+}
+
+/** How many filters are on, besides the name and the sort (for the Filters button's badge). */
+export function activeFilterCount(filters: FileFilters): number {
+  return [filters.type !== "all", !!filters.accountId, !!filters.after || !!filters.before, !!filters.minSize].filter(Boolean).length;
+}
+
+/** True when the filters ask for anything at all (so the Files tab shows results, not the Drives). */
+export function hasSearch(filters: FileFilters): boolean {
+  return filters.text.trim().length >= 2 || activeFilterCount(filters) > 0 || filters.sort !== "newest";
+}
+
+const DOC_MIME_QUERY =
+  "mimeType = 'application/pdf' or mimeType contains 'document' or mimeType contains 'spreadsheet' or mimeType contains 'presentation' or mimeType contains 'text/' or mimeType contains 'wordprocessing'";
+
+/** Google Drive's search text for these filters. Folders are left out unless no type is picked. */
+export function buildDriveQuery(filters: FileFilters): string {
+  const parts = ["trashed=false"];
+  const text = filters.text.trim();
+  if (text) parts.push(`name contains '${driveQueryText(text)}'`);
+  if (filters.type === "photos") parts.push("mimeType contains 'image/'");
+  else if (filters.type === "videos") parts.push("mimeType contains 'video/'");
+  else if (filters.type === "docs") parts.push(`(${DOC_MIME_QUERY})`);
+  else if (filters.type === "other") {
+    parts.push(
+      "not mimeType contains 'image/'",
+      "not mimeType contains 'video/'",
+      "mimeType != 'application/vnd.google-apps.folder'",
+      `not (${DOC_MIME_QUERY})`
+    );
+  }
+  if (filters.minSize || filters.sort === "largest") parts.push("mimeType != 'application/vnd.google-apps.folder'");
+  if (filters.after) parts.push(`createdTime >= '${filters.after}T00:00:00'`);
+  if (filters.before) {
+    const next = new Date(Date.parse(`${filters.before}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    parts.push(`createdTime < '${next}T00:00:00'`);
+  }
+  return [...new Set(parts)].join(" and ");
+}
+
+/** Google Drive's orderBy for a sort. */
+export function orderByFor(sort: SortOrder): string {
+  return sort === "oldest" ? "createdTime" : sort === "largest" ? "quotaBytesUsed desc" : sort === "name" ? "name_natural" : "createdTime desc";
+}
+
+/** Puts results from several Drives in one order (each Drive's page is already in that order). */
+export function sortItems<T extends { time: string | null; name: string; size: number | null }>(items: T[], sort: SortOrder): T[] {
+  if (sort === "newest") return sortNewestFirst(items);
+  const byName = (a: T, b: T) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+  return [...items].sort((a, b) => {
+    if (sort === "oldest") {
+      const ta = a.time ? Date.parse(a.time) : Infinity;
+      const tb = b.time ? Date.parse(b.time) : Infinity;
+      return ta !== tb ? ta - tb : byName(a, b);
+    }
+    if (sort === "largest") {
+      const sa = a.size ?? -1;
+      const sb = b.size ?? -1;
+      return sb !== sa ? sb - sa : byName(a, b);
+    }
+    return byName(a, b);
+  });
+}
+
+/** Drive can't search by size, so the size filter runs on each page that comes back. */
+export function passesSize<T extends { size: number | null }>(item: T, minSize: number | null): boolean {
+  return !minSize || (item.size ?? 0) >= minSize;
+}
+
+// ---------------------------------------------------------------------------
+// Duplicates and selection
+// ---------------------------------------------------------------------------
+
+export interface DuplicateGroup<T> {
+  key: string;
+  /** Oldest copy first: that one is kept when "select extra copies" is used. */
+  items: T[];
+  size: number;
+  /** Space the extra copies take. */
+  wasted: number;
+}
+
+/**
+ * Files that are the same, across every Drive: same fingerprint (md5), or, when Google gave none,
+ * same name and size. Groups with the most wasted space come first.
+ */
+export function groupDuplicates<T extends { name: string; size: number | null; md5: string | null; time: string | null; kind: FileKind }>(
+  items: T[]
+): DuplicateGroup<T>[] {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    if (item.kind === "folder" || !item.size || item.size <= 0) continue;
+    const key = item.md5 ? `md5:${item.md5}` : `name:${item.name.toLowerCase()}|${item.size}`;
+    const list = groups.get(key);
+    if (list) list.push(item);
+    else groups.set(key, [item]);
+  }
+  const out: DuplicateGroup<T>[] = [];
+  for (const [key, list] of groups) {
+    if (list.length < 2) continue;
+    const when = (item: T) => (item.time ? Date.parse(item.time) : Number.MAX_SAFE_INTEGER);
+    const ordered = [...list].sort((a, b) => when(a) - when(b));
+    const size = ordered[0].size ?? 0;
+    out.push({ key, items: ordered, size, wasted: size * (ordered.length - 1) });
+  }
+  return out.sort((a, b) => b.wasted - a.wasted || a.key.localeCompare(b.key));
+}
+
+/** The keys from one item to another in a list, both ends included (for selecting a range). */
+export function keysBetween(keys: string[], from: string, to: string): string[] {
+  const a = keys.indexOf(from);
+  const b = keys.indexOf(to);
+  if (a < 0 || b < 0) return b >= 0 ? [to] : [];
+  return keys.slice(Math.min(a, b), Math.max(a, b) + 1);
+}
+
+/** Photos grouped by the month they were taken or made, newest month first within the list order. */
+export function groupByMonth<T extends { time: string | null }>(items: T[], locale?: string): { key: string; label: string; items: T[] }[] {
+  const groups: { key: string; label: string; items: T[] }[] = [];
+  const byKey = new Map<string, { key: string; label: string; items: T[] }>();
+  for (const item of items) {
+    const t = item.time ? new Date(item.time) : null;
+    const valid = t && !Number.isNaN(t.getTime());
+    const key = valid ? `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, "0")}` : "unknown";
+    let group = byKey.get(key);
+    if (!group) {
+      const label = valid ? t.toLocaleDateString(locale, { month: "long", year: "numeric", timeZone: "UTC" }) : "No date";
+      group = { key, label, items: [] };
+      byKey.set(key, group);
+      groups.push(group);
+    }
+    group.items.push(item);
+  }
+  return groups;
+}
+
+/** A folder's contents: folders first, then files in the chosen order. */
+export function sortForFolder<T extends { kind: FileKind; name: string; time: string | null; size: number | null }>(items: T[], sort: SortOrder | "name"): T[] {
+  const folders = sortForBrowser(items.filter((i) => i.kind === "folder"));
+  const files = items.filter((i) => i.kind !== "folder");
+  return [...folders, ...(sort === "name" ? sortForBrowser(files) : sortItems(files, sort))];
 }
