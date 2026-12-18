@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { readAuthLink, type AuthLink } from "@/lib/authLinks";
 
 // Accept a few names so the value can be saved in Vercel whichever way works:
 // - NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (current Supabase name)
@@ -36,6 +37,13 @@ if (url && !isHttpUrl(url)) {
     "[FlowState] NEXT_PUBLIC_SUPABASE_URL is not a valid URL (expected https://<project-ref>.supabase.co). Cloud sync is disabled."
   );
 }
+
+/**
+ * What an email link (password reset, sign-up confirmation) brought the user here for. Read before
+ * the client below starts, because supabase-js signs the link in and clears the address bar.
+ */
+export const initialAuthLink: AuthLink =
+  typeof window === "undefined" ? { kind: "none" } : readAuthLink(window.location.href);
 
 /** null when the env vars are missing or invalid: the app then runs in local-only mode. */
 export const supabase: SupabaseClient | null =

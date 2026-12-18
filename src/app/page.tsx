@@ -28,7 +28,8 @@ import { AppLauncher } from "@/components/AppLauncher";
 import { isAppView, type AppView } from "@/lib/subApps";
 import { useAccess } from "@/context/AccessContext";
 import { AccessSplash, NoAccessScreen } from "@/components/AccessScreens";
-import { UsersAdmin } from "@/components/UsersAdmin";
+import { AdminApp } from "@/components/AdminApp";
+import { adminHref, adminTabFromParams, type AdminTab } from "@/lib/adminRoute";
 import { FlowStateProvider, useFlowState } from "@/context/FlowStateContext";
 import { isDateOverdue } from "@/lib/storage";
 import { TAB_TRANSITION } from "@/lib/animations";
@@ -89,9 +90,26 @@ function FlowStateApp() {
   const [currentDate, setCurrentDate] = useState<number>(3);
   // Opens on the home screen listing the apps; the menu in the top-right corner of each
   // app jumps to another app or back home.
-  const [appMode, setAppMode] = useState<AppView>(isAppView(initialModeParam) ? initialModeParam : "home");
-  // Which apps this account may use (the admin picks them on the Users screen).
+  // Old ?mode=users and ?mode=automations links open those sections of Admin.
+  const initialAdminTab = adminTabFromParams(initialModeParam, searchParams.get("tab"));
+  const [appMode, setAppMode] = useState<AppView>(
+    initialAdminTab ? "admin" : isAppView(initialModeParam) ? initialModeParam : "home"
+  );
+  const [adminTab, setAdminTab] = useState<AdminTab>(initialAdminTab ?? "users");
+  // Which apps this account may use (the admin picks them in Admin > Users).
   const access = useAccess();
+
+  // Keep the address on the open Admin section (this also turns an old ?mode=users link into
+  // ?mode=admin&tab=users), and drop it again on leaving Admin so a reload doesn't reopen it.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (appMode === "admin") {
+      const href = adminHref(adminTab);
+      if (url.pathname + url.search !== href) window.history.replaceState(window.history.state, "", href);
+    } else if (adminTabFromParams(url.searchParams.get("mode"), url.searchParams.get("tab"))) {
+      window.history.replaceState(window.history.state, "", "/");
+    }
+  }, [appMode, adminTab]);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -176,11 +194,12 @@ function FlowStateApp() {
 
   if (!access.ready) return <AccessSplash />;
 
-  if (appMode === "users") {
+  // Admin: only the admin account sees it; the database refuses its data to everyone else too.
+  if (appMode === "admin") {
     return access.isAdmin ? (
-      <UsersAdmin onSwitchApp={setAppMode} />
+      <AdminApp tab={adminTab} onTab={setAdminTab} onSwitchApp={setAppMode} />
     ) : (
-      <NoAccessScreen app="users" onHome={() => setAppMode("home")} />
+      <NoAccessScreen app="admin" onHome={() => setAppMode("home")} />
     );
   }
 
@@ -199,7 +218,7 @@ function FlowStateApp() {
         onSelectGames={() => setAppMode("games")}
         onSelectBooks={() => setAppMode("books")}
         onSelectSongs={() => setAppMode("songs")}
-        onOpenUsers={() => setAppMode("users")}
+        onOpenAdmin={() => setAppMode("admin")}
       />
     );
   }

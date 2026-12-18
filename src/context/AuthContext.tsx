@@ -2,7 +2,8 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { isAuthRetryableFetchError, type User } from "@supabase/supabase-js";
-import { isCloudConfigured, supabase } from "@/lib/supabase";
+import { initialAuthLink, isCloudConfigured, supabase } from "@/lib/supabase";
+import { friendlyAuthError, hasAuthLinkDetails, stripAuthLinkDetails } from "@/lib/authLinks";
 import { StorageService } from "@/lib/storage";
 
 /**
@@ -42,6 +43,15 @@ interface AuthContextValue {
   signIn: (email: string, password: string) => Promise<AuthResult>;
   signUp: (email: string, password: string) => Promise<AuthResult>;
   sendPasswordReset: (email: string) => Promise<AuthResult>;
+  /** Sends the sign-up confirmation email again. */
+  resendConfirmation: (email: string) => Promise<AuthResult>;
+  /** True after a "reset your password" link signed the user in: ask for a new password first. */
+  passwordRecovery: boolean;
+  /** Sets a new password for the signed-in account and signs out its other devices. */
+  updatePassword: (password: string) => Promise<AuthResult>;
+  /** An email link that didn't work (expired or already used), in plain words. */
+  linkError: string | null;
+  dismissLinkError: () => void;
   signOut: () => Promise<void>;
   continueOffline: () => void;
   /** Leave offline mode and show the sign-in screen. */
@@ -107,17 +117,6 @@ function readStoredSessionUser(): User | null {
   return null;
 }
 
-function friendlyAuthError(message: string): string {
-  const lower = message.toLowerCase();
-  if (lower.includes("invalid login credentials")) return "Wrong email or password.";
-  if (lower.includes("email not confirmed")) return "Confirm your email first (check your inbox), then sign in.";
-  if (lower.includes("failed to fetch") || lower.includes("network")) {
-    return "Can't reach the server. Check your connection, or continue offline.";
-  }
-  if (lower.includes("already registered")) return "That email already has an account. Sign in instead.";
-  return message;
-}
-
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   // Saved account used while offline before its token could be refreshed (see the note above).
@@ -125,6 +124,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(!isCloudConfigured);
   const [offlineMode, setOfflineMode] = useState(false);
   const [lastEmail, setLastEmail] = useState("");
+  const [passwordRecovery, setPasswordRecovery] = useState(initialAuthLink.kind === "recovery");
+  const [linkError, setLinkError] = useState<string | null>(
+    initialAuthLink.kind === "error" ? initialAuthLink.message : null
+  );
   const signOutHandlers = useRef(new Set<SignOutHandler>());
 
   useEffect(() => {
@@ -133,6 +136,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLastEmail(readLocal(LAST_EMAIL_KEY));
     });
     return () => window.cancelAnimationFrame(frame);
+  }, []);
+
+  // An email link that failed leaves its error in the address bar: clean it so a reload or a
+  // bookmark doesn't show the message again.
+  useEffect(() => {
+    if (initialAuthLink.kind !== "error" || !hasAuthLinkDetails(window.location.href)) return;
+    window.history.replaceState(window.history.state, "", stripAuthLinkDetails(window.location.href));
   }, []);
 
   useEffect(() => {
@@ -145,6 +155,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const sessionUser = data.session?.user ?? null;
         if (sessionUser) claimLocalCache(sessionUser.id);
         setUser(sessionUser);
+        if (!sessionUser && initialAuthLink.kind === "recovery") {
+          // The reset link didn't sign anyone in (expired or already used).
+          setPasswordRecovery(false);
+          setLinkError("That reset link has expired or was already used. Ask for a new one below.");
+        }
         if (!sessionUser && error && isAuthRetryableFetchError(error)) {
           // No connection to refresh an expired token: open on the saved account anyway.
           const saved = readStoredSessionUser();
@@ -161,6 +176,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       const nextUser = session?.user ?? null;
+      if (event === "PASSWORD_RECOVERY") setPasswordRecovery(true);
+      if (event === "SIGNED_OUT") setPasswordRecovery(false);
       if (nextUser) claimLocalCache(nextUser.id);
       if (nextUser || event === "SIGNED_OUT") setProvisionalUser(null);
       // Keep the same object while the account doesn't change, so token refreshes don't
@@ -217,7 +234,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!supabase) return { ok: false, message: "Cloud sync is not configured." };
     try {
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-      return error ? { ok: false, message: friendlyAuthError(error.message) } : { ok: true };
+      return error ? { ok: false, message: friendlyAuthError(error.message, error.code) } : { ok: true };
     } catch (error) {
       return { ok: false, message: friendlyAuthError(error instanceof Error ? error.message : String(error)) };
     }
@@ -232,9 +249,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // Send the confirmation link back to the site the user signed up on (must be allowed in Supabase)
         options: { emailRedirectTo: window.location.origin },
       });
-      if (error) return { ok: false, message: friendlyAuthError(error.message) };
+      if (error) return { ok: false, message: friendlyAuthError(error.message, error.code) };
       if (!data.session) {
-        return { ok: true, message: "Account created. Check your email to confirm it, then sign in." };
+        // Supabase gives the same answer when the email already has an account, so don't claim one was made.
+        return { ok: true, message: "Check your email for a link to confirm your account (look in spam too), then sign in." };
       }
       return { ok: true };
     } catch (error) {
@@ -245,12 +263,53 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const sendPasswordReset = useCallback(async (email: string): Promise<AuthResult> => {
     if (!supabase) return { ok: false, message: "Cloud sync is not configured." };
     if (!email.trim()) return { ok: false, message: "Type your email first." };
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: window.location.origin,
-    });
-    if (error) return { ok: false, message: friendlyAuthError(error.message) };
-    return { ok: true, message: "Password reset link sent. Check your email." };
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: window.location.origin,
+      });
+      if (error) return { ok: false, message: friendlyAuthError(error.message, error.code) };
+    } catch (error) {
+      return { ok: false, message: friendlyAuthError(error instanceof Error ? error.message : String(error)) };
+    }
+    // Same words whether or not the email has an account, so nobody can use this to check who signed up.
+    return { ok: true, message: "If that email has an account, a reset link is on its way. Check your inbox and spam." };
   }, []);
+
+  const resendConfirmation = useCallback(async (email: string): Promise<AuthResult> => {
+    if (!supabase) return { ok: false, message: "Cloud sync is not configured." };
+    if (!email.trim()) return { ok: false, message: "Type your email first." };
+    try {
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: email.trim(),
+        options: { emailRedirectTo: window.location.origin },
+      });
+      if (error) return { ok: false, message: friendlyAuthError(error.message, error.code) };
+      return { ok: true, message: "Confirmation email sent again. Check your inbox and spam." };
+    } catch (error) {
+      return { ok: false, message: friendlyAuthError(error instanceof Error ? error.message : String(error)) };
+    }
+  }, []);
+
+  const updatePassword = useCallback(async (password: string): Promise<AuthResult> => {
+    if (!supabase) return { ok: false, message: "Cloud sync is not configured." };
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) return { ok: false, message: friendlyAuthError(error.message, error.code) };
+    } catch (error) {
+      return { ok: false, message: friendlyAuthError(error instanceof Error ? error.message : String(error)) };
+    }
+    // Anyone still signed in elsewhere with the old password is signed out. This device stays in.
+    try {
+      await supabase.auth.signOut({ scope: "others" });
+    } catch (error) {
+      console.error("Signing out other devices failed:", error);
+    }
+    setPasswordRecovery(false);
+    return { ok: true, message: "Password changed. Other devices were signed out." };
+  }, []);
+
+  const dismissLinkError = useCallback(() => setLinkError(null), []);
 
   const signOut = useCallback(async () => {
     for (const handler of [...signOutHandlers.current]) {
@@ -303,6 +362,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signIn,
       signUp,
       sendPasswordReset,
+      resendConfirmation,
+      passwordRecovery,
+      updatePassword,
+      linkError,
+      dismissLinkError,
       signOut,
       continueOffline,
       requestSignIn,
@@ -317,6 +381,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signIn,
       signUp,
       sendPasswordReset,
+      resendConfirmation,
+      passwordRecovery,
+      updatePassword,
+      linkError,
+      dismissLinkError,
       signOut,
       continueOffline,
       requestSignIn,

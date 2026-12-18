@@ -206,3 +206,266 @@ body {
 .game-date::-webkit-datetime-edit {
   padding: 0;
 }
+
+/* ---------- Launch intro (src/components/SplashScreen.tsx) ----------
+   Pure CSS so it starts on the first frame, before React loads. Timeline, 1.75s in all:
+   0.1s glow blooms · 0.12-1.0s diamond spins half a turn with a light running round it, rings ripple
+   out of the dot · 0.48s mark lifts and "FlowState" rises in letter by letter · 0.95s tagline ·
+   1.37-1.75s the whole screen fades into the app. Keep SPLASH_MS in the component in step. */
+html[data-splash="off"] .fs-splash {
+  display: none;
+}
+
+.fs-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  overflow: hidden;
+  background: #0a0a0a;
+  cursor: pointer;
+  animation: fs-splash-out 380ms cubic-bezier(0.4, 0, 1, 1) 1370ms forwards;
+}
+
+.fs-splash[data-leaving] {
+  animation: fs-splash-out 240ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.fs-splash-glow {
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(circle at 50% 46%, rgba(228, 67, 50, 0.32), transparent 34%),
+    radial-gradient(ellipse at 50% 0%, rgba(228, 67, 50, 0.14), transparent 60%);
+  opacity: 0;
+  animation: fs-splash-glow 720ms cubic-bezier(0.32, 0.72, 0, 1) 80ms forwards;
+}
+
+/* A zero-size box at the screen's centre: the mark sits centred on it, like the launch image. */
+.fs-splash-group {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  animation: fs-splash-lift 460ms cubic-bezier(0.32, 0.72, 0, 1) 460ms forwards;
+}
+
+.fs-splash-mark {
+  position: absolute;
+  left: -56px;
+  top: -56px;
+  width: 112px;
+  height: 112px;
+}
+
+.fs-splash-svg {
+  position: relative;
+  display: block;
+  overflow: visible;
+  animation: fs-splash-spin 880ms cubic-bezier(0.65, 0, 0.35, 1) 120ms both;
+  filter: drop-shadow(0 0 18px rgba(228, 67, 50, 0.35));
+}
+
+.fs-splash-shine {
+  stroke-dasharray: 16 84;
+  stroke-dashoffset: 0;
+  opacity: 0;
+  animation: fs-splash-shine 900ms cubic-bezier(0.45, 0, 0.25, 1) 200ms forwards;
+}
+
+.fs-splash-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fs-splash-pulse 520ms cubic-bezier(0.32, 0.72, 0, 1) 260ms both;
+}
+
+.fs-splash-ring {
+  position: absolute;
+  left: 36px;
+  top: 36px;
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
+  border: 2px solid rgba(228, 67, 50, 0.7);
+  opacity: 0;
+  animation: fs-splash-ring 950ms cubic-bezier(0.22, 0.61, 0.36, 1) 260ms forwards;
+}
+
+.fs-splash-ring-2 {
+  animation-delay: 520ms;
+}
+
+.fs-splash-word {
+  position: absolute;
+  top: 76px;
+  left: 0;
+  transform: translateX(-50%);
+  display: flex;
+  white-space: nowrap;
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: #fff;
+}
+
+.fs-splash-letter {
+  display: inline-block;
+  opacity: 0;
+  animation: fs-splash-letter 520ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+.fs-splash-accent {
+  background: linear-gradient(135deg, #ff6a5c, #e44332 55%, #c2263a);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.fs-splash-tagline {
+  position: absolute;
+  top: 124px;
+  left: 0;
+  margin: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.28em;
+  color: #8e8e93;
+  opacity: 0;
+  animation: fs-splash-tagline 520ms cubic-bezier(0.32, 0.72, 0, 1) 920ms forwards;
+}
+
+@keyframes fs-splash-out {
+  to {
+    opacity: 0;
+    transform: scale(1.05);
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+@keyframes fs-splash-glow {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes fs-splash-lift {
+  to {
+    transform: translateY(-36px);
+  }
+}
+
+@keyframes fs-splash-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(180deg);
+  }
+}
+
+@keyframes fs-splash-shine {
+  0% {
+    opacity: 0;
+    stroke-dashoffset: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    stroke-dashoffset: -100;
+  }
+}
+
+@keyframes fs-splash-pulse {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.22);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes fs-splash-ring {
+  0% {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(4.6);
+  }
+}
+
+@keyframes fs-splash-letter {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes fs-splash-tagline {
+  from {
+    opacity: 0;
+    letter-spacing: 0.5em;
+  }
+  to {
+    opacity: 1;
+    letter-spacing: 0.28em;
+  }
+}
+
+/* Reduce Motion: no spinning, rising or rippling; the mark and name show still, then fade out. */
+@media (prefers-reduced-motion: reduce) {
+  .fs-splash,
+  .fs-splash * {
+    animation: none !important;
+  }
+  .fs-splash {
+    animation: fs-splash-fade 300ms ease 400ms forwards !important;
+  }
+  .fs-splash[data-leaving] {
+    animation: fs-splash-fade 150ms ease forwards !important;
+  }
+  .fs-splash-glow,
+  .fs-splash-letter,
+  .fs-splash-tagline {
+    opacity: 1;
+  }
+  .fs-splash-ring,
+  .fs-splash-shine {
+    display: none;
+  }
+}
+
+@keyframes fs-splash-fade {
+  to {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}

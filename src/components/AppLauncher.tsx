@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { CheckSquare, Flame, ArrowRight, Sparkles, LogOut, CloudOff, Cloud, Gamepad2, BookOpen, TrendingUp, Users, Lock } from "lucide-react";
+import { CheckSquare, Flame, ArrowRight, Sparkles, LogOut, CloudOff, Cloud, Gamepad2, BookOpen, TrendingUp, ShieldCheck, Lock } from "lucide-react";
 import { useAccess } from "@/context/AccessContext";
 import { StorageService, getFormattedDate } from "@/lib/storage";
 import { useAuth } from "@/context/AuthContext";
@@ -19,8 +19,8 @@ interface AppLauncherProps {
   onSelectGames: () => void;
   onSelectBooks: () => void;
   onSelectSongs: () => void;
-  /** The admin's screen for choosing which apps each account may use. */
-  onOpenUsers: () => void;
+  /** Admin: the admin account's app with Users and Automations inside. */
+  onOpenAdmin: () => void;
 }
 
 export function AppLauncher({
@@ -31,9 +31,9 @@ export function AppLauncher({
   onSelectGames,
   onSelectBooks,
   onSelectSongs,
-  onOpenUsers,
+  onOpenAdmin,
 }: AppLauncherProps) {
-  // Only the apps this account may use are shown (the admin sees all of them, plus Users).
+  // Only the apps this account may use are shown (the admin sees all of them, plus Admin).
   const { canUse, isAdmin, apps } = useAccess();
   const [kbXp, setKbXp] = useState(0);
   const [kbStreak, setKbStreak] = useState(0);
@@ -309,29 +309,32 @@ export function AppLauncher({
               </div>
             </motion.button>
           )}
-          {/* Admin only: who can use which app */}
+          {/* Admin only: Users and Automations */}
           {isAdmin && (
             <motion.button
               type="button"
               initial={false}
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.97 }}
-              onClick={onOpenUsers}
+              onClick={onOpenAdmin}
               className="group relative text-left p-5 sm:p-6 rounded-3xl bg-neutral-900/75 border border-neutral-800 hover:border-sky-500/50 glass shadow-2xl transition-colors flex sm:flex-col items-center sm:items-start gap-4"
             >
               <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-sky-500 via-blue-500 to-indigo-600 flex items-center justify-center flex-shrink-0 shadow-xl shadow-sky-500/25">
-                <Users className="w-8 h-8 sm:w-10 sm:h-10 text-white stroke-[2.2]" />
+                <ShieldCheck className="w-8 h-8 sm:w-10 sm:h-10 text-white stroke-[2.2]" />
               </div>
 
               <div className="flex-1 min-w-0 w-full">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">Users</h2>
+                  <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">Admin</h2>
                   <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-sky-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
                 </div>
-                <p className="text-xs text-neutral-400 mt-1">Choose which apps each account can use</p>
+                <p className="text-xs text-neutral-400 mt-1">Who can use which app, and how the automated jobs ran</p>
                 <div className="flex flex-wrap items-center gap-1.5 mt-3">
                   <span className="px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-[11px] font-semibold text-sky-300">
-                    Admin
+                    Users
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-semibold text-emerald-300">
+                    Automations
                   </span>
                 </div>
               </div>

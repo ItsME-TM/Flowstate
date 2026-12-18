@@ -32,6 +32,11 @@
 - **Voice "Ramble" Brain Dump & AI Goal Breaker**: Dictate unstructured thoughts using the Web Speech API; powered by OpenRouter LLMs (or offline NLP fallback) to automatically extract actionable tasks, durations, and priorities, as well as breaking down large goals into atomic subtasks.
 - **Game Tracker**: A third app in the launcher (press `3`, or open `/games`) for the games you are playing and the ones you have finished. Type a game's name and its cover is found online (Steam store search, then Wikipedia; no API key needed). Add platform, dates, hours, a 1 to 5 star rating and notes, mark a game finished from its card (it asks for the final hours, rating and date), and sync it to your account (`public.games` in `supabase/schema.sql`). Each cover is saved on the device (shrunk to phone size, in the browser's Cache Storage) the first time it shows, so after that it loads instantly and offline; a saved cover is deleted when its game is removed or gets another cover.
 - **Admin and app access**: Each account gets a row in `public.app_access` (see "App access" in `supabase/schema.sql`). The admin can use every app and, on the home screen's **Users** card, switches Tasks, Kickboxing, Games and Books on or off for everyone else. New sign-ups get Tasks only. The database enforces it: an app's tables only answer while the account has that app, and Telegram reminders need Tasks. Switching an app off hides its data and deletes nothing. Set the admin once in the SQL editor: `update public.app_access set role = 'admin' where email = 'you@example.com';`
+- **Phone notifications**: Settings → **Phone notifications** turns on notifications for the phone you're on, with a switch for each kind: **Tasks** (a morning summary of what's due today and overdue, at the hour you pick, and each task's Reminder time), **Kickboxing** (a nudge to train at the hour you pick when nothing is logged that day) and **UFC events** (the day before and 10 minutes before the first fight). Each only shows for accounts that have that app. **Send test** checks it. On iPhone it needs iOS 16.4 or later and Flow State opened from its Home Screen icon (Share → Add to Home Screen). How it works: a database timer (`flowstate-push-reminders`, every minute) works out what's due in each person's time zone and queues it, then wakes `/api/push/send`, which sends with web push and reports back; phones that turned notifications off are removed. Both show on the Automations screen. Set it up:
+  1. Make VAPID keys once with `npx web-push generate-vapid-keys`, and add to Vercel (Production): `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (your app's address, like `https://your-app.vercel.app`, or `mailto:you@example.com`). Redeploy.
+  2. Run [`supabase/automation_runs.sql`](supabase/automation_runs.sql) again, then [`supabase/push_notifications.sql`](supabase/push_notifications.sql).
+  3. In the SQL editor, save two Vault secrets: `select vault.create_secret('<a long random string>', 'push_send_secret');` and `select vault.create_secret('https://your-app.vercel.app', 'push_app_url');`. The send route holds no database key; it only answers calls that carry that secret.
+- **Automations (admin)**: The home screen's **Automations** card shows how each automated job ran and where it broke: the task and UFC Telegram reminders (database timers), the twice-weekly GitHub UFC refresh, the Telegram bot webhook, and Telegram messages that Telegram refused. Each job shows when it last ran and whether it is OK, late or failing, with the last error; below is the run log (runs that sent or saved something, and every problem, kept 30 days). **Test all** runs each database job once on the spot and logs every result, marked Test (reminders still only go out when due, never twice). Set it up by running [`supabase/automation_runs.sql`](supabase/automation_runs.sql) after the Telegram and UFC files. Tests: `npm test` (the screen's rules, in `src/lib/automations.test.ts`) and `npm run test:sql` (the database part, on a local Postgres).
 - **Universal Search**: Instant live search with filter chips (`All`, `Pending`, `Completed`).
 - **Local-First & Offline Ready**: Instant load times with zero server latency. Your data stays in your browser with full offline support.
 
@@ -217,9 +222,19 @@ Data is cached in the browser and synced to Supabase when you are signed in, so 
 1. Create a Supabase project and copy the **Project URL** and **anon public key** (Project Settings → API).
 2. Open **SQL Editor → New query**, paste the contents of [`supabase/schema.sql`](supabase/schema.sql) and run it. This creates the tables with per-user Row Level Security.
    Then run [`supabase/exercises_seed.sql`](supabase/exercises_seed.sql) to load the exercise library (safe to re-run). To change exercises, edit [`src/data/exercises.json`](src/data/exercises.json) and run `node scripts/generate-exercise-seed.mjs`, or add rows directly in the `exercises` table: the app picks them up on next launch.
-3. (Optional) **Authentication → Providers → Email → turn off "Confirm email"** for instant sign-up without an email step.
+3. Keep **Authentication → Sign In / Providers → Email → "Confirm email"** on, so nobody can sign up with someone else's address. Set **Minimum password length** to 8 there (the app asks for 8 on new passwords).
 4. In Vercel add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (the older name `NEXT_PUBLIC_SUPABASE_ANON_KEY` also works), then **redeploy** (these values are baked in at build time).
 5. Open the **production domain** (not a per-deployment URL), create an account, and your existing local data is uploaded automatically.
+
+### Before you share Flow State with other people
+
+- **Authentication → URL Configuration:** set **Site URL** to the production address (for example `https://flowstate-ten-umber.vercel.app`) and add `https://flowstate-ten-umber.vercel.app/**` under **Redirect URLs**. Confirmation and reset links only return to addresses listed here.
+- **Email sending:** Supabase's built-in email only reaches the members of your Supabase organization, a few emails an hour. Other people get no confirmation or reset email until you add your own SMTP under **Authentication → Emails → SMTP Settings** (Resend, Brevo and others have free plans).
+- **Password reset:** "Forgot password?" emails a link. Opening it shows **Set a new password**; saving it signs the account out on every other device.
+- **Change password:** Settings → Account → **Change password** (also signs out other devices).
+- **New accounts** get the Tasks app only (and the AI helper that comes with it). Switch other apps on per person in the **Users** card on the home screen.
+
+Run the sign-in helper tests with `npm test` (Node 22 or newer).
 
 ---
 
@@ -250,6 +265,11 @@ DATABASE_URL=postgresql://user:pass@ep-xyz.region.neon.tech/flowstate?sslmode=re
 # (Supports Gemini 2.0 Flash, Claude 3.5 Sonnet, GPT-4o-mini, DeepSeek, Llama 3)
 OPENROUTER_API_KEY=sk-or-v1-your-key-here
 OPENROUTER_MODEL=google/gemini-2.0-flash-001
+
+# Optional: Phone notifications (npx web-push generate-vapid-keys)
+NEXT_PUBLIC_VAPID_PUBLIC_KEY=your-public-key
+VAPID_PRIVATE_KEY=your-private-key
+VAPID_SUBJECT=https://your-app.vercel.app
 ```
 
 > 💡 **OpenRouter Integration**: With an OpenRouter key configured, FlowState's **Voice Ramble** and **AI Goal Breakdown** use your preferred LLM to intelligently parse tasks, durations, and priorities. If no key is set, FlowState seamlessly falls back to fast offline heuristics.
