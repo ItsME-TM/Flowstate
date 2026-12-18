@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   AlertTriangle,
@@ -285,5 +285,32 @@ export function ConfirmSheet({
         </motion.div>
       </div>
     </Portal>
+  );
+}
+
+/**
+ * A picture that loads straight from Google when it can (fast, no trip through Flow State's
+ * server) and switches to the server's link if Google's short-lived link fails.
+ */
+export function DriveImg({
+  direct,
+  fallback,
+  ...rest
+}: { direct: string | null; fallback: string | null } & Omit<React.ImgHTMLAttributes<HTMLImageElement>, "src">) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const useDirect = direct && failed !== direct;
+  const src = useDirect ? direct : fallback;
+  if (!src) return null;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      {...rest}
+      src={src}
+      referrerPolicy="no-referrer"
+      onError={(e) => {
+        if (useDirect) setFailed(direct);
+        else rest.onError?.(e);
+      }}
+    />
   );
 }

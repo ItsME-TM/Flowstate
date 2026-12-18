@@ -42,6 +42,7 @@ import {
   CardSkeleton,
   CombinedStorage,
   ConfirmSheet,
+  DriveImg,
   GridSkeleton,
   KindIcon,
   LoadMore,
@@ -894,9 +895,8 @@ export function MasterDriveApp({ onSwitchApp }: { onSwitchApp: (view: AppView) =
         aria-pressed={selecting && pickable ? on : undefined}
       >
         <span className={cn("relative block aspect-square overflow-hidden rounded-md bg-neutral-900", on && "ring-2 ring-blue-500")}>
-          {item.thumbUrl && item.kind !== "folder" ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={item.thumbUrl} alt="" loading="lazy" decoding="async" draggable={false} className="w-full h-full object-cover bg-neutral-800" />
+          {(item.thumbDirect || item.thumbUrl) && item.kind !== "folder" ? (
+            <DriveImg direct={item.thumbDirect} fallback={item.thumbUrl} alt="" loading="lazy" decoding="async" draggable={false} className="w-full h-full object-cover bg-neutral-800" />
           ) : (
             <span className="w-full h-full flex items-center justify-center">
               <KindIcon kind={item.kind} className={cn("w-7 h-7", item.kind === "folder" ? "text-blue-300" : "text-neutral-500")} />
@@ -953,9 +953,8 @@ export function MasterDriveApp({ onSwitchApp }: { onSwitchApp: (view: AppView) =
                     {on && <CircleCheck className="w-5 h-5" />}
                   </span>
                 )}
-                {item.thumbUrl && item.kind !== "folder" ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={item.thumbUrl} alt="" loading="lazy" decoding="async" draggable={false} className="w-10 h-10 rounded-lg object-cover flex-shrink-0 bg-neutral-800" />
+                {(item.thumbDirect || item.thumbUrl) && item.kind !== "folder" ? (
+                  <DriveImg direct={item.thumbDirect} fallback={item.thumbUrl} alt="" loading="lazy" decoding="async" draggable={false} className="w-10 h-10 rounded-lg object-cover flex-shrink-0 bg-neutral-800" />
                 ) : (
                   <span className="w-10 h-10 rounded-lg bg-neutral-800 flex items-center justify-center flex-shrink-0">
                     <KindIcon kind={item.kind} className={cn("w-4 h-4", item.kind === "folder" ? "text-blue-300" : "text-neutral-300")} />

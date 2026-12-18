@@ -6,9 +6,12 @@ import { NextResponse } from "next/server";
 import { supabasePublicKey, supabaseUrl } from "@/lib/supabase";
 import { dbProof, decryptToken, readMasterKey, sign } from "@/lib/masterDriveCrypto";
 import {
+  PREVIEW_SIZE,
+  THUMB_SIZE,
   UPLOAD_FOLDER_NAME,
   canManage,
   fileKind,
+  googleThumbSize,
   type AccountSummary,
   type DriveItem,
   type DriveQuota,
@@ -271,12 +274,16 @@ interface GoogleFile {
 
 export type MediaKind = "thumb" | "file" | "download";
 
-export function mediaLink(ctx: OwnerContext, accountId: string, fileId: string, kind: MediaKind): string {
-  // The end time is rounded up to the next hour, so the same file gets the same link for up to an
-  // hour and the phone can reuse the thumbnail it already has. Links last 2 to 3 hours.
-  const hour = 60 * 60;
-  const exp = Math.ceil(Date.now() / 1000 / hour) * hour + MEDIA_LINK_SECONDS;
-  return `/api/master-drive/media?t=${encodeURIComponent(sign(ctx.config.master, "media", { o: ctx.userId, a: accountId, f: fileId, k: kind, exp }))}`;
+export function mediaLink(ctx: OwnerContext, accountId: string, fileId: string, kind: MediaKind, thumbnailLink?: string | null): string {
+  // The end time is rounded up to the next 6 hours, so the same file gets the same link for up to
+  // 6 hours and the phone can reuse the picture it already has. Links last 2 to 8 hours.
+  const block = 6 * 60 * 60;
+  const exp = Math.ceil(Date.now() / 1000 / block) * block + MEDIA_LINK_SECONDS;
+  const payload: Record<string, unknown> & { exp: number } = { o: ctx.userId, a: accountId, f: fileId, k: kind, exp };
+  // A thumbnail link carries Google's picture address, so the server can skip asking Drive for it.
+  const sized = kind === "thumb" ? googleThumbSize(thumbnailLink, THUMB_SIZE, { server: true }) : null;
+  if (sized) payload.u = sized;
+  return `/api/master-drive/media?t=${encodeURIComponent(sign(ctx.config.master, "media", payload))}`;
 }
 
 function toItem(ctx: OwnerContext, account: LinkedAccount, file: GoogleFile): DriveItem {
@@ -293,7 +300,9 @@ function toItem(ctx: OwnerContext, account: LinkedAccount, file: GoogleFile): Dr
     modifiedTime: file.modifiedTime ?? null,
     width: meta?.width ?? null,
     height: meta?.height ?? null,
-    thumbUrl: file.thumbnailLink ? mediaLink(ctx, account.id, file.id, "thumb") : null,
+    thumbUrl: file.thumbnailLink ? mediaLink(ctx, account.id, file.id, "thumb", file.thumbnailLink) : null,
+    thumbDirect: kind !== "folder" ? googleThumbSize(file.thumbnailLink, THUMB_SIZE) : null,
+    previewDirect: kind === "image" ? googleThumbSize(file.thumbnailLink, PREVIEW_SIZE) : null,
     fileUrl: kind === "image" || kind === "video" ? mediaLink(ctx, account.id, file.id, "file") : null,
     // Google Docs, Sheets and Slides have no bytes to download; they open in Drive instead.
     downloadUrl: kind !== "folder" && !file.mimeType.startsWith("application/vnd.google-apps.") ? mediaLink(ctx, account.id, file.id, "download") : null,

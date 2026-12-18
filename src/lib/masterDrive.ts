@@ -139,8 +139,13 @@ export interface DriveItem {
   modifiedTime: string | null;
   width: number | null;
   height: number | null;
-  /** Signed link to a small picture (null when Google has none). */
+  /** Signed link to a small picture through Flow State's server (null when Google has none). */
   thumbUrl: string | null;
+  /** Google's own short-lived link to the same small picture, loaded straight from Google (faster);
+   * the server link above is the backup if it fails. */
+  thumbDirect: string | null;
+  /** A large picture (photos only) straight from Google, shown in the viewer before the original. */
+  previewDirect: string | null;
   /** Signed link to the file itself (photos and videos only). */
   fileUrl: string | null;
   /** Signed link that saves the file to the phone (null for folders and Google Docs/Sheets/Slides). */
@@ -162,6 +167,32 @@ export interface DriveItem {
 }
 
 /** Newest first across all Drives; ties keep a stable order by name. */
+/** Sizes, in pixels on the longest side, asked of Google for thumbnails and viewer previews. */
+export const THUMB_SIZE = 480;
+export const PREVIEW_SIZE = 1600;
+
+/**
+ * Turns Google Drive's thumbnailLink into one at the given size, or null when the link isn't a
+ * Google picture link we recognise (then the page uses the server link instead). The phone may
+ * load googleusercontent.com links itself; with `server` set, docs.google.com thumbnails (Docs,
+ * Sheets, Slides) are allowed too, because only the server can load those (they need a sign-in).
+ */
+export function googleThumbSize(link: string | null | undefined, size: number, options: { server?: boolean } = {}): string | null {
+  if (typeof link !== "string" || !Number.isInteger(size) || size < 16 || size > 4096) return null;
+  let url: URL;
+  try {
+    url = new URL(link);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || url.username || url.password || url.port) return null;
+  const host = url.hostname;
+  if (!host.endsWith(".googleusercontent.com") && !(options.server && host.endsWith(".google.com"))) return null;
+  // The server can still use a link with no size on the end, as Google gave it.
+  if (!/=s\d+$/.test(link)) return options.server ? link : null;
+  return link.replace(/=s\d+$/, `=s${size}`);
+}
+
 export function sortNewestFirst<T extends { time: string | null; name: string }>(items: T[]): T[] {
   return [...items].sort((a, b) => {
     const ta = a.time ? Date.parse(a.time) : 0;
