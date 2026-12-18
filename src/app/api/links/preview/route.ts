@@ -49,7 +49,7 @@ interface Page {
   html: string;
 }
 
-function getOnce(url: URL): Promise<{ status: number; location?: string; html?: string }> {
+function getOnce(url: URL, wantJson = false): Promise<{ status: number; location?: string; html?: string }> {
   return new Promise((resolve, reject) => {
     const lib = url.protocol === "https:" ? https : http;
     const req = lib.get(url, { headers: HEADERS, lookup: safeLookup, timeout: TIMEOUT_MS }, (res) => {
@@ -60,7 +60,8 @@ function getOnce(url: URL): Promise<{ status: number; location?: string; html?: 
         return;
       }
       const type = String(res.headers["content-type"] ?? "");
-      if (status !== 200 || !/html|xml/i.test(type)) {
+      if (status !== 200 || !(wantJson ? /json/i : /html|xml/i).test(type)) {
+        if (status !== 200) console.warn("link preview: page answered", status, url.hostname);
         res.resume();
         resolve({ status });
         return;
@@ -86,10 +87,10 @@ function getOnce(url: URL): Promise<{ status: number; location?: string; html?: 
   });
 }
 
-async function fetchPage(start: URL): Promise<Page | null> {
+async function fetchPage(start: URL, wantJson = false): Promise<Page | null> {
   let url = start;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-    const res = await getOnce(url);
+    const res = await getOnce(url, wantJson);
     if (res.location) {
       const next = isFetchableUrl(new URL(res.location, url).toString());
       if (!next) return null;
@@ -99,6 +100,29 @@ async function fetchPage(start: URL): Promise<Page | null> {
     return res.html ? { url: url.toString(), html: res.html } : null;
   }
   return null;
+}
+
+/**
+ * YouTube often answers servers with a page that has no name in it. Its oEmbed address gives the
+ * name and thumbnail of a video or playlist (not of a channel, which keeps its @handle).
+ */
+async function youtubeOembed(target: URL): Promise<LinkPreview> {
+  const host = target.hostname.replace(/^(www|m|music)\./, "");
+  if (host !== "youtube.com" && host !== "youtu.be") return {};
+  const api = new URL("https://www.youtube.com/oembed");
+  api.searchParams.set("url", target.toString());
+  api.searchParams.set("format", "json");
+  const page = await fetchPage(api, true);
+  if (!page) return {};
+  try {
+    const data = JSON.parse(page.html) as { title?: unknown; thumbnail_url?: unknown };
+    const preview: LinkPreview = {};
+    if (typeof data.title === "string" && data.title.trim()) preview.title = data.title.trim().slice(0, 140);
+    if (typeof data.thumbnail_url === "string" && data.thumbnail_url.startsWith("https://")) preview.image = data.thumbnail_url;
+    return preview;
+  } catch {
+    return {};
+  }
 }
 
 export async function GET(request: Request) {
@@ -113,6 +137,13 @@ export async function GET(request: Request) {
       new Promise<null>((resolve) => setTimeout(() => resolve(null), TIMEOUT_MS + 1000)),
     ]);
     if (page) preview = parsePreview(page.html, page.url);
+    if (!preview.title) {
+      const fromOembed = await Promise.race([
+        youtubeOembed(target),
+        new Promise<LinkPreview>((resolve) => setTimeout(() => resolve({}), TIMEOUT_MS)),
+      ]);
+      preview = { ...preview, ...fromOembed };
+    }
   } catch (error) {
     if (!(error instanceof BlockedAddress)) console.warn("link preview failed", target.hostname, String(error).slice(0, 120));
   }
