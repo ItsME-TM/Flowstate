@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decodeEntities, isFetchableUrl, isPublicIp, parsePreview } from "./linkPreview.ts";
+import { decodeEntities, isFetchableUrl, isPlaceholderTitle, isPublicIp, parsePreview } from "./linkPreview.ts";
 
 test("parsePreview reads the page's name and picture", () => {
   const html = `<html><head>
@@ -75,4 +75,30 @@ test("isFetchableUrl only allows public web pages on normal ports", () => {
   assert.equal(isFetchableUrl("http://localhost/"), null);
   assert.equal(isFetchableUrl("http://printer.local/"), null);
   assert.equal(isFetchableUrl("not a url"), null);
+});
+
+test("parsePreview reads the app address a page gives for itself (App Links)", () => {
+  const html = `<head>
+    <meta property="og:title" content="NASA">
+    <meta property="al:ios:url" content="fb://page/?id=54971236771&amp;ref=1">
+    <meta property="al:android:url" content="fb://page/54971236771">
+    <meta property="al:ios:app_name" content="Facebook">
+  </head>`;
+  assert.deepEqual(parsePreview(html, "https://www.facebook.com/NASA"), {
+    title: "NASA",
+    iosAppUrl: "fb://page/?id=54971236771&ref=1",
+    androidAppUrl: "fb://page/54971236771",
+  });
+  // Spaces or a missing scheme: not an app address.
+  const bad = `<meta property="al:ios:url" content="fb://page/ x"><meta property="al:android:url" content="page/1">`;
+  assert.deepEqual(parsePreview(bad, "https://www.facebook.com/x"), {});
+});
+
+test("a sign-in page's name is never used as the link's name", () => {
+  assert.deepEqual(parsePreview("<title>Log into Facebook</title>", "https://www.facebook.com/groups/x"), {});
+  assert.deepEqual(parsePreview('<meta property="og:title" content="Sign into your account">', "https://example.com/"), {});
+  assert.ok(isPlaceholderTitle("Log into Facebook"));
+  assert.ok(isPlaceholderTitle("Facebook"));
+  assert.ok(!isPlaceholderTitle("Logistics Lanka"));
+  assert.ok(!isPlaceholderTitle("Sri Lanka Developers"));
 });

@@ -20,6 +20,14 @@ export interface LinkEntry {
   lastOpenedAt?: string;
   /** When the app last looked up its title and picture (ISO time). */
   previewCheckedAt?: string;
+  /** Which version of the look-up found them; older Facebook and Instagram links are looked up again. */
+  previewVersion?: number;
+  /**
+   * The address the site itself gives for opening this page in its app (al:ios:url /
+   * al:android:url), e.g. fb://page/?id=…. Only used when it matches the app's own scheme.
+   */
+  iosAppUrl?: string;
+  androidAppUrl?: string;
   createdAt: string;
   updatedAt: string;
 }

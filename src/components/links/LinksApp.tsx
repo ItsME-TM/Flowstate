@@ -40,12 +40,13 @@ import {
   getPlatform,
   normalizeUrl,
   openTarget,
+  safeAppUrl,
   sameLink,
   suggestTitle,
   type DeviceOs,
   type LinkPlatform,
 } from "@/lib/links";
-import type { LinkPreview } from "@/lib/linkPreview";
+import { isPlaceholderTitle, type LinkPreview } from "@/lib/linkPreview";
 import { StorageService } from "@/lib/storage";
 import { Portal } from "@/components/Portal";
 import { useVisualViewportStyle, scrollFocusedIntoView, shouldAutoFocus } from "@/lib/useVisualViewport";
@@ -67,6 +68,10 @@ const TEXT_INPUT =
 const RETRY_PREVIEW_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 // iPhone: if the app hasn't taken over after this long, it isn't installed: open the web page.
 const IOS_APP_WAIT_MS = 1500;
+// Version 2 of the look-up also reads the app address a page names for itself (al:ios:url), so
+// Facebook and Instagram links saved before it are looked up once more.
+const PREVIEW_VERSION = 2;
+const APP_LINK_PLATFORMS = new Set<LinkPlatform>(["facebook", "instagram"]);
 
 type Filter = "all" | "favorites" | LinkPlatform;
 type SortBy = "recent" | "opened" | "name";
@@ -122,7 +127,18 @@ function makeEntry(url: string, extra: Partial<LinkEntry> = {}): LinkEntry {
 /** Open a saved link in its phone app, or the browser when there's no app for it. */
 function openInApp(entry: LinkEntry, preferBrowser = false) {
   const os = currentOs();
-  const target = openTarget(entry.url, os, entry.platform);
+  const target = openTarget(entry.url, os, entry.platform, entry);
+  if (!preferBrowser && target.universal) {
+    // A normal tap on the web address: iOS opens it in the app when the app is installed.
+    const a = document.createElement("a");
+    a.href = target.webUrl;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    return;
+  }
   if (preferBrowser || !target.appUrl || os === "desktop") {
     const win = window.open(target.webUrl, "_blank", "noopener,noreferrer");
     if (!win) window.location.href = target.webUrl;
@@ -214,7 +230,8 @@ function LinkCard({
   onFavorite: () => void;
 }) {
   const info = getPlatform(entry.platform);
-  const hasApp = os !== "desktop" && !!openTarget(entry.url, os, entry.platform).appUrl;
+  const target = openTarget(entry.url, os, entry.platform, entry);
+  const hasApp = os !== "desktop" && (!!target.appUrl || !!target.universal);
   return (
     <motion.div
       layout
@@ -321,6 +338,8 @@ interface Draft {
   note: string;
   favorite: boolean;
   image?: string;
+  /** App addresses the page named for itself, and the link they were found for. */
+  appLinks?: { for: string; ios?: string; android?: string };
 }
 
 function LinkSheet({
@@ -344,6 +363,7 @@ function LinkSheet({
     note: entry?.note ?? "",
     favorite: !!entry?.favorite,
     image: entry?.image,
+    appLinks: entry ? { for: entry.url, ios: entry.iosAppUrl, android: entry.androidAppUrl } : undefined,
   }));
   // A name typed by hand is never replaced by the one found online.
   const [titleTouched, setTitleTouched] = useState(!!entry && entry.title !== suggestTitle(entry.url));
@@ -368,6 +388,7 @@ function LinkSheet({
         ...d,
         title: found.title && (force || !titleTouched) ? found.title : d.title,
         image: found.image ?? (force ? undefined : d.image),
+        appLinks: { for: target, ios: found.iosAppUrl, android: found.androidAppUrl },
       }));
       if (found.title && force) setTitleTouched(false);
     } catch {
@@ -616,7 +637,9 @@ export function LinksApp({ onSwitchApp }: LinksAppProps) {
     const next = links.find(
       (l) =>
         !triedPreviews.current.has(l.id) &&
-        (!l.previewCheckedAt || (!l.image && now - new Date(l.previewCheckedAt).getTime() > RETRY_PREVIEW_AFTER_MS))
+        (!l.previewCheckedAt ||
+          (!l.image && now - new Date(l.previewCheckedAt).getTime() > RETRY_PREVIEW_AFTER_MS) ||
+          (APP_LINK_PLATFORMS.has(l.platform) && (l.previewVersion ?? 1) < PREVIEW_VERSION))
     );
     if (!next) return;
     triedPreviews.current.add(next.id);
@@ -626,12 +649,17 @@ export function LinksApp({ onSwitchApp }: LinksAppProps) {
         setLinks((list) =>
           list.map((l) => {
             if (l.id !== next.id) return l;
-            const keepTitle = l.title !== suggestTitle(l.url);
+            // A name typed by hand stays; the suggested one, or a sign-in page's, is replaced.
+            const keepTitle = l.title !== suggestTitle(l.url) && !isPlaceholderTitle(l.title);
             return {
               ...l,
-              title: found.title && !keepTitle ? found.title : l.title,
+              title: found.title && !keepTitle ? found.title : isPlaceholderTitle(l.title) ? suggestTitle(l.url) : l.title,
+              kind: detectKind(l.url, l.platform),
               image: found.image ?? l.image,
+              iosAppUrl: safeAppUrl(found.iosAppUrl, l.platform) ?? l.iosAppUrl,
+              androidAppUrl: safeAppUrl(found.androidAppUrl, l.platform) ?? l.androidAppUrl,
               previewCheckedAt: stamp,
+              previewVersion: PREVIEW_VERSION,
               updatedAt: stamp,
             };
           })
@@ -742,8 +770,11 @@ export function LinksApp({ onSwitchApp }: LinksAppProps) {
   const saveDraft = (draft: Draft, titleTouched: boolean, previewChecked: boolean) => {
     const stamp = new Date().toISOString();
     const platform = detectPlatform(draft.url);
+    const apps = draft.appLinks && sameLink(draft.appLinks.for, draft.url) ? draft.appLinks : undefined;
     const fields = {
       url: draft.url,
+      iosAppUrl: safeAppUrl(apps?.ios, platform),
+      androidAppUrl: safeAppUrl(apps?.android, platform),
       title: draft.title.trim() || suggestTitle(draft.url),
       platform,
       kind: detectKind(draft.url, platform),
@@ -757,14 +788,25 @@ export function LinksApp({ onSwitchApp }: LinksAppProps) {
       setLinks((list) =>
         list.map((l) =>
           l.id === editing.id
-            ? { ...l, ...fields, previewCheckedAt: urlChanged && !previewChecked ? undefined : previewChecked ? stamp : l.previewCheckedAt }
+            ? {
+                ...l,
+                ...fields,
+                previewCheckedAt: urlChanged && !previewChecked ? undefined : previewChecked ? stamp : l.previewCheckedAt,
+                previewVersion: previewChecked ? PREVIEW_VERSION : urlChanged ? undefined : l.previewVersion,
+              }
             : l
         )
       );
       if (urlChanged && !previewChecked) triedPreviews.current.delete(editing.id);
     } else {
       setLinks((list) => [
-        { id: newId(), createdAt: stamp, ...fields, previewCheckedAt: previewChecked || titleTouched ? stamp : undefined },
+        {
+          id: newId(),
+          createdAt: stamp,
+          ...fields,
+          previewCheckedAt: previewChecked || titleTouched ? stamp : undefined,
+          previewVersion: previewChecked ? PREVIEW_VERSION : undefined,
+        },
         ...list,
       ]);
       setToast(`Saved to ${getPlatform(platform).label}`);

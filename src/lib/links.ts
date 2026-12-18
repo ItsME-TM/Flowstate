@@ -5,8 +5,12 @@
 // How a link opens:
 // - Android: an intent:// address names the app's package. Android opens the app when it is
 //   installed and otherwise loads the normal web address (S.browser_fallback_url).
-// - iPhone/iPad: the app's own address scheme (youtube://, fb://, instagram://, ...) when it has
-//   one; the screen falls back to the web address when the app doesn't open (see LinksApp).
+// - iPhone/iPad: the app's own address scheme (youtube://, instagram://, ...) when it has one; the
+//   screen falls back to the web address when the app doesn't open (see LinksApp).
+//   Facebook is different: its app ignores the old fb://facewebmodal address and only opens its
+//   home feed. So a Facebook link opens with the address Facebook itself gives for that page or
+//   group (its al:ios:url, found with the title), or else as a normal facebook.com link, which
+//   iOS hands to the Facebook app when it's installed (a "universal link").
 // - Computers, and links with no app: the web address in a new tab.
 
 export type LinkPlatform =
@@ -148,6 +152,11 @@ export function detectKind(url: string, platform: LinkPlatform = detectPlatform(
     case "facebook":
       if (host === "fb.watch" || first === "watch" || first === "reel" || first === "videos" || parts.includes("videos")) return "video";
       if (first === "groups") return "group";
+      // Links copied with the app's Share button: /share/g/… is a group, /share/v/ and /share/r/
+      // a video or reel, /share/p/ a post, and /share/<code>/ alone a page or profile.
+      if (first === "share" && parts[1]?.toLowerCase() === "g") return "group";
+      if (first === "share" && /^(v|r)$/i.test(parts[1] ?? "")) return "video";
+      if (first === "share" && parts.length === 2 && parts[1].length > 1) return "page";
       if (first === "share" || first === "permalink.php" || first === "story.php" || parts.includes("posts")) return "post";
       return parts.length ? "page" : "link";
     case "instagram":
@@ -233,6 +242,7 @@ export function suggestTitle(url: string): string {
       return label;
     case "facebook":
       if (first === "groups" && parts[1]) return /^\d+$/.test(parts[1]) ? "Facebook group" : tidy(parts[1]);
+      if (detectKind(url, platform) === "group") return "Facebook group";
       if (detectKind(url, platform) === "video") return "Facebook video";
       if (first === "profile.php" || first === "share" || !first) return label;
       if (first === "people" && parts[1]) return tidy(parts[1]);
@@ -268,6 +278,52 @@ function androidIntent(u: URL, pkg: string): string {
   return `intent://${rest}#Intent;scheme=${scheme};package=${pkg};S.browser_fallback_url=${encodeURIComponent(u.toString())};end`;
 }
 
+/** An app address like fb://page/123 as an Android intent for that app, with the web page as fallback. */
+function androidSchemeIntent(appUrl: string, pkg: string, webUrl: string): string | undefined {
+  const m = appUrl.match(/^([a-z][a-z0-9+.-]*):(?:\/\/)?(.*)$/i);
+  if (!m) return undefined;
+  return `intent://${m[2]}#Intent;scheme=${m[1].toLowerCase()};package=${pkg};S.browser_fallback_url=${encodeURIComponent(webUrl)};end`;
+}
+
+/** The address schemes each app answers to. An app address saved with a link must use one of these. */
+const APP_SCHEMES: Partial<Record<LinkPlatform, string[]>> = {
+  youtube: ["youtube", "vnd.youtube"],
+  facebook: ["fb"],
+  instagram: ["instagram"],
+  tiktok: ["snssdk1233", "tiktok"],
+  x: ["twitter"],
+  telegram: ["tg"],
+  whatsapp: ["whatsapp"],
+  spotify: ["spotify"],
+  linkedin: ["linkedin"],
+  reddit: ["reddit"],
+  twitch: ["twitch"],
+};
+
+/**
+ * An app address that a page names for itself (al:ios:url / al:android:url, such as
+ * "fb://page/?id=20531316728"), kept only when it opens that platform's own app: the scheme must be
+ * one of the app's, with no spaces or control characters, and not too long.
+ */
+export function safeAppUrl(raw: string | undefined | null, platform: LinkPlatform): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const value = raw.trim();
+  if (!value || value.length > 300 || /[\s\u0000-\u001f\u007f<>"'`\\]/.test(value)) return undefined;
+  const m = value.match(/^([a-z][a-z0-9+.-]*):(.+)$/i);
+  if (!m) return undefined;
+  const allowed = APP_SCHEMES[platform] ?? [];
+  if (!allowed.includes(m[1].toLowerCase())) return undefined;
+  return `${m[1].toLowerCase()}:${m[2]}`;
+}
+
+/** facebook.com links written for phones or old browsers (m., mbasic., web., touch.) as www.facebook.com. */
+function facebookWebUrl(u: URL): URL {
+  const out = new URL(u.toString());
+  if (/^(facebook\.com|(m|mbasic|web|touch|mobile|business)\.facebook\.com)$/i.test(out.hostname)) out.hostname = "www.facebook.com";
+  if (/^(fb\.com|www\.fb\.com)$/i.test(out.hostname)) out.hostname = "www.facebook.com";
+  return out;
+}
+
 function iosAppUrl(u: URL, platform: LinkPlatform): string | undefined {
   const parts = pathParts(u);
   const first = parts[0] ?? "";
@@ -277,8 +333,8 @@ function iosAppUrl(u: URL, platform: LinkPlatform): string | undefined {
       return `youtube://www.youtube.com${u.pathname}${u.search}`;
     }
     case "facebook":
-      // Opens any facebook.com address (page, group, post, video) inside the Facebook app.
-      return `fb://facewebmodal/f?href=${encodeURIComponent(u.toString())}`;
+      // No made-up address: see the note at the top of this file.
+      return undefined;
     case "instagram":
       if (detectKind(u.toString(), platform) === "profile") return `instagram://user?username=${encodeURIComponent(first)}`;
       return undefined;
@@ -314,22 +370,46 @@ export interface OpenTarget {
   appUrl?: string;
   /** The normal web address (always set). */
   webUrl: string;
+  /**
+   * iPhone/iPad: open webUrl as a normal link tap. iOS gives it to the app when the app is
+   * installed (a universal link) and shows the web page when it isn't.
+   */
+  universal?: boolean;
+}
+
+/** App addresses the page named for itself, saved with the link (see safeAppUrl). */
+export interface AppLinkHints {
+  iosAppUrl?: string;
+  androidAppUrl?: string;
 }
 
 /** Where to send a tap on a saved link, for this kind of device. */
-export function openTarget(url: string, os: DeviceOs, platform: LinkPlatform = detectPlatform(url)): OpenTarget {
+export function openTarget(
+  url: string,
+  os: DeviceOs,
+  platform: LinkPlatform = detectPlatform(url),
+  hints: AppLinkHints = {}
+): OpenTarget {
   let u: URL;
   try {
     u = new URL(url);
   } catch {
     return { webUrl: url };
   }
-  if (os === "desktop" || platform === "website" || platform === "github") return { webUrl: u.toString() };
+  if (platform === "facebook") u = facebookWebUrl(u);
+  const webUrl = u.toString();
+  if (os === "desktop" || platform === "website" || platform === "github") return { webUrl };
   if (os === "android") {
     const pkg = getPlatform(platform).androidPackage;
-    return pkg ? { appUrl: androidIntent(u, pkg), webUrl: u.toString() } : { webUrl: u.toString() };
+    if (!pkg) return { webUrl };
+    const named = safeAppUrl(hints.androidAppUrl, platform);
+    const fromPage = named ? androidSchemeIntent(named, pkg, webUrl) : undefined;
+    return { appUrl: fromPage ?? androidIntent(u, pkg), webUrl };
   }
-  return { appUrl: iosAppUrl(u, platform), webUrl: u.toString() };
+  const named = safeAppUrl(hints.iosAppUrl, platform);
+  if (named) return { appUrl: named, webUrl };
+  if (platform === "facebook") return { webUrl, universal: true };
+  return { appUrl: iosAppUrl(u, platform), webUrl };
 }
 
 /** iPhone, iPad (including iPadOS that reports itself as a Mac), Android, or anything else. */

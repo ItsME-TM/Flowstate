@@ -5,6 +5,9 @@
 export interface LinkPreview {
   title?: string;
   image?: string;
+  /** App Links (al:ios:url / al:android:url): the address the site gives for opening this page in its app. */
+  iosAppUrl?: string;
+  androidAppUrl?: string;
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
@@ -34,7 +37,13 @@ function clean(text: string | undefined, max = 140): string | undefined {
 
 // Titles sites give pages that aren't a real name (login walls, error pages).
 const USELESS_TITLES = /^(facebook|instagram|log ?in|sign ?in|login • instagram|youtube|x|tiktok - make your day|error|page not found|404.*|just a moment\.*)$/i;
-const SIGN_IN_WALL = /^(log ?in|sign ?in|sign ?up)\b/i;
+const SIGN_IN_WALL = /^(log ?in(to)?|sign ?in(to)?|sign ?up)\b/i;
+
+/** True for a name that is really a sign-in or error page ("Log into Facebook"), not the page's own. */
+export function isPlaceholderTitle(title: string): boolean {
+  const t = title.trim();
+  return USELESS_TITLES.test(t) || SIGN_IN_WALL.test(t);
+}
 
 /** og:title / twitter:title / <title>, and og:image / twitter:image, from a page's HTML. */
 export function parsePreview(html: string, pageUrl: string): LinkPreview {
@@ -77,6 +86,17 @@ export function parsePreview(html: string, pageUrl: string): LinkPreview {
   const preview: LinkPreview = {};
   if (title) preview.title = title;
   if (image) preview.image = image;
+  // The app checks these against the platform's own schemes before using them (safeAppUrl).
+  const appUrl = (key: string) => {
+    const raw = meta([key]);
+    if (!raw) return undefined;
+    const value = decodeEntities(raw).trim();
+    return value.length <= 300 && /^[a-z][a-z0-9+.-]*:\S+$/i.test(value) ? value : undefined;
+  };
+  const ios = appUrl("al:ios:url") ?? appUrl("al:iphone:url");
+  const android = appUrl("al:android:url");
+  if (ios) preview.iosAppUrl = ios;
+  if (android) preview.androidAppUrl = android;
   return preview;
 }
 
