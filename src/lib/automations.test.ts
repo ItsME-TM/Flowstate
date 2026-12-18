@@ -88,6 +88,11 @@ test("the GitHub refresh: worked, failed, or late", () => {
   assert.equal(stateOf(failed, "ufc-refresh").health, "failing");
   const late = overview({ jobs: [logged("ufc-refresh", { lastOkAt: ago(60 * 24 * 5) })] });
   assert.equal(stateOf(late, "ufc-refresh").health, "late");
+  // Three runs a week: Friday to Monday (3 days) is fine, 4 days without a run is late.
+  const weekend = overview({ jobs: [logged("ufc-refresh", { lastOkAt: ago(60 * 24 * 3) })] });
+  assert.equal(stateOf(weekend, "ufc-refresh").health, "ok");
+  const missedOne = overview({ jobs: [logged("ufc-refresh", { lastOkAt: ago(60 * 24 * 4) })] });
+  assert.equal(stateOf(missedOne, "ufc-refresh").health, "late");
 });
 
 test("problem-only jobs warn when something went wrong", () => {

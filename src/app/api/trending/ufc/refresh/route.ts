@@ -1,5 +1,5 @@
 // Saves the upcoming UFC events and their fight cards for the Telegram reminders.
-// Called twice a week by .github/workflows/ufc-refresh.yml with "Authorization: Bearer <secret>".
+// Called three times a week (Mon, Wed, Fri) by .github/workflows/ufc-refresh.yml with "Authorization: Bearer <secret>".
 // The database checks the secret itself (public.ufc_save_events), so this route holds no key of its own.
 // Each run is logged for the admin's Automations screen (public.ufc_log_refresh in supabase/automation_runs.sql).
 import { NextResponse } from "next/server";
@@ -31,7 +31,7 @@ export async function POST(req: Request) {
   if (!supabase) return NextResponse.json({ error: "Cloud sync isn't set up" }, { status: 503 });
 
   try {
-    // Fresh pages every time: this runs only twice a week.
+    // Fresh pages every time (no cache): each run overwrites the saved events.
     const events = await ufcUpcoming(0);
     if (events.length === 0) {
       await logRun(secret, false, { error: "Couldn't read UFC's events page" });

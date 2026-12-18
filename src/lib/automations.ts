@@ -110,9 +110,10 @@ export const AUTOMATIONS: JobDefinition[] = [
     label: "UFC events refresh",
     description: "Reads UFC's upcoming events and fight cards and saves them for the reminders.",
     source: "GitHub Actions",
-    cadence: "Mon and Thu, 8:30 AM Sri Lanka time",
-    // Thursday to Monday is 4 days; allow half a day more before calling it late.
-    expectedGapMinutes: 4.5 * 24 * 60,
+    cadence: "Mon, Wed and Fri, 8:30 AM Sri Lanka time",
+    // Friday to Monday is 3 days, the longest gap; allow half a day more (GitHub can start a
+    // scheduled run hours late) before calling it late.
+    expectedGapMinutes: 3.5 * 24 * 60,
   },
   {
     id: "telegram-webhook",
