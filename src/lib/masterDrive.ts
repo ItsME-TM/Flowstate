@@ -111,6 +111,38 @@ export function pickDriveForUpload<T extends { id: string; status: string; quota
   return best;
 }
 
+/**
+ * "Most free space" for a whole batch: gives each file (by size, in order) the working Drive with the
+ * most room left after the files already given to it. Null for a file that fits nowhere.
+ */
+export function assignDrives<T extends { id: string; status: string; quota: DriveQuota | null; error?: string | null }>(
+  accounts: T[],
+  sizes: number[]
+): (string | null)[] {
+  const left = new Map<string, number>();
+  for (const account of accounts) {
+    if (account.status !== "ok" || account.error) continue;
+    const free = freeBytes(account.quota);
+    if (free !== null) left.set(account.id, free);
+  }
+  return sizes.map((size) => {
+    let best: string | null = null;
+    let bestFree = -1;
+    for (const [id, free] of left) {
+      if (free >= size && free > bestFree) {
+        best = id;
+        bestFree = free;
+      }
+    }
+    if (best !== null) left.set(best, bestFree - size);
+    return best;
+  });
+}
+
+/** How many uploads the sheet runs at the same time, and how many it opens in one server call. */
+export const UPLOADS_AT_ONCE = 3;
+export const UPLOAD_START_BATCH = 10;
+
 export type FileKind = "folder" | "image" | "video" | "audio" | "pdf" | "doc" | "sheet" | "slides" | "archive" | "other";
 
 export function fileKind(mimeType: string): FileKind {

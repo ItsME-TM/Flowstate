@@ -17,6 +17,7 @@ import {
   isDriveId,
   missingScopes,
   pickDriveForUpload,
+  assignDrives,
   sortForBrowser,
   sortNewestFirst,
   DEFAULT_FILTERS,
@@ -305,4 +306,17 @@ test("googleThumbSize resizes Google picture links and rejects anything else", (
   assert.equal(googleThumbSize(docs, 480), null);
   assert.equal(googleThumbSize(docs, 480, { server: true }), "https://docs.google.com/feeds/vt?gd=true&id=abc&v=1&sz=s480");
   assert.equal(googleThumbSize("https://google.com.evil.com/x=s220", 480, { server: true }), null);
+});
+
+test("assignDrives spreads a batch over the Drives with the most room left", () => {
+  const accounts = [acct("a", 10 * GB, 15 * GB), acct("b", 9 * GB, 15 * GB)];
+  // b has 6 GB, a has 5 GB: the first 3 GB file goes to b (3 left), the next to a (2 left).
+  assert.deepEqual(assignDrives(accounts, [3 * GB, 3 * GB, 2 * GB, 4 * GB]), ["b", "a", "b", null]);
+});
+
+test("assignDrives skips Drives that need reconnecting and treats no limit as always fitting", () => {
+  const accounts = [acct("a", 0, 15 * GB, { status: "reconnect" }), acct("b", 1, null), acct("c", 0, 1)];
+  assert.deepEqual(assignDrives(accounts, [100 * GB, 10]), ["b", "b"]);
+  assert.deepEqual(assignDrives([acct("a", 0, 15 * GB, { error: "no" })], [1]), [null]);
+  assert.deepEqual(assignDrives(accounts, []), []);
 });
