@@ -6,6 +6,7 @@ import { EyeOff, Heart, Music2, Pause, Play, Sparkles, Undo2 } from "lucide-reac
 import { spotifyLink, youtubeLink, type Song, type SongMood, type SongTab, type SongsResponse } from "@/lib/songs";
 import { IOS_EASE } from "@/lib/animations";
 import { cn } from "@/lib/utils";
+import { LikeBurst } from "@/components/shared/Effects";
 
 // Trending > Music: two tabs, New English and New Sinhala, filled by /api/songs (Apple Music, no rap,
 // picked for melodic pop, country/acoustic and lofi). Tap play for a 30-second preview, or open the
@@ -308,7 +309,7 @@ export function MusicSection({
           {firstLoad ? (
             <div className="space-y-2" aria-label="Loading songs">
               {Array.from({ length: 6 }).map((_, i) => (
-                <div key={i} className="h-[76px] rounded-2xl bg-neutral-900/70 border border-neutral-800 animate-pulse" />
+                <div key={i} className="relative h-[76px] rounded-2xl border border-neutral-800 fs-skeleton" style={{ opacity: 1 - i * 0.12 }} />
               ))}
             </div>
           ) : shown.length === 0 ? (
@@ -442,7 +443,9 @@ function SongRow({
             aria-label={saved ? `Remove ${song.title} from saved` : `Save ${song.title}`}
             className={cn("w-9 h-9 rounded-full flex items-center justify-center", saved ? "text-pink-400" : "text-neutral-500 hover:text-white")}
           >
-            <Heart className={cn("w-[18px] h-[18px]", saved && "fill-current")} />
+            <LikeBurst active={saved} sparkClassName="bg-pink-400">
+              <Heart className={cn("w-[18px] h-[18px] transition-colors", saved && "fill-current")} />
+            </LikeBurst>
           </button>
           {canHide && (
             <button

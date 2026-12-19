@@ -242,7 +242,7 @@ export function FeedSection({
         {firstLoad || !ready ? (
           <div className="space-y-2" aria-label="Loading">
             {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="h-[104px] rounded-2xl bg-neutral-900/70 border border-neutral-800 animate-pulse" />
+              <div key={i} className="relative h-[104px] rounded-2xl border border-neutral-800 fs-skeleton" style={{ opacity: 1 - i * 0.12 }} />
             ))}
           </div>
         ) : shown.length === 0 ? (

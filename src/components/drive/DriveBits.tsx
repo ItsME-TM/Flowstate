@@ -49,7 +49,7 @@ export function GridSkeleton({ count = 18 }: { count?: number }) {
   return (
     <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-1" aria-label="Loading photos" role="status">
       {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="aspect-square rounded-md bg-neutral-800/70 animate-pulse" style={{ animationDelay: `${(i % 6) * 80}ms` }} />
+        <div key={i} className="relative aspect-square rounded-md fs-skeleton" style={{ "--fs-delay": `${(i % 6) * 80}ms` } as React.CSSProperties} />
       ))}
     </div>
   );
@@ -61,10 +61,10 @@ export function RowSkeleton({ count = 8 }: { count?: number }) {
     <ul className="divide-y divide-neutral-900 rounded-2xl border border-neutral-800 bg-neutral-900/50 overflow-hidden" aria-label="Loading files" role="status">
       {Array.from({ length: count }, (_, i) => (
         <li key={i} className="flex items-center gap-3 px-3 py-2.5">
-          <span className="w-9 h-9 rounded-lg bg-neutral-800 animate-pulse flex-shrink-0" />
+          <span className="w-9 h-9 relative rounded-lg fs-skeleton flex-shrink-0" />
           <span className="flex-1 space-y-1.5">
-            <span className="block h-3 rounded bg-neutral-800 animate-pulse" style={{ width: `${55 + ((i * 17) % 35)}%` }} />
-            <span className="block h-2.5 w-1/3 rounded bg-neutral-800/70 animate-pulse" />
+            <span className="relative block h-3 rounded fs-skeleton" style={{ width: `${55 + ((i * 17) % 35)}%` }} />
+            <span className="relative block h-2.5 w-1/3 rounded fs-skeleton opacity-70" />
           </span>
         </li>
       ))}
@@ -76,10 +76,10 @@ export function RowSkeleton({ count = 8 }: { count?: number }) {
 export function CardSkeleton({ lines = 2 }: { lines?: number }) {
   return (
     <div className="p-4 rounded-2xl bg-neutral-900/75 border border-neutral-800" role="status" aria-label="Loading">
-      <div className="h-3.5 w-2/5 rounded bg-neutral-800 animate-pulse" />
-      <div className="mt-3 h-2 rounded-full bg-neutral-800 animate-pulse" />
+      <div className="relative h-3.5 w-2/5 rounded fs-skeleton" />
+      <div className="relative mt-3 h-2 rounded-full fs-skeleton" />
       {Array.from({ length: lines - 1 }, (_, i) => (
-        <div key={i} className="mt-2 h-2.5 w-3/5 rounded bg-neutral-800/70 animate-pulse" />
+        <div key={i} className="relative mt-2 h-2.5 w-3/5 rounded fs-skeleton opacity-70" />
       ))}
     </div>
   );

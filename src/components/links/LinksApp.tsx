@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowUpRight,
+  Check,
   ClipboardPaste,
   Copy,
   Facebook,
@@ -18,7 +19,6 @@ import {
   Pencil,
   Plus,
   RefreshCw,
-  Search,
   Send,
   Star,
   Trash2,
@@ -30,6 +30,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { LinkEntry } from "@/types/links";
+import { LikeBurst, PopNumber, SearchField, Swap } from "@/components/shared/Effects";
+import { shake } from "@/lib/effects";
 import {
   KIND_LABELS,
   PLATFORMS,
@@ -225,10 +227,17 @@ function LinkCard({
   os: DeviceOs;
   onOpen: () => void;
   onBrowser: () => void;
-  onCopy: () => void;
+  onCopy: () => Promise<boolean>;
   onEdit: () => void;
   onFavorite: () => void;
 }) {
+  // Icon swap: the copy icon turns into a tick for a moment once the link is copied.
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
   const info = getPlatform(entry.platform);
   const target = openTarget(entry.url, os, entry.platform, entry);
   const hasApp = os !== "desktop" && (!!target.appUrl || !!target.universal);
@@ -275,7 +284,9 @@ function LinkCard({
           aria-label={entry.favorite ? `Remove ${entry.title} from favourites` : `Add ${entry.title} to favourites`}
           aria-pressed={!!entry.favorite}
         >
-          <Star className={cn("w-4 h-4", entry.favorite ? "text-amber-400 fill-current" : "text-neutral-600")} />
+          <LikeBurst active={!!entry.favorite} sparkClassName="bg-amber-400">
+            <Star className={cn("w-4 h-4 transition-colors", entry.favorite ? "text-amber-400 fill-current" : "text-neutral-600")} />
+          </LikeBurst>
         </motion.button>
         <button
           type="button"
@@ -289,11 +300,17 @@ function LinkCard({
       <div className="absolute bottom-2 right-2 flex items-center gap-0.5">
         <button
           type="button"
-          onClick={onCopy}
-          className="p-2 rounded-full text-neutral-500 hover:text-white hover:bg-neutral-800"
-          aria-label={`Copy the link to ${entry.title}`}
+          onClick={() => {
+            void onCopy().then((ok) => {
+              if (ok) setCopied(true);
+            });
+          }}
+          className={cn("p-2 rounded-full hover:bg-neutral-800", copied ? "text-emerald-400" : "text-neutral-500 hover:text-white")}
+          aria-label={copied ? "Link copied" : `Copy the link to ${entry.title}`}
         >
-          <Copy className="w-3.5 h-3.5" />
+          <Swap swapKey={copied ? "done" : "copy"}>
+            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+          </Swap>
         </button>
         {hasApp && (
           <button
@@ -606,6 +623,7 @@ export function LinksApp({ onSwitchApp }: LinksAppProps) {
   const [quick, setQuick] = useState("");
   const [sheet, setSheet] = useState<{ id: string | null; url?: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const quickFormRef = useRef<HTMLFormElement>(null);
   const [os, setOs] = useState<DeviceOs>("desktop");
 
   useEffect(() => {
@@ -725,12 +743,14 @@ export function LinksApp({ onSwitchApp }: LinksAppProps) {
     openInApp(entry, preferBrowser);
   };
 
-  const copy = async (entry: LinkEntry) => {
+  const copy = async (entry: LinkEntry): Promise<boolean> => {
     try {
       await navigator.clipboard.writeText(entry.url);
       setToast("Link copied");
+      return true;
     } catch {
       setToast("Couldn't copy on this device");
+      return false;
     }
   };
 
@@ -744,6 +764,7 @@ export function LinksApp({ onSwitchApp }: LinksAppProps) {
     const url = normalizeUrl(text);
     if (!url) {
       setToast("That doesn't look like a web link");
+      shake(quickFormRef.current);
       return;
     }
     const dup = links.find((l) => sameLink(l.url, url));
@@ -867,6 +888,7 @@ export function LinksApp({ onSwitchApp }: LinksAppProps) {
         <div className="max-w-5xl mx-auto w-full px-4 lg:px-8 pt-4 pb-32 space-y-4">
           {/* Quick save */}
           <form
+            ref={quickFormRef}
             onSubmit={(e) => {
               e.preventDefault();
               if (quick.trim()) quickSave(quick);
@@ -890,15 +912,17 @@ export function LinksApp({ onSwitchApp }: LinksAppProps) {
               type="submit"
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-bold flex-shrink-0"
             >
-              {quick.trim() ? (
-                <>
-                  <Plus className="w-4 h-4" /> Save
-                </>
-              ) : (
-                <>
-                  <ClipboardPaste className="w-4 h-4" /> Paste
-                </>
-              )}
+              <Swap swapKey={quick.trim() ? "save" : "paste"}>
+                {quick.trim() ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Plus className="w-4 h-4" /> Save
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5">
+                    <ClipboardPaste className="w-4 h-4" /> Paste
+                  </span>
+                )}
+              </Swap>
             </button>
           </form>
 
@@ -911,7 +935,9 @@ export function LinksApp({ onSwitchApp }: LinksAppProps) {
             ].map((s) => (
               <div key={s.label} className="p-3 rounded-2xl bg-neutral-900/70 border border-neutral-800">
                 <s.icon className={cn("w-4 h-4", s.color)} />
-                <p className="text-lg font-extrabold mt-1 font-mono">{s.value}</p>
+                <p className="text-lg font-extrabold mt-1 font-mono">
+                  <PopNumber value={s.value} />
+                </p>
                 <p className="text-[10px] text-neutral-400 leading-tight">{s.label}</p>
               </div>
             ))}
@@ -962,15 +988,12 @@ export function LinksApp({ onSwitchApp }: LinksAppProps) {
           {/* Search + sort */}
           {links.length > 0 && (
             <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Search className="w-3.5 h-3.5 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search names, notes or links"
-                  className="w-full pl-8 pr-3 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs text-white placeholder:text-neutral-600 focus:outline-none focus:border-sky-500"
-                />
-              </div>
+              <SearchField
+                value={query}
+                onChange={setQuery}
+                placeholder="Search names, notes or links"
+                focusClass="focus:border-sky-500"
+              />
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortBy)}
@@ -1031,7 +1054,7 @@ export function LinksApp({ onSwitchApp }: LinksAppProps) {
                           os={os}
                           onOpen={() => open(entry)}
                           onBrowser={() => open(entry, true)}
-                          onCopy={() => void copy(entry)}
+                          onCopy={() => copy(entry)}
                           onEdit={() => setSheet({ id: entry.id })}
                           onFavorite={() => toggleFavorite(entry)}
                         />
@@ -1064,10 +1087,10 @@ export function LinksApp({ onSwitchApp }: LinksAppProps) {
         {toast && (
           <motion.div
             key={toast}
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 12 }}
-            transition={{ duration: 0.2, ease: IOS_EASE }}
+            initial={{ opacity: 0, y: 24, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 14, scale: 0.94, transition: { duration: 0.16, ease: IOS_EASE } }}
+            transition={{ type: "spring", stiffness: 420, damping: 28, mass: 0.8 }}
             className="fixed left-1/2 -translate-x-1/2 bottom-[calc(env(safe-area-inset-bottom,0px)+5.5rem)] sm:bottom-8 z-40 px-4 py-2.5 rounded-full bg-neutral-800 border border-neutral-700 text-xs font-semibold text-white shadow-xl"
             role="status"
           >

@@ -13,6 +13,8 @@ import {
 import { Task, Project, Priority } from "@/types/flowstate";
 import { compareByTime } from "@/lib/taskTime";
 import { TaskItem } from "./TaskItem";
+import { RevealText } from "@/components/shared/Effects";
+import { fireConfetti } from "@/lib/effects";
 import { OverdueSection } from "./OverdueSection";
 import { isDateOverdue, isDateToday, getFormattedDate, formatFriendlyDate } from "@/lib/storage";
 import { IOS_EASE, SPRING_BOUNCE } from "@/lib/animations";
@@ -359,7 +361,11 @@ export const TodayView = React.memo(function TodayView({
                   key={task.id}
                   task={task}
                   project={projectMap.get(task.projectId)}
-                  onToggle={() => onTaskToggle(task.id)}
+                  onToggle={() => {
+                    // Confetti burst when this ticks off the last task left for today.
+                    if (todayActiveTasks.length === 1 && todayActiveTasks[0].id === task.id) fireConfetti();
+                    onTaskToggle(task.id);
+                  }}
                   onPress={() => onTaskPress(task.id)}
                   onStartFocus={() => onStartFocus(task.id)}
                   onDelete={() => onDeleteTask(task.id)}
@@ -383,7 +389,9 @@ export const TodayView = React.memo(function TodayView({
             <div className="w-12 h-12 rounded-full bg-neutral-800/60 border border-neutral-700/60 flex items-center justify-center mx-auto mb-3 text-neutral-400">
               <Sparkles className="w-5 h-5 text-amber-400" />
             </div>
-            <p className="text-sm font-semibold text-white">All clear for today</p>
+            <p className="text-sm font-semibold text-white">
+              <RevealText text="All clear for today" />
+            </p>
             <p className="text-xs text-neutral-400 mt-1 max-w-xs mx-auto">
               You have completed all scheduled tasks. Take a deep breath or plan your next move.
             </p>
