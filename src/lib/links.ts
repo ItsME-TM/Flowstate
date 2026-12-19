@@ -433,3 +433,25 @@ export function sameLink(a: string, b: string): boolean {
   };
   return key(a) === key(b);
 }
+
+/**
+ * How a tap on a saved link should be carried out. Flow State itself never moves to the link:
+ * - "newTab": open the web address in a new tab (iOS hands it to the app when one claims it,
+ *   as GitHub, Facebook and most sites with an app do). Done with a plain link click, because
+ *   window.open(..., "noopener") always returns null, so a "did it open?" check can't work.
+ * - "intent": Android app link; Chrome opens the app or falls back to the web page by itself.
+ * - "appScheme": iPhone app address (youtube://, instagram://), with the web page as a fallback
+ *   only when the app didn't take over.
+ */
+export type OpenPlan =
+  | { kind: "newTab"; url: string }
+  | { kind: "intent"; url: string }
+  | { kind: "appScheme"; appUrl: string; webUrl: string };
+
+export function planOpen(target: OpenTarget, os: DeviceOs, preferBrowser = false): OpenPlan {
+  if (preferBrowser || target.universal || !target.appUrl || os === "desktop") {
+    return { kind: "newTab", url: target.webUrl };
+  }
+  if (os === "android") return { kind: "intent", url: target.appUrl };
+  return { kind: "appScheme", appUrl: target.appUrl, webUrl: target.webUrl };
+}

@@ -7,6 +7,7 @@ import {
   displayHost,
   normalizeUrl,
   openTarget,
+  planOpen,
   safeAppUrl,
   sameLink,
   suggestTitle,
@@ -201,4 +202,47 @@ test("Facebook links copied with the Share button get the right kind and name", 
   assert.equal(detectKind("https://www.facebook.com/share/r/1AbC/"), "video");
   assert.equal(detectKind("https://www.facebook.com/share/p/1AbC/"), "post");
   assert.equal(detectKind("https://www.facebook.com/share/1AbCdEfGh/"), "page");
+});
+
+test("planOpen: GitHub and other plain sites open in a new tab and never move Flow State itself", () => {
+  for (const os of ["ios", "android", "desktop"] as const) {
+    for (const url of [
+      "https://github.com/ItsME-TM/Flowstate",
+      "https://github.com/vercel/next.js/tree/canary",
+      "https://example.com/some/page",
+      "https://en.wikipedia.org/wiki/Kickboxing",
+    ]) {
+      const plan = planOpen(openTarget(url, os), os);
+      assert.equal(plan.kind, "newTab", `${os} ${url}`);
+      assert.ok(plan.kind === "newTab" && plan.url.startsWith("https://"));
+    }
+  }
+});
+
+test("planOpen: Open in browser always uses a new tab, even for apps", () => {
+  for (const os of ["ios", "android", "desktop"] as const) {
+    const plan = planOpen(openTarget("https://www.youtube.com/watch?v=dQw4w9WgXcQ", os), os, true);
+    assert.equal(plan.kind, "newTab");
+  }
+});
+
+test("planOpen: Facebook on iPhone keeps the universal-link new tab", () => {
+  const plan = planOpen(openTarget("https://www.facebook.com/groups/123456", "ios"), "ios");
+  assert.equal(plan.kind, "newTab");
+});
+
+test("planOpen: YouTube and Instagram on iPhone still try the app first, with the web page as fallback", () => {
+  for (const url of ["https://www.youtube.com/watch?v=dQw4w9WgXcQ", "https://www.instagram.com/nasa/"]) {
+    const target = openTarget(url, "ios");
+    const plan = planOpen(target, "ios");
+    assert.equal(plan.kind, "appScheme", url);
+    assert.ok(plan.kind === "appScheme" && plan.appUrl === target.appUrl && plan.webUrl === target.webUrl);
+  }
+});
+
+test("planOpen: Android apps use their intent link", () => {
+  const target = openTarget("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "android");
+  const plan = planOpen(target, "android");
+  assert.equal(plan.kind, "intent");
+  assert.ok(plan.kind === "intent" && plan.url.startsWith("intent:"));
 });
