@@ -42,6 +42,7 @@ import {
   getPlatform,
   normalizeUrl,
   openTarget,
+  planOpen,
   safeAppUrl,
   sameLink,
   suggestTitle,
@@ -126,29 +127,27 @@ function makeEntry(url: string, extra: Partial<LinkEntry> = {}): LinkEntry {
   };
 }
 
+/** Open a web address in a new tab without moving Flow State itself (see planOpen). */
+function openInNewTab(url: string) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
 /** Open a saved link in its phone app, or the browser when there's no app for it. */
 function openInApp(entry: LinkEntry, preferBrowser = false) {
   const os = currentOs();
-  const target = openTarget(entry.url, os, entry.platform, entry);
-  if (!preferBrowser && target.universal) {
-    // A normal tap on the web address: iOS opens it in the app when the app is installed.
-    const a = document.createElement("a");
-    a.href = target.webUrl;
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+  const plan = planOpen(openTarget(entry.url, os, entry.platform, entry), os, preferBrowser);
+  if (plan.kind === "newTab") {
+    openInNewTab(plan.url);
     return;
   }
-  if (preferBrowser || !target.appUrl || os === "desktop") {
-    const win = window.open(target.webUrl, "_blank", "noopener,noreferrer");
-    if (!win) window.location.href = target.webUrl;
-    return;
-  }
-  if (os === "android") {
-    // The intent opens the app, or Chrome loads the web page when the app isn't installed.
-    window.location.href = target.appUrl;
+  if (plan.kind === "intent") {
+    window.location.href = plan.url;
     return;
   }
   // iPhone/iPad: try the app; if the page is still on screen a moment later, open the web page.
@@ -158,11 +157,11 @@ function openInApp(entry: LinkEntry, preferBrowser = false) {
   };
   document.addEventListener("visibilitychange", onHide);
   window.addEventListener("pagehide", onHide);
-  window.location.href = target.appUrl;
+  window.location.href = plan.appUrl;
   window.setTimeout(() => {
     document.removeEventListener("visibilitychange", onHide);
     window.removeEventListener("pagehide", onHide);
-    if (!left && document.visibilityState === "visible") window.location.href = target.webUrl;
+    if (!left && document.visibilityState === "visible") window.location.href = plan.webUrl;
   }, IOS_APP_WAIT_MS);
 }
 
