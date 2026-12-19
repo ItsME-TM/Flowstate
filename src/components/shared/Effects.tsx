@@ -211,6 +211,8 @@ export function SearchField({
           // 16px text on phones so iPhone Safari doesn't zoom the page when the box is tapped.
           "w-full pl-8 pr-9 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-base sm:text-xs text-white placeholder:text-neutral-600 focus:outline-none transition-colors",
           focusClass,
+          // Hide the placeholder while the cleared text dissolves over it.
+          ghost && "placeholder:text-transparent",
           inputClassName
         )}
       />
