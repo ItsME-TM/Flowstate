@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Cloud, Eye, EyeOff, Flame, KeyRound, Loader2, Lock, LogOut, Mail, CheckSquare, WifiOff } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { SPRING_BOUNCE, IOS_EASE } from "@/lib/animations";
 import { cn } from "@/lib/utils";
+import { shake } from "@/lib/effects";
 import { MIN_PASSWORD_LENGTH, checkNewPassword } from "@/lib/authLinks";
 
 type Mode = "signin" | "signup";
@@ -90,6 +91,13 @@ function AuthScreen() {
     email.trim().length > 3 &&
     (mode === "signin" ? password.length >= 6 : password.length >= MIN_PASSWORD_LENGTH && repeat.length > 0);
 
+  // Error state shake: the form gives a quick shake when sign-in is refused.
+  const formRef = useRef<HTMLFormElement>(null);
+  const fail = (message: string) => {
+    setError(message);
+    shake(formRef.current);
+  };
+
   const clearMessages = () => {
     setError(null);
     setInfo(null);
@@ -104,7 +112,7 @@ function AuthScreen() {
     if (mode === "signup") {
       const problem = checkNewPassword(password, repeat);
       if (problem) {
-        setError(problem);
+        fail(problem);
         return;
       }
     }
@@ -112,7 +120,7 @@ function AuthScreen() {
     const result = mode === "signin" ? await signIn(email, password) : await signUp(email, password);
     setBusy(false);
     if (!result.ok) {
-      setError(result.message || "Something went wrong");
+      fail(result.message || "Something went wrong");
       setCanResend(mode === "signin" && /confirm your email/i.test(result.message ?? ""));
       return;
     }
@@ -130,7 +138,7 @@ function AuthScreen() {
     const result = await sendPasswordReset(email);
     setBusy(false);
     if (result.ok) setInfo(result.message ?? null);
-    else setError(result.message ?? "Could not send the reset link");
+    else fail(result.message ?? "Could not send the reset link");
   };
 
   const resend = async () => {
@@ -139,7 +147,7 @@ function AuthScreen() {
     const result = await resendConfirmation(email);
     setBusy(false);
     if (result.ok) setInfo(result.message ?? null);
-    else setError(result.message ?? "Could not send the email");
+    else fail(result.message ?? "Could not send the email");
   };
 
   const field =
@@ -166,6 +174,7 @@ function AuthScreen() {
           </div>
 
           <form
+            ref={formRef}
             onSubmit={submit}
             className="p-5 rounded-3xl bg-neutral-900/80 border border-neutral-800 shadow-2xl space-y-3"
           >
@@ -230,7 +239,18 @@ function AuthScreen() {
               </label>
             )}
 
-            {error && <p className="text-xs text-red-400" role="alert">{error}</p>}
+            {error && (
+              <motion.p
+                key={error}
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.2, ease: IOS_EASE }}
+                className="text-xs text-red-400"
+                role="alert"
+              >
+                {error}
+              </motion.p>
+            )}
             {info && <p className="text-xs text-emerald-400" role="status">{info}</p>}
             {canResend && (
               <button
@@ -308,13 +328,18 @@ function NewPasswordScreen({ email }: { email: string }) {
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const fail = (message: string) => {
+    setError(message);
+    shake(formRef.current);
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (busy) return;
     const problem = checkNewPassword(password, repeat);
     if (problem) {
-      setError(problem);
+      fail(problem);
       return;
     }
     setBusy(true);
@@ -322,7 +347,7 @@ function NewPasswordScreen({ email }: { email: string }) {
     const result = await updatePassword(password);
     setBusy(false);
     // On success the context leaves recovery mode and the app opens.
-    if (!result.ok) setError(result.message ?? "Could not change the password");
+    if (!result.ok) fail(result.message ?? "Could not change the password");
   };
 
   const field =
@@ -345,6 +370,7 @@ function NewPasswordScreen({ email }: { email: string }) {
           </div>
 
           <form
+            ref={formRef}
             onSubmit={submit}
             className="p-5 rounded-3xl bg-neutral-900/80 border border-neutral-800 shadow-2xl space-y-3"
           >
@@ -377,7 +403,18 @@ function NewPasswordScreen({ email }: { email: string }) {
               />
             </label>
 
-            {error && <p className="text-xs text-red-400" role="alert">{error}</p>}
+            {error && (
+              <motion.p
+                key={error}
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.2, ease: IOS_EASE }}
+                className="text-xs text-red-400"
+                role="alert"
+              >
+                {error}
+              </motion.p>
+            )}
 
             <motion.button
               type="submit"

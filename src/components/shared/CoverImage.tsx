@@ -55,6 +55,7 @@ export function CoverImage({
   placeholderTint?: string;
 }) {
   const [index, setIndex] = useState(0);
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const [saved, setSaved] = useState<CoverLookup>(() => store.lookupCoverNow(urls));
   const urlsKey = urls?.join("|") ?? "";
   const startsOnWeb = saved.kind === "web";
@@ -82,6 +83,7 @@ export function CoverImage({
   }, [urlsKey, startsOnWeb, store]);
 
   if (saved.kind === "saved") {
+    // A copy on this device opens almost at once, so it only gets the soft fade, no skeleton.
     return (
       // eslint-disable-next-line @next/next/no-img-element -- a blob: URL of the copy saved on this device
       <img
@@ -92,7 +94,7 @@ export function CoverImage({
           void store.dropSavedCover(saved.url);
           setSaved({ kind: "web" });
         }}
-        className={cn("object-cover bg-neutral-900", className)}
+        className={cn("object-cover bg-neutral-900 fs-reveal", className)}
       />
     );
   }
@@ -103,20 +105,26 @@ export function CoverImage({
   const url = urls?.[index];
   if (!url) return <CoverPlaceholder title={title} className={className} tint={placeholderTint} />;
 
+  // Skeleton loader and reveal: a shimmering shape while the cover downloads, then the picture
+  // fades in from a soft blur.
+  const isLoaded = loadedUrl === url;
   return (
-    // eslint-disable-next-line @next/next/no-img-element -- covers come from other sites, so next/image would need every host listed
-    <img
-      src={url}
-      alt={`${title} cover`}
-      loading="lazy"
-      decoding="async"
-      referrerPolicy="no-referrer"
-      onLoad={() => {
-        if (saveCopy) store.saveCoverInBackground(url);
-      }}
-      onError={() => setIndex((i) => i + 1)}
-      className={cn("object-cover bg-neutral-900", className)}
-    />
+    <span className={cn("relative block overflow-hidden", !isLoaded && "fs-skeleton", className)}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- covers come from other sites, so next/image would need every host listed */}
+      <img
+        src={url}
+        alt={`${title} cover`}
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onLoad={() => {
+          setLoadedUrl(url);
+          if (saveCopy) store.saveCoverInBackground(url);
+        }}
+        onError={() => setIndex((i) => i + 1)}
+        className={cn("absolute inset-0 w-full h-full object-cover", isLoaded ? "fs-reveal" : "opacity-0")}
+      />
+    </span>
   );
 }
 

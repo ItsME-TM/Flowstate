@@ -10,7 +10,6 @@ import {
   Loader2,
   Plus,
   RefreshCw,
-  Search,
   Star,
   Trash2,
   Trophy,
@@ -24,6 +23,8 @@ import { IOS_EASE, SPRING_BOUNCE, SPRING_SHEET } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 import { coverUrlsInUse, gameCoverStore } from "@/lib/coverCache";
 import { CoverImage } from "@/components/shared/CoverImage";
+import { SearchField, TiltCard } from "@/components/shared/Effects";
+import { fireConfetti } from "@/lib/effects";
 import { AppSwitcher } from "@/components/AppSwitcher";
 import type { AppView } from "@/lib/subApps";
 import { useGamesCloudSync } from "./useGamesCloudSync";
@@ -80,6 +81,8 @@ function GameCard({
       transition={{ duration: 0.22, ease: IOS_EASE }}
       className="relative"
     >
+      {/* 3D tilt follows the mouse on a computer; on a phone the cover just presses in when tapped. */}
+      <TiltCard>
       <button
         type="button"
         onClick={onOpen}
@@ -116,6 +119,7 @@ function GameCard({
           )}
         </div>
       </button>
+      </TiltCard>
       {game.status === "playing" && (
         <motion.button
           type="button"
@@ -808,6 +812,8 @@ export function GamesApp({ onSwitchApp }: GamesAppProps) {
       )
     );
     setFinishingId(null);
+    // Confetti burst: something finished is worth a small celebration.
+    fireConfetti();
   };
 
   const syncNote = !cloudSync.isSignedIn
@@ -881,15 +887,12 @@ export function GamesApp({ onSwitchApp }: GamesAppProps) {
                 </button>
               ))}
             </div>
-            <div className="relative flex-1">
-              <Search className="w-3.5 h-3.5 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search your games"
-                className="w-full pl-8 pr-3 py-2.5 rounded-xl bg-neutral-900 border border-neutral-800 text-xs text-white placeholder:text-neutral-600 focus:outline-none focus:border-violet-500"
-              />
-            </div>
+            <SearchField
+              value={query}
+              onChange={setQuery}
+              placeholder="Search your games"
+              focusClass="focus:border-violet-500"
+            />
           </div>
 
           {/* Grid */}

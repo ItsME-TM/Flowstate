@@ -7,6 +7,7 @@ import type { DetailFact, TrendDetails, TrendItem } from "@/lib/trending";
 import { SPRING_SHEET } from "@/lib/animations";
 import { Portal } from "@/components/Portal";
 import { cn } from "@/lib/utils";
+import { LikeBurst } from "@/components/shared/Effects";
 
 // Details already read this session, so opening an item again is instant.
 const memo = new Map<string, TrendDetails>();
@@ -122,7 +123,9 @@ export function DetailSheet({
               aria-label={saved ? "Remove from saved" : "Save"}
               className={cn("p-2 rounded-full hover:bg-neutral-800", saved ? "text-pink-400" : "text-neutral-400")}
             >
-              <Heart className={cn("w-4 h-4", saved && "fill-current")} />
+              <LikeBurst active={saved} sparkClassName="bg-pink-400">
+                <Heart className={cn("w-4 h-4 transition-colors", saved && "fill-current")} />
+              </LikeBurst>
             </button>
             <button type="button" onClick={onClose} className="p-2 rounded-full text-neutral-400 hover:bg-neutral-800" aria-label="Close">
               <X className="w-4 h-4" />
@@ -156,7 +159,7 @@ export function DetailSheet({
                         className={cn(
                           "relative rounded-2xl overflow-hidden border border-neutral-800 flex-shrink-0 bg-neutral-800",
                           poster ? "w-28 aspect-[2/3]" : "w-full h-48",
-                          !imgLoaded && "animate-pulse"
+                          !imgLoaded && "fs-skeleton"
                         )}
                       >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -166,8 +169,8 @@ export function DetailSheet({
                           onLoad={() => setImgLoaded(true)}
                           onError={() => setImgFailed(true)}
                           className={cn(
-                            "absolute inset-0 w-full h-full object-cover transition-opacity duration-300",
-                            imgLoaded ? "opacity-100" : "opacity-0"
+                            "absolute inset-0 w-full h-full object-cover",
+                            imgLoaded ? "fs-reveal" : "opacity-0"
                           )}
                         />
                       </div>

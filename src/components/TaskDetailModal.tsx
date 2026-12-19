@@ -7,7 +7,6 @@ import {
   Play,
   Trash2,
   Sparkles,
-  Check,
   Plus,
   Clock,
   Calendar,
@@ -30,6 +29,8 @@ import { useFlowState } from "@/context/FlowStateContext";
 import { useVisualViewportStyle, scrollFocusedIntoView } from "@/lib/useVisualViewport";
 import { IOS_EASE, modalVariants, SPRING_BOUNCE } from "@/lib/animations";
 import { callAi } from "@/lib/aiClient";
+import { cn } from "@/lib/utils";
+import { DrawnCheck, Swap } from "@/components/shared/Effects";
 
 interface TaskDetailModalProps {
   task: Task | null;
@@ -600,7 +601,11 @@ export function TaskDetailModal({
                     className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gradient-to-r from-red-500/20 to-amber-500/20 border border-red-500/30 text-red-400 text-xs font-semibold hover:bg-red-500/30 transition-all"
                   >
                     <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                    <span>{isGeneratingAssist ? "Splitting..." : "AI Assist"}</span>
+                    <Swap swapKey={isGeneratingAssist ? "busy" : "idle"}>
+                      <span className={cn(isGeneratingAssist && "fs-shimmer-text")}>
+                        {isGeneratingAssist ? "Splitting..." : "AI Assist"}
+                      </span>
+                    </Swap>
                   </motion.button>
                 </div>
 
@@ -626,7 +631,7 @@ export function TaskDetailModal({
                               : "border-neutral-600"
                           }`}
                         >
-                          {sub.isCompleted && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                          <DrawnCheck checked={sub.isCompleted} className="w-3 h-3" />
                         </motion.div>
                         <span
                           className={`truncate transition-colors ${

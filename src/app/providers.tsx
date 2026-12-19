@@ -7,6 +7,7 @@ import { AccessProvider } from "@/context/AccessContext";
 import { useStandaloneViewportFix } from "@/lib/useStandaloneViewportFix";
 import { useServiceWorker } from "@/lib/useServiceWorker";
 import { OfflineStatus } from "@/components/OfflineStatus";
+import { MotionConfig } from "framer-motion";
 
 /** Client providers shared by every route, so sign-in covers the whole app. */
 export function Providers({ children }: { children: React.ReactNode }) {
@@ -16,11 +17,14 @@ export function Providers({ children }: { children: React.ReactNode }) {
   // Offline support: the app shell is saved on the phone so it opens with no connection.
   useServiceWorker();
   return (
+    // Reduce Motion on the phone turns off framer-motion's movement everywhere (fades still run).
+    <MotionConfig reducedMotion="user">
     <AuthProvider>
       <OfflineStatus />
       <AuthGate>
         <AccessProvider>{children}</AccessProvider>
       </AuthGate>
     </AuthProvider>
+    </MotionConfig>
   );
 }

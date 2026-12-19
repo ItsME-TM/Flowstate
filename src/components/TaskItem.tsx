@@ -1,12 +1,11 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Calendar,
   Clock,
   Play,
   Trash2,
-  Check,
   CheckSquare,
   Flag,
   Repeat,
@@ -18,6 +17,11 @@ import { formatFriendlyDate, isDateOverdue } from "@/lib/storage";
 import { describeRecurrence } from "@/lib/recurrence";
 import { formatTime12 } from "@/lib/taskTime";
 import { IOS_EASE, SPRING_BOUNCE } from "@/lib/animations";
+import { prefersReducedMotion } from "@/lib/effects";
+import { DrawnCheck, SuccessRing } from "@/components/shared/Effects";
+
+/** How long the tick shows before a finished task leaves the list. */
+const CHECK_HOLD_MS = 380;
 
 interface TaskItemProps {
   task: Task;
@@ -39,6 +43,41 @@ export const TaskItem = React.memo(function TaskItem({
   const isOverdue = !task.isCompleted && isDateOverdue(task.dueDate);
   const completedSubtasks = task.subtasks?.filter((s) => s.isCompleted).length || 0;
   const totalSubtasks = task.subtasks?.length || 0;
+
+  // Checkbox check + success check: ticking a task draws the tick and pops a ring first, then the
+  // task is marked done a moment later, so the tick is seen before the row leaves the list.
+  const [celebrating, setCelebrating] = useState(false);
+  const pendingRef = useRef<number | null>(null);
+  const onToggleRef = useRef(onToggle);
+  useEffect(() => {
+    onToggleRef.current = onToggle;
+  }, [onToggle]);
+  // If the row goes away before the tick finishes (another screen opened), still mark it done.
+  useEffect(
+    () => () => {
+      if (pendingRef.current !== null) {
+        window.clearTimeout(pendingRef.current);
+        pendingRef.current = null;
+        onToggleRef.current();
+      }
+    },
+    []
+  );
+
+  const handleToggle = () => {
+    if (pendingRef.current !== null) return;
+    if (task.isCompleted || prefersReducedMotion()) {
+      onToggle();
+      return;
+    }
+    setCelebrating(true);
+    pendingRef.current = window.setTimeout(() => {
+      pendingRef.current = null;
+      setCelebrating(false);
+      onToggleRef.current();
+    }, CHECK_HOLD_MS);
+  };
+  const showChecked = task.isCompleted || celebrating;
 
   const priorityColor = {
     1: "text-red-500 fill-red-500/20",
@@ -66,15 +105,19 @@ export const TaskItem = React.memo(function TaskItem({
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
-          onToggle();
+          handleToggle();
         }}
         className="w-10 h-10 -m-2.5 flex items-center justify-center flex-shrink-0 rounded-full active:scale-90 transition-transform"
         aria-label={task.isCompleted ? "Mark incomplete" : "Mark complete"}
       >
-        <span
+        <motion.span
+          animate={celebrating ? { scale: [1, 1.22, 1] } : { scale: 1 }}
+          transition={{ duration: 0.34, ease: IOS_EASE }}
           className={cn(
-            "w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors duration-200",
-            task.isCompleted
+            "relative w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors duration-200",
+            celebrating
+              ? "bg-emerald-500 border-emerald-500 text-white"
+              : task.isCompleted
               ? "bg-neutral-700 border-neutral-700 text-white"
               : isOverdue
               ? "border-red-500/80 hover:border-red-400 hover:bg-red-500/10"
@@ -85,12 +128,13 @@ export const TaskItem = React.memo(function TaskItem({
               : "border-neutral-500 hover:border-neutral-300 hover:bg-neutral-500/10"
           )}
         >
-          {task.isCompleted ? (
-            <Check className="w-3 h-3 stroke-[3]" />
+          <SuccessRing show={celebrating} />
+          {showChecked ? (
+            <DrawnCheck checked animateIn={celebrating} className="w-3.5 h-3.5" />
           ) : isOverdue ? (
             <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
           ) : null}
-        </span>
+        </motion.span>
       </button>
 
       {/* Main Content */}
@@ -99,7 +143,7 @@ export const TaskItem = React.memo(function TaskItem({
           <p
             className={cn(
               "text-[15px] font-normal leading-snug tracking-tight truncate text-white transition-all duration-300",
-              task.isCompleted && "line-through text-neutral-500"
+              showChecked && "line-through text-neutral-500"
             )}
           >
             {task.title}

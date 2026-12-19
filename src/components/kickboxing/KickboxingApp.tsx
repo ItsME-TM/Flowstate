@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   Flame,
@@ -31,6 +31,8 @@ import { LESSON_MET, TIMER_WORKOUT_MET, caloriesFor, caloriesFromMetSeconds } fr
 import { IOS_EASE, SPRING_BOUNCE } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 import { AppSwitcher } from "@/components/AppSwitcher";
+import { PopNumber } from "@/components/shared/Effects";
+import { fireConfetti } from "@/lib/effects";
 import type { AppView } from "@/lib/subApps";
 
 type DojoTab = "today" | "progress" | "path" | "train" | "moves";
@@ -92,10 +94,27 @@ export function KickboxingApp({ onSwitchApp }: KickboxingAppProps) {
   }, [progress, loaded]);
 
   const cloudSync = useKickboxingCloudSync(progress, setProgress, loaded);
+
+  // Confetti burst for a new belt or for reaching today's XP goal, only right after training here
+  // (not when the cloud brings in progress from another device).
+  const celebrateNext = useRef(false);
+  const lastProgress = useRef(progress);
+  useEffect(() => {
+    const before = lastProgress.current;
+    lastProgress.current = progress;
+    if (!celebrateNext.current) return;
+    celebrateNext.current = false;
+    const goal = progress.dailyGoalXp || 60;
+    const newBelt = getBeltRank(progress.xp).name !== getBeltRank(before.xp).name && progress.xp > before.xp;
+    const reachedGoal = before.dailyXp < goal && progress.dailyXp >= goal;
+    if (newBelt) fireConfetti({ count: 70 });
+    else if (reachedGoal) fireConfetti();
+  }, [progress]);
   const exerciseCatalog = useExerciseCatalog();
 
   const awardActivity = useCallback(
     (updater: (prev: KickboxingProgress) => KickboxingProgress) => {
+      celebrateNext.current = true;
       setProgress((prev) => {
         const today = getFormattedDate(0);
         const yesterday = getFormattedDate(-1);
@@ -277,7 +296,9 @@ export function KickboxingApp({ onSwitchApp }: KickboxingAppProps) {
                 {belt.name}
               </p>
               <div className="flex items-center justify-between text-[11px] text-neutral-400 font-mono">
-                <span>{progress.xp} XP</span>
+                <span>
+                  <PopNumber value={progress.xp} /> XP
+                </span>
                 <span>{progress.streakDays}d streak</span>
               </div>
             </div>
@@ -318,11 +339,13 @@ export function KickboxingApp({ onSwitchApp }: KickboxingAppProps) {
         <div className="flex items-center gap-1.5 flex-shrink-0">
           <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs font-mono font-bold">
             <Flame className="w-3.5 h-3.5 fill-current text-red-400" />
-            <span>{progress.streakDays}d</span>
+            <span>
+              <PopNumber value={progress.streakDays} />d
+            </span>
           </div>
           <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-neutral-900 border border-neutral-800 text-white text-xs font-mono font-bold">
             <Trophy className="w-3.5 h-3.5 text-amber-400" />
-            <span>{progress.xp}</span>
+            <PopNumber value={progress.xp} />
           </div>
           <AppSwitcher current="kickboxing" onSelect={onSwitchApp} />
         </div>
@@ -338,7 +361,7 @@ export function KickboxingApp({ onSwitchApp }: KickboxingAppProps) {
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-neutral-300">Daily Training Goal</span>
                   <span className="font-mono font-bold text-white">
-                    {progress.dailyXp}/{progress.dailyGoalXp} XP ({dailyPct}%)
+                    <PopNumber value={progress.dailyXp} />/{progress.dailyGoalXp} XP ({dailyPct}%)
                   </span>
                 </div>
                 <div className="h-2 w-full rounded-full bg-neutral-800 overflow-hidden">

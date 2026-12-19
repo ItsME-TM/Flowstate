@@ -276,7 +276,7 @@ export function LessonModal({
                       <span>Start {lesson.drillSeconds}s Drill</span>
                     </motion.button>
                   ) : (
-                    <p className="text-xs text-emerald-400 font-semibold animate-pulse">
+                    <p className="text-xs text-emerald-400 font-semibold fs-shimmer-text">
                       Keep moving — snap punches back to your guard!
                     </p>
                   )}
