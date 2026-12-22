@@ -222,6 +222,7 @@ Data is cached in the browser and synced to Supabase when you are signed in, so 
 
 1. Create a Supabase project and copy the **Project URL** and **anon public key** (Project Settings → API).
 2. Open **SQL Editor → New query**, paste the contents of [`supabase/schema.sql`](supabase/schema.sql) and run it. This creates the tables with per-user Row Level Security.
+   If your tables are older, also run [`supabase/edit_times.sql`](supabase/edit_times.sql) once: it gives tasks changed by the Telegram bot an edit time, so the newer of two edits wins.
    Then run [`supabase/exercises_seed.sql`](supabase/exercises_seed.sql) to load the exercise library (safe to re-run). To change exercises, edit [`src/data/exercises.json`](src/data/exercises.json) and run `node scripts/generate-exercise-seed.mjs`, or add rows directly in the `exercises` table: the app picks them up on next launch.
 3. Keep **Authentication → Sign In / Providers → Email → "Confirm email"** on, so nobody can sign up with someone else's address. Set **Minimum password length** to 8 there (the app asks for 8 on new passwords).
 4. In Vercel add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (the older name `NEXT_PUBLIC_SUPABASE_ANON_KEY` also works), then **redeploy** (these values are baked in at build time).
@@ -265,7 +266,7 @@ DATABASE_URL=postgresql://user:pass@ep-xyz.region.neon.tech/flowstate?sslmode=re
 # Optional: AI Brain Dump & Goal Breakdown via OpenRouter
 # (Supports Gemini 2.0 Flash, Claude 3.5 Sonnet, GPT-4o-mini, DeepSeek, Llama 3)
 OPENROUTER_API_KEY=sk-or-v1-your-key-here
-OPENROUTER_MODEL=google/gemini-2.0-flash-001
+OPENROUTER_MODEL=google/gemini-3.5-flash-lite
 
 # Optional: Phone notifications (npx web-push generate-vapid-keys)
 NEXT_PUBLIC_VAPID_PUBLIC_KEY=your-public-key

@@ -124,10 +124,12 @@ export function useEntryCloudSync<T extends SyncedEntry>(
   // Upload unsaved changes before the account signs out.
   useEffect(() => {
     if (!isCloudReady || !userId) return;
-    return registerSignOutHandler(async () => {
-      if (!hasPendingPush.current) return;
-      hasPendingPush.current = false;
-      await sync.push(entriesRef.current, userId);
+    return registerSignOutHandler({
+      upload: async () => {
+        if (!hasPendingPush.current) return;
+        await sync.push(entriesRef.current, userId);
+        hasPendingPush.current = false;
+      },
     });
   }, [isCloudReady, userId, registerSignOutHandler, sync]);
 

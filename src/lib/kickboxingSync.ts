@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { stableStringify, writeSyncBase } from "@/lib/syncBase";
 import { mergeWorkoutLogs } from "@/lib/workoutLog";
 import type { KickboxingProgress, WorkoutKind, WorkoutLogEntry } from "@/types/kickboxing";
 
@@ -115,6 +116,9 @@ export async function pushKickboxingProgress(progress: KickboxingProgress, userI
     if (error) throw error;
     chunk.forEach((entry) => pushedLogIds.add(entry.id));
   }
+
+  // Remember what was uploaded, so signing out can tell whether anything is still only on this device.
+  writeSyncBase("kickboxing", userId, new Map([["progress", stableStringify({ id: "progress", ...progress })]]));
 }
 
 /**

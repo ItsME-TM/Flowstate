@@ -10,6 +10,8 @@ const MAX_TEXT = 6000;
 const MAX_TITLE = 300;
 const MAX_NOTES = 2000;
 const MAX_OUTPUT_TOKENS = 800;
+// Tried in order when the chosen model is down or retired; the last always points at the newest Flash.
+const BACKUP_MODELS = ["google/gemini-3.5-flash-lite", "~google/gemini-flash-latest"];
 
 async function callerMayUseAi(req: Request): Promise<boolean> {
   const token = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
@@ -66,7 +68,7 @@ export async function POST(req: Request) {
     const notes = clip(body?.notes, MAX_NOTES);
 
     // Allow user to configure custom model via env var, default to fast & cheap text model
-    const model = process.env.OPENROUTER_MODEL || "google/gemini-2.0-flash-001";
+    const model = process.env.OPENROUTER_MODEL || BACKUP_MODELS[0];
 
     let systemPrompt = "";
     let userPrompt = "";
@@ -132,6 +134,7 @@ Keep each subtask concise, highly specific, and manageable in 15-45 minutes. Do 
       },
       body: JSON.stringify({
         model,
+        models: [...new Set([model, ...BACKUP_MODELS])],
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },

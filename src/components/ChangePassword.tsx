@@ -86,7 +86,7 @@ export function ChangePassword({ email }: { email: string }) {
         className={input}
       />
       {!sessionLive && (
-        <p className="text-[11px] text-amber-400">You're offline. Connect to the internet to change your password.</p>
+        <p className="text-[11px] text-amber-400">You&apos;re offline. Connect to the internet to change your password.</p>
       )}
       {error && (
         <p className="text-[11px] text-red-400" role="alert">

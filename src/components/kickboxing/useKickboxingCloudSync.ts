@@ -130,10 +130,12 @@ export function useKickboxingCloudSync(
   // Upload a just-finished workout before the account signs out.
   useEffect(() => {
     if (!isCloudReady || !userId) return;
-    return registerSignOutHandler(async () => {
-      if (!hasPendingPush.current) return;
-      hasPendingPush.current = false;
-      await pushKickboxingProgress(progressRef.current, userId);
+    return registerSignOutHandler({
+      upload: async () => {
+        if (!hasPendingPush.current) return;
+        await pushKickboxingProgress(progressRef.current, userId);
+        hasPendingPush.current = false;
+      },
     });
   }, [isCloudReady, userId, registerSignOutHandler]);
 

@@ -113,7 +113,8 @@ export function PushCard() {
   }, []);
 
   useEffect(() => {
-    setSupport(pushSupport());
+    const frame = window.requestAnimationFrame(() => setSupport(pushSupport()));
+    return () => window.cancelAnimationFrame(frame);
   }, []);
 
   useEffect(() => {
