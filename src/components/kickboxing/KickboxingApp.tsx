@@ -16,7 +16,8 @@ import {
   BarChart3,
 } from "lucide-react";
 import { DailySessionResult, KickboxingProgress, Lesson, StanceMode } from "@/types/kickboxing";
-import { CURRICULUM_UNITS, getBeltRank } from "@/lib/kickboxingData";
+import { CURRICULUM_UNITS } from "@/lib/kickboxingData";
+import { getBeltRank } from "@/lib/kickboxingRanks";
 import { DEFAULT_KICKBOXING_PROGRESS, StorageService, getFormattedDate } from "@/lib/storage";
 import { LessonModal } from "./LessonModal";
 import { WorkoutTimerView } from "./WorkoutTimerView";

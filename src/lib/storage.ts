@@ -1,11 +1,12 @@
-import { Task, Project, ActivityLog, Page, PropertyDef, Block, TaskStatus } from "@/types/flowstate";
+import { Task, Project, ActivityLog, Page, PropertyDef, Block, TaskStatus, FocusSessionState } from "@/types/flowstate";
 import type { KickboxingProgress } from "@/types/kickboxing";
 import type { GameEntry } from "@/types/games";
 import type { BookEntry } from "@/types/books";
 import type { LinkEntry } from "@/types/links";
+import { parseSession } from "@/lib/focusTimer";
 import { clearSyncBases } from "@/lib/syncBase";
 
-const STORAGE_KEYS = {
+export const STORAGE_KEYS = {
   TASKS: "flowstate_tasks_v1",
   PROJECTS: "flowstate_projects_v1",
   ACTIVITY_LOGS: "flowstate_activity_logs_v1",
@@ -15,6 +16,8 @@ const STORAGE_KEYS = {
   GAMES: "flowstate_games_v1",
   BOOKS: "flowstate_books_v1",
   LINKS: "flowstate_links_v1",
+  /** The running focus session, so a reload or a closed app doesn't lose it. */
+  FOCUS: "flowstate_focus_session_v1",
   /** Supabase user id whose data the cache above holds (unset = data made offline, not yet synced). */
   OWNER: "flowstate_cache_owner_v1",
 };
@@ -324,6 +327,25 @@ export class StorageService {
     } catch (e) {
       console.error("Backup import error:", e);
       return false;
+    }
+  }
+
+  static getFocusSession(): FocusSessionState | null {
+    if (typeof window === "undefined") return null;
+    try {
+      return parseSession(localStorage.getItem(STORAGE_KEYS.FOCUS));
+    } catch {
+      return null;
+    }
+  }
+
+  static saveFocusSession(session: FocusSessionState | null): void {
+    if (typeof window === "undefined") return;
+    try {
+      if (session) localStorage.setItem(STORAGE_KEYS.FOCUS, JSON.stringify(session));
+      else localStorage.removeItem(STORAGE_KEYS.FOCUS);
+    } catch {
+      /* storage full or blocked: the timer still runs, it just won't survive a reload */
     }
   }
 

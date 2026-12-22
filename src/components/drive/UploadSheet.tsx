@@ -61,8 +61,11 @@ function UploadThumb({ file }: { file: File }) {
   useEffect(() => {
     if (!canShow) return;
     const made = URL.createObjectURL(file);
-    setUrl(made);
-    return () => URL.revokeObjectURL(made);
+    const frame = window.requestAnimationFrame(() => setUrl(made));
+    return () => {
+      window.cancelAnimationFrame(frame);
+      URL.revokeObjectURL(made);
+    };
   }, [file, canShow]);
 
   return (

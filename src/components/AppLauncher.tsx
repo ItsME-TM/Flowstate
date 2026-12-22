@@ -8,7 +8,7 @@ import { StorageService, getFormattedDate } from "@/lib/storage";
 import { useAuth } from "@/context/AuthContext";
 import { getEntryCalories } from "@/lib/calories";
 import { getWeekStart } from "@/lib/progressStats";
-import { getBeltRank } from "@/lib/kickboxingData";
+import { getBeltRank } from "@/lib/kickboxingRanks";
 import { IOS_EASE } from "@/lib/animations";
 
 interface AppLauncherProps {

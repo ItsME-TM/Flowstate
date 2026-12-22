@@ -21,26 +21,24 @@ import { PageView } from "@/components/PageView";
 import { UndoToast } from "@/components/UndoToast";
 import { ReminderBanner } from "@/components/ReminderBanner";
 import { SettingsSheet } from "@/components/SettingsSheet";
-import { KickboxingApp } from "@/components/kickboxing/KickboxingApp";
-import { GamesApp } from "@/components/games/GamesApp";
-import { BooksApp } from "@/components/books/BooksApp";
-import { LinksApp } from "@/components/links/LinksApp";
-import { TrendingApp } from "@/components/trending/TrendingApp";
 import { AppLauncher } from "@/components/AppLauncher";
 import { isAppView, type AppView } from "@/lib/subApps";
 import { useAccess } from "@/context/AccessContext";
 import { AccessSplash, NoAccessScreen } from "@/components/AccessScreens";
-import { AdminApp } from "@/components/AdminApp";
+import { loadAdmin, loadBooks, loadGames, loadKickboxing, loadLinks, loadMasterDrive, loadTrending, preloadApps } from "@/lib/lazyApps";
 import { adminHref, adminTabFromParams, type AdminTab } from "@/lib/adminRoute";
 import { FlowStateProvider, useFlowState } from "@/context/FlowStateContext";
 import { isDateOverdue } from "@/lib/storage";
 import { TAB_TRANSITION } from "@/lib/animations";
 
-// Master Drive is loaded only when opened, so it adds nothing to the rest of Flow State.
-const MasterDriveApp = dynamic(() => import("@/components/drive/MasterDriveApp").then((m) => m.MasterDriveApp), {
-  ssr: false,
-  loading: () => <AccessSplash />,
-});
+// Each app is loaded only when opened, so it adds nothing to the start of Flow State.
+const KickboxingApp = dynamic(() => loadKickboxing().then((m) => m.KickboxingApp), { ssr: false, loading: AccessSplash });
+const GamesApp = dynamic(() => loadGames().then((m) => m.GamesApp), { ssr: false, loading: AccessSplash });
+const BooksApp = dynamic(() => loadBooks().then((m) => m.BooksApp), { ssr: false, loading: AccessSplash });
+const LinksApp = dynamic(() => loadLinks().then((m) => m.LinksApp), { ssr: false, loading: AccessSplash });
+const TrendingApp = dynamic(() => loadTrending().then((m) => m.TrendingApp), { ssr: false, loading: AccessSplash });
+const MasterDriveApp = dynamic(() => loadMasterDrive().then((m) => m.MasterDriveApp), { ssr: false, loading: AccessSplash });
+const AdminApp = dynamic(() => loadAdmin().then((m) => m.AdminApp), { ssr: false, loading: AccessSplash });
 
 function FlowStateApp() {
   const {
@@ -106,6 +104,8 @@ function FlowStateApp() {
   const [adminTab, setAdminTab] = useState<AdminTab>(initialAdminTab ?? "users");
   // Which apps this account may use (the admin picks them in Admin > Users).
   const access = useAccess();
+  const { ready: accessReady, apps: allowedApps } = access;
+  useEffect(() => (accessReady ? preloadApps(allowedApps) : undefined), [accessReady, allowedApps]);
 
   // Keep the address on the open Admin section (this also turns an old ?mode=users link into
   // ?mode=admin&tab=users), and drop it again on leaving Admin so a reload doesn't reopen it.

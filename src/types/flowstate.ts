@@ -80,6 +80,7 @@ export interface Task {
   recurrence?: Recurrence; // repeat rule; completing the task spawns the next occurrence
   recurrenceNextId?: string; // id of the occurrence spawned when this one was completed
   createdAt: string; // ISO string
+  updatedAt?: string; // ISO string; last edit, so the newer of two devices' edits wins
   completedAt?: string; // ISO string
   telegramReminders?: boolean; // Telegram due-date reminders for this one task, outside a Telegram project
   telegramMuted?: boolean; // "Turn off reminders" for this task (Telegram bot); the project's reminders stay on
@@ -97,6 +98,7 @@ export interface Project {
   isFavorite?: boolean;
   telegramReminders?: boolean; // send Telegram reminders for this project's due dates (see supabase/telegram_reminders.sql)
   createdAt: string;
+  updatedAt?: string; // last edit, like Task.updatedAt
 }
 
 export type ActivityActionType =
@@ -144,6 +146,7 @@ export interface FocusSessionState {
   isRunning: boolean;
   isPaused: boolean;
   elapsedSeconds: number;
+  endsAt?: number; // while running: when it reaches zero (ms since 1970), see lib/focusTimer.ts
 }
 
 export type ViewMode = "list" | "calendar";

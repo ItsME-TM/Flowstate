@@ -31,3 +31,6 @@ yarn-error.log*
 
 # graphify
 graphify-out/
+
+# typescript
+*.tsbuildinfo

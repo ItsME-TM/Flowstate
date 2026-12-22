@@ -42,10 +42,21 @@ interface RambleModalProps {
   ) => void;
 }
 
+/** The parts of the browser's speech recognition used here (TypeScript has no types for it). */
+interface SpeechRecognizer {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: ((event: unknown) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
 export function RambleModal({
   isOpen,
   onClose,
-  projects,
   onBatchAdd,
 }: RambleModalProps) {
   const vvStyle = useVisualViewportStyle(isOpen);
@@ -53,14 +64,13 @@ export function RambleModal({
   const [transcript, setTranscript] = useState("");
   const [isParsing, setIsParsing] = useState(false);
   const [extractedTasks, setExtractedTasks] = useState<ExtractedTaskItem[]>([]);
-  const [speechSupported, setSpeechSupported] = useState(true);
-  const recognitionRef = useRef<any>(null);
+  const recognitionRef = useRef<SpeechRecognizer | null>(null);
 
   // Initialize Web Speech API
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const SpeechRecognition =
-        (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      const speechWindow = window as unknown as Record<string, (new () => SpeechRecognizer) | undefined>;
+      const SpeechRecognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
 
       if (SpeechRecognition) {
         const recognition = new SpeechRecognition();
@@ -68,7 +78,7 @@ export function RambleModal({
         recognition.interimResults = true;
         recognition.lang = "en-US";
 
-        recognition.onresult = (event: any) => {
+        recognition.onresult = (event) => {
           let currentTranscript = "";
           for (let i = 0; i < event.results.length; i++) {
             currentTranscript += event.results[i][0].transcript + " ";
@@ -76,7 +86,7 @@ export function RambleModal({
           setTranscript(currentTranscript.trim());
         };
 
-        recognition.onerror = (err: any) => {
+        recognition.onerror = (err) => {
           console.warn("Speech recognition error:", err);
           setIsRecording(false);
         };
@@ -86,8 +96,6 @@ export function RambleModal({
         };
 
         recognitionRef.current = recognition;
-      } else {
-        setSpeechSupported(false);
       }
     }
   }, []);

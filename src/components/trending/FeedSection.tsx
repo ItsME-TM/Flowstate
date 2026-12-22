@@ -126,9 +126,11 @@ export function FeedSection({
 
   // New section: reset the filter, and load when there's nothing yet or the list is old.
   useEffect(() => {
-    const frame = window.requestAnimationFrame(() => setFilter("all"));
-    const entry = readJson<Cache>(CACHE_KEY, {})[section];
-    if (!entry || Date.now() - entry.fetchedAt > STALE_MS[section]) void load(section);
+    const frame = window.requestAnimationFrame(() => {
+      setFilter("all");
+      const entry = readJson<Cache>(CACHE_KEY, {})[section];
+      if (!entry || Date.now() - entry.fetchedAt > STALE_MS[section]) void load(section);
+    });
     return () => window.cancelAnimationFrame(frame);
   }, [section, load]);
 

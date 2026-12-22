@@ -5,6 +5,7 @@ import { isAuthRetryableFetchError, type User } from "@supabase/supabase-js";
 import { initialAuthLink, isCloudConfigured, supabase } from "@/lib/supabase";
 import { friendlyAuthError, hasAuthLinkDetails, stripAuthLinkDetails } from "@/lib/authLinks";
 import { StorageService } from "@/lib/storage";
+import { hasUnsyncedData } from "@/lib/unsyncedData";
 
 /**
  * One Supabase session for the whole app (Tasks, Kickboxing Dojo, every route).
@@ -25,7 +26,12 @@ export interface AuthResult {
 }
 
 /** Runs before sign-out, e.g. to upload unsaved changes and clear this account's local data. */
-export type SignOutHandler = () => Promise<void> | void;
+export interface SignOutHandler {
+  /** Upload what's waiting. Throws when it couldn't. */
+  upload: () => Promise<void> | void;
+  /** Forget this account's data on the screen, once signing out is certain. */
+  clear?: () => void;
+}
 
 interface AuthContextValue {
   cloudConfigured: boolean;
@@ -311,20 +317,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const dismissLinkError = useCallback(() => setLinkError(null), []);
 
+  const accountId = (user ?? provisionalUser)?.id ?? null;
   const signOut = useCallback(async () => {
-    for (const handler of [...signOutHandlers.current]) {
+    const handlers = [...signOutHandlers.current];
+    let uploadFailed = false;
+    for (const handler of handlers) {
       try {
-        await handler();
+        await handler.upload();
       } catch (error) {
-        console.error("Sign-out handler failed:", error);
+        uploadFailed = true;
+        console.error("Upload before sign-out failed:", error);
       }
     }
+    // Signing out clears this device, so say so while there's still something only this device has.
+    if (accountId && (uploadFailed || hasUnsyncedData(accountId))) {
+      const leave = window.confirm(
+        "Some changes on this device haven't been uploaded yet. If you sign out now, they will be lost.\n\nTo keep them, tap Cancel, connect to the internet and wait for the sync to finish.\n\nSign out anyway?"
+      );
+      if (!leave) return;
+    }
+    handlers.forEach((handler) => handler.clear?.());
     if (supabase) await supabase.auth.signOut();
     // Don't leave this account's tasks, pages or training data on the device for the next person.
     StorageService.clearAllLocalData();
     setUser(null);
     setProvisionalUser(null);
-  }, []);
+  }, [accountId]);
 
   const continueOffline = useCallback(() => {
     try {

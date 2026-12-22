@@ -139,3 +139,36 @@ export function mergeWithBase<T extends HasId>(base: SyncBase, local: T[], remot
 
   return { rows, keptLocalChanges };
 }
+
+/** How many rows on this device differ from what the server had at the last sync. */
+export function countUnsynced(base: SyncBase, local: HasId[]): number {
+  const ids = new Set(local.map((row) => row.id));
+  const edited = local.filter((row) => base.get(row.id) !== fingerprint(stableStringify(row))).length;
+  const deleted = [...base.keys()].filter((id) => !ids.has(id)).length;
+  return edited + deleted;
+}
+
+/**
+ * Give every added or edited row the time it was edited, so when two devices change the same row
+ * the newer edit wins. Untouched rows are returned as they are.
+ */
+export function stampEdits<T extends HasId & { updatedAt?: string }>(
+  prev: T[],
+  next: T[],
+  now: string = new Date().toISOString()
+): T[] {
+  if (prev === next) return next;
+  const before = new Map(prev.map((row) => [row.id, row]));
+  return next.map((row) => {
+    const old = before.get(row.id);
+    if (old === row || (old && stableStringify(old) === stableStringify(row))) return row;
+    return { ...row, updatedAt: now };
+  });
+}
+
+/** Whether the server's copy of a row was edited after this device's copy. */
+export function isNewer(remote: unknown, local: unknown): boolean {
+  const r = updatedAtOf(remote);
+  const l = updatedAtOf(local);
+  return !!r && !!l && r > l;
+}

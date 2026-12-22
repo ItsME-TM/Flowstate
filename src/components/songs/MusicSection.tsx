@@ -142,8 +142,11 @@ export function MusicSection({
 
   // Load the open tab when it has nothing yet or its list is old.
   useEffect(() => {
-    const entry = readJson<Cache>(CACHE_KEY, {})[tab];
-    if (!entry || Date.now() - entry.fetchedAt > STALE_MS) void load(tab);
+    const frame = window.requestAnimationFrame(() => {
+      const entry = readJson<Cache>(CACHE_KEY, {})[tab];
+      if (!entry || Date.now() - entry.fetchedAt > STALE_MS) void load(tab);
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [tab, load]);
 
   // One preview at a time; stop when leaving the app.

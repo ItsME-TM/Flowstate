@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { readSyncBase, stableStringify, writeSyncBase, type SyncBase } from "@/lib/syncBase";
+import { isNewer, readSyncBase, stableStringify, writeSyncBase, type SyncBase } from "@/lib/syncBase";
 
 export type CloudTable = "tasks" | "projects" | "pages" | "property_defs" | "activity_logs";
 
@@ -60,17 +60,41 @@ export function serializeAll<T extends HasId>(items: T[]): string {
   return JSON.stringify(items.map((i) => [i.id, stableStringify(i)]).sort());
 }
 
-/** Upload new/changed rows and delete rows that no longer exist locally. */
-export async function pushTable<T extends HasId>(table: CloudTable, items: T[], userId: string) {
-  if (!supabase) return;
+/**
+ * Upload new/changed rows and delete rows that no longer exist locally. With `checkNewer`, rows that
+ * another device edited more recently are left alone and returned, for the caller to show instead.
+ */
+export async function pushTable<T extends HasId>(
+  table: CloudTable,
+  items: T[],
+  userId: string,
+  checkNewer = false
+): Promise<T[]> {
+  if (!supabase) return [];
   const snap = snapshots[table];
   const next = new Map(items.map((i) => [i.id, stableStringify(i)]));
 
-  const changed = items.filter((i) => snap.get(i.id) !== next.get(i.id));
+  let changed = items.filter((i) => snap.get(i.id) !== next.get(i.id));
   const removed = [...snap.keys()].filter((id) => !next.has(id));
-  if (!changed.length && !removed.length) return;
+  if (!changed.length && !removed.length) return [];
 
+  const newer: T[] = [];
   try {
+    const known = checkNewer ? changed.filter((i) => snap.has(i.id)) : [];
+    for (let i = 0; i < known.length; i += CHUNK) {
+      const slice = new Map(known.slice(i, i + CHUNK).map((item) => [item.id, item]));
+      const { data, error } = await supabase.from(table).select("id,data").in("id", [...slice.keys()]);
+      if (error) throw error;
+      for (const row of (data || []) as { id: string; data: T }[]) {
+        const json = stableStringify(row.data);
+        if (json === snap.get(row.id) || !isNewer(row.data, slice.get(row.id))) continue;
+        newer.push(row.data);
+        snap.set(row.id, json);
+      }
+    }
+    const skip = new Set(newer.map((row) => row.id));
+    changed = changed.filter((i) => !skip.has(i.id));
+
     for (let i = 0; i < changed.length; i += CHUNK) {
       const slice = changed.slice(i, i + CHUNK);
       const { error } = await supabase.from(table).upsert(
@@ -96,4 +120,5 @@ export async function pushTable<T extends HasId>(table: CloudTable, items: T[], 
     // Save whatever reached the server, even if a later chunk failed.
     writeSyncBase(table, userId, snap);
   }
+  return newer;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useReducer, useRef } from "react";
 import {
   Task,
   Project,
@@ -20,7 +20,6 @@ import {
 import {
   StorageService,
   DEFAULT_PROJECTS,
-  DEFAULT_TASKS,
   DEFAULT_LOGS,
   DEFAULT_PAGES,
   DEFAULT_PROPERTIES,
@@ -28,7 +27,6 @@ import {
   newBlock,
   getFormattedDate,
   isDateOverdue,
-  isDateToday,
 } from "@/lib/storage";
 import { nextOccurrence, normalizeRecurrence, firstMatchingDate } from "@/lib/recurrence";
 import type { UndoToastItem } from "@/components/UndoToast";
@@ -45,7 +43,8 @@ import {
   serializeAll,
   type CloudTable,
 } from "@/lib/cloudSync";
-import { mergeWithBase } from "@/lib/syncBase";
+import { isNewer, mergeWithBase, stampEdits } from "@/lib/syncBase";
+import { extendSession, liveSession, pauseSession, resumeSession, startSession } from "@/lib/focusTimer";
 import { isOnlineNow, useOnline, useReconnectTick } from "@/lib/useOnline";
 
 export type { AuthResult } from "@/context/AuthContext";
@@ -163,14 +162,35 @@ interface FlowStateContextType {
   importBackup: (json: string) => boolean;
 }
 
+/**
+ * How a synced list changes: a new list or an updater is an edit made here, so the rows it touches
+ * get the time of the edit. `{ synced }` is data loaded from the device or the cloud, kept as it is.
+ */
+type RowsAction<T> = T[] | ((prev: T[]) => T[]) | { synced: T[] | ((prev: T[]) => T[]) };
+
+function rowsReducer<T extends { id: string; updatedAt?: string }>(prev: T[], action: RowsAction<T>): T[] {
+  if (typeof action === "function") return stampEdits(prev, action(prev));
+  if (Array.isArray(action)) return stampEdits(prev, action);
+  return typeof action.synced === "function" ? action.synced(prev) : action.synced;
+}
+
+/** Swap in rows that another device edited more recently. */
+function takeNewer<T extends { id: string }>(rows: T[], newer: T[]): T[] {
+  const byId = new Map(newer.map((row) => [row.id, row]));
+  return rows.map((row) => {
+    const other = byId.get(row.id);
+    return other && isNewer(other, row) ? other : row;
+  });
+}
+
 const FlowStateContext = createContext<FlowStateContextType | null>(null);
 
 export function FlowStateProvider({ children }: { children: React.ReactNode }) {
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [projects, setProjects] = useState<Project[]>(DEFAULT_PROJECTS);
+  const [tasks, setTasks] = useReducer(rowsReducer<Task>, []);
+  const [projects, setProjects] = useReducer(rowsReducer<Project>, DEFAULT_PROJECTS);
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>(DEFAULT_LOGS);
   const [isLoaded, setIsLoaded] = useState(false);
-  const [pages, setPages] = useState<Page[]>(DEFAULT_PAGES);
+  const [pages, setPages] = useReducer(rowsReducer<Page>, DEFAULT_PAGES);
   const [propertyDefs, setPropertyDefs] = useState<PropertyDef[]>(DEFAULT_PROPERTIES);
   const [activePageId, setActivePageId] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -255,17 +275,25 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
 
   // Initialize from storage on mount
   useEffect(() => {
-    const loadedProjects = StorageService.getProjects();
-    const loadedTasks = StorageService.getTasks();
-    const loadedLogs = StorageService.getActivityLogs();
-
-    setProjects(loadedProjects);
-    setTasks(loadedTasks);
-    setActivityLogs(loadedLogs);
-    setPages(StorageService.getPages());
-    setPropertyDefs(StorageService.getProperties());
-    setIsLoaded(true);
+    const frame = window.requestAnimationFrame(() => {
+      setProjects({ synced: StorageService.getProjects() });
+      setTasks({ synced: StorageService.getTasks() });
+      setActivityLogs(StorageService.getActivityLogs());
+      setPages({ synced: StorageService.getPages() });
+      setPropertyDefs(StorageService.getProperties());
+      const savedFocus = StorageService.getFocusSession();
+      if (savedFocus) {
+        setFocusSession(savedFocus);
+        setFocusMinimized(true);
+      }
+      setIsLoaded(true);
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, []);
+
+  useEffect(() => {
+    if (isLoaded) StorageService.saveFocusSession(focusSession);
+  }, [focusSession, isLoaded]);
 
   // Sync tasks changes to storage (debounced to keep typing/drag silky smooth)
   useEffect(() => {
@@ -367,12 +395,27 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
     const pagesSorted = [...mpg].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     const props = mpr.length ? mpr : DEFAULT_PROPERTIES;
 
-    if (serializeAll(mt) !== serializeAll(cur.tasks)) setTasks(byNewest(mt));
-    if (serializeAll(projectsSorted) !== serializeAll(cur.projects)) setProjects(projectsSorted);
-    if (serializeAll(mpg) !== serializeAll(cur.pages)) setPages(pagesSorted);
-    if (serializeAll(props) !== serializeAll(cur.propertyDefs)) setPropertyDefs(props);
-    if (serializeAll(mlg) !== serializeAll(cur.activityLogs)) setActivityLogs(byNewest(mlg));
+    const next = { ...cur };
+    if (serializeAll(mt) !== serializeAll(cur.tasks)) setTasks({ synced: (next.tasks = byNewest(mt)) });
+    if (serializeAll(projectsSorted) !== serializeAll(cur.projects)) setProjects({ synced: (next.projects = projectsSorted) });
+    if (serializeAll(mpg) !== serializeAll(cur.pages)) setPages({ synced: (next.pages = pagesSorted) });
+    if (serializeAll(props) !== serializeAll(cur.propertyDefs)) setPropertyDefs((next.propertyDefs = props));
+    if (serializeAll(mlg) !== serializeAll(cur.activityLogs)) setActivityLogs((next.activityLogs = byNewest(mlg)));
+    // An upload may start before React has drawn the new lists. It must see them, or it would take
+    // rows that just arrived for rows deleted here.
+    latest.current = next;
     return keptLocal;
+  }, []);
+
+  /** Shows why a sync failed; changes stay on this device and are uploaded later. */
+  const reportSyncError = useCallback((e: unknown) => {
+    if (isConnectionError(e)) {
+      setSyncStatus("offline");
+      setSyncError(null);
+      return;
+    }
+    setSyncStatus("error");
+    setSyncError(e instanceof Error ? e.message : (e as { message?: string })?.message || "Cloud sync failed");
   }, []);
 
   // Initial sync right after sign-in. Offline it waits, and tries again when the connection is back.
@@ -392,22 +435,14 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       } catch (e) {
         console.error("Cloud load failed:", e);
         if (!cancelled) {
-          if (isConnectionError(e)) {
-            setSyncStatus("offline");
-            setSyncError(null);
-            return;
-          }
-          setSyncStatus("error");
-          setSyncError(
-            e instanceof Error ? e.message : (e as { message?: string })?.message || "Cloud sync failed"
-          );
+          reportSyncError(e);
         }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [isLoaded, user, sessionLive, tasksAllowed, loadFromCloud, reconnectTick]);
+  }, [isLoaded, user, sessionLive, tasksAllowed, loadFromCloud, reportSyncError, reconnectTick]);
 
   const flushToCloud = useCallback(async () => {
     const uid = userRef.current?.id;
@@ -421,30 +456,38 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
     }
     setSyncStatus("syncing");
     try {
-      await Promise.all([
-        pushTable("tasks", s.tasks, uid),
-        pushTable("projects", s.projects, uid),
-        pushTable("pages", s.pages, uid),
+      // Going to the background there may only be time for one request, so skip the look first.
+      const checkNewer = document.visibilityState !== "hidden";
+      const [newTasks, newProjects, newPages] = await Promise.all([
+        pushTable("tasks", s.tasks, uid, checkNewer),
+        pushTable("projects", s.projects, uid, checkNewer),
+        pushTable("pages", s.pages, uid, checkNewer),
         pushTable("property_defs", s.propertyDefs, uid),
         pushTable("activity_logs", s.activityLogs, uid),
       ]);
+      if (newTasks.length) setTasks({ synced: (prev) => takeNewer(prev, newTasks) });
+      if (newProjects.length) setProjects({ synced: (prev) => takeNewer(prev, newProjects) });
+      if (newPages.length) setPages({ synced: (prev) => takeNewer(prev, newPages) });
       setSyncError(null);
       setSyncStatus("synced");
     } catch (e) {
       console.error("Cloud push failed:", e);
       dirtyRef.current = true;
-      if (isConnectionError(e)) {
-        // Kept on this device; uploaded when the connection is back.
-        setSyncStatus("offline");
-        setSyncError(null);
-        return;
-      }
-      setSyncStatus("error");
-      setSyncError(
-        e instanceof Error ? e.message : (e as { message?: string })?.message || "Cloud sync failed"
-      );
+      reportSyncError(e);
     }
-  }, []);
+  }, [reportSyncError]);
+
+  /** Join with the cloud first, then upload, so an older edit here never replaces a newer one there. */
+  const syncBothWays = useCallback(async () => {
+    try {
+      await loadFromCloud();
+    } catch (e) {
+      console.error("Cloud refresh failed:", e);
+      reportSyncError(e);
+      return;
+    }
+    await flushToCloud();
+  }, [loadFromCloud, flushToCloud, reportSyncError]);
 
   // Debounced push whenever local data changes
   useEffect(() => {
@@ -478,7 +521,7 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, [cloudReady, flushToCloud, loadFromCloud]);
 
-  // Back online after editing offline: upload what's waiting, then pick up changes from elsewhere.
+  // Back online after editing offline: pick up changes from elsewhere, then upload what's waiting.
   const handledReconnect = useRef(reconnectTick);
   useEffect(() => {
     if (reconnectTick === handledReconnect.current) return;
@@ -486,17 +529,8 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
     if (!cloudReady || !isOnlineNow()) return;
     if (!dirtyRef.current && syncStatusRef.current !== "offline") return; // nothing waiting
     if (pushTimer.current) window.clearTimeout(pushTimer.current);
-    void (async () => {
-      if (dirtyRef.current) await flushToCloud();
-      if (dirtyRef.current) return; // still failing: stays "offline"/"error"
-      try {
-        await loadFromCloud();
-        setSyncStatus("synced");
-      } catch (e) {
-        console.error("Cloud refresh failed:", e);
-      }
-    })();
-  }, [reconnectTick, cloudReady, flushToCloud, loadFromCloud]);
+    void syncBothWays();
+  }, [reconnectTick, cloudReady, syncBothWays]);
 
   // Show "offline" as soon as the connection drops, and clear it once it's back and synced.
   useEffect(() => {
@@ -508,42 +542,8 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
 
   const syncNow = useCallback(async () => {
     if (!userRef.current || !tasksAllowedRef.current) return;
-    await flushToCloud();
-    try {
-      await loadFromCloud();
-    } catch (e) {
-      console.error("Cloud refresh failed:", e);
-    }
-  }, [flushToCloud, loadFromCloud]);
-
-  // Focus countdown timer interval
-  useEffect(() => {
-    if (!focusSession || !focusSession.isRunning || focusSession.isPaused) return;
-
-    const interval = setInterval(() => {
-      setFocusSession((prev) => {
-        if (!prev) return null;
-        if (prev.remainingSeconds <= 1) {
-          // Timer finished
-          clearInterval(interval);
-          return {
-            ...prev,
-            remainingSeconds: 0,
-            elapsedSeconds: prev.elapsedSeconds + 1,
-            isRunning: false,
-            isPaused: false,
-          };
-        }
-        return {
-          ...prev,
-          remainingSeconds: prev.remainingSeconds - 1,
-          elapsedSeconds: prev.elapsedSeconds + 1,
-        };
-      });
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [focusSession?.isRunning, focusSession?.isPaused]);
+    await syncBothWays();
+  }, [syncBothWays]);
 
   // Activity logger helper
   const logActivity = useCallback(
@@ -755,20 +755,11 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
 
   const rescheduleOverdueTasks = useCallback(
     (targetDate: string) => {
-      setTasks((prev) =>
-        prev.map((task) => {
-          if (!task.isCompleted && isDateOverdue(task.dueDate)) {
-            logActivity("RESCHEDULED", task.title, task.id, {
-              prevDueDate: task.dueDate,
-              newDueDate: targetDate,
-            });
-            return {
-              ...task,
-              dueDate: targetDate,
-            };
-          }
-          return task;
-        })
+      const overdue = latest.current.tasks.filter((t) => !t.isCompleted && isDateOverdue(t.dueDate));
+      const ids = new Set(overdue.map((t) => t.id));
+      setTasks((prev) => prev.map((t) => (ids.has(t.id) ? { ...t, dueDate: targetDate } : t)));
+      overdue.forEach((t) =>
+        logActivity("RESCHEDULED", t.title, t.id, { prevDueDate: t.dueDate, newDueDate: targetDate })
       );
     },
     [logActivity]
@@ -955,98 +946,75 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
     (taskId: string) => {
       const task = tasks.find((t) => t.id === taskId);
       if (!task) return;
-      const duration = task.durationMinutes || 25;
       setFocusMinimized(false);
-      setFocusSession({
-        taskId: task.id,
-        taskTitle: task.title,
-        projectId: task.projectId,
-        targetDurationMinutes: duration,
-        remainingSeconds: duration * 60,
-        isRunning: true,
-        isPaused: false,
-        elapsedSeconds: 0,
-      });
+      setFocusSession(
+        startSession(
+          { taskId: task.id, taskTitle: task.title, projectId: task.projectId },
+          task.durationMinutes || 25,
+          Date.now()
+        )
+      );
     },
     [tasks]
   );
 
   const pauseFocusSession = useCallback(() => {
-    setFocusSession((prev) => (prev ? { ...prev, isPaused: true } : null));
+    const now = Date.now();
+    setFocusSession((prev) => prev && pauseSession(prev, now));
   }, []);
 
   const resumeFocusSession = useCallback(() => {
-    setFocusSession((prev) => (prev ? { ...prev, isPaused: false } : null));
+    const now = Date.now();
+    setFocusSession((prev) => prev && resumeSession(prev, now));
   }, []);
 
   const extendFocusSession = useCallback((minutes: number) => {
-    setFocusSession((prev) =>
-      prev
-        ? {
-            ...prev,
-            targetDurationMinutes: prev.targetDurationMinutes + minutes,
-            remainingSeconds: prev.remainingSeconds + minutes * 60,
-            isRunning: true,
-            isPaused: false,
-          }
-        : null
-    );
+    const now = Date.now();
+    setFocusSession((prev) => prev && extendSession(prev, minutes, now));
   }, []);
 
   const startBreakSession = useCallback((minutes = 5) => {
-    setFocusSession({
-      taskId: "break-session",
-      taskTitle: "Recharge Break",
-      projectId: "proj-inbox",
-      targetDurationMinutes: minutes,
-      remainingSeconds: minutes * 60,
-      isRunning: true,
-      isPaused: false,
-      elapsedSeconds: 0,
-    });
+    setFocusSession(
+      startSession(
+        { taskId: "break-session", taskTitle: "Recharge Break", projectId: "proj-inbox" },
+        minutes,
+        Date.now()
+      )
+    );
   }, []);
 
   const stopFocusSession = useCallback(
     (markTaskComplete = false) => {
       if (!focusSession) return;
-      const minutesSpent = Math.max(1, Math.round(focusSession.elapsedSeconds / 60));
+      const { taskId, taskTitle } = focusSession;
+      const { elapsedSeconds } = liveSession(focusSession, Date.now());
+      const minutesSpent = Math.max(1, Math.round(elapsedSeconds / 60));
 
-      // update task
       setTasks((prev) =>
-        prev.map((t) => {
-          if (t.id === focusSession.taskId) {
-            return {
-              ...t,
-              actualMinutesSpent: (t.actualMinutesSpent || 0) + minutesSpent,
-              isCompleted: markTaskComplete ? true : t.isCompleted,
-              completedAt: markTaskComplete ? new Date().toISOString() : t.completedAt,
-            };
-          }
-          return t;
-        })
+        prev.map((t) =>
+          t.id === taskId ? { ...t, actualMinutesSpent: (t.actualMinutesSpent || 0) + minutesSpent } : t
+        )
       );
-
-      logActivity("FOCUS_SESSION", focusSession.taskTitle, focusSession.taskId, {
+      logActivity("FOCUS_SESSION", taskTitle, taskId, {
         minutesSpent,
         note: markTaskComplete ? "Task completed during focus" : "Focus sprint completed",
       });
-
-      if (markTaskComplete) {
-        logActivity("COMPLETED", focusSession.taskTitle, focusSession.taskId);
-      }
+      // The same path as the checkbox, so a repeating task gets its next occurrence.
+      if (markTaskComplete) applyCompletion(taskId, true, "done");
 
       setFocusSession(null);
       setFocusMinimized(false);
     },
-    [focusSession, logActivity]
+    [focusSession, logActivity, applyCompletion]
   );
 
   const resetAllData = useCallback(() => {
     const res = StorageService.resetAll();
-    setTasks(res.tasks);
-    setProjects(res.projects);
+    setTasks({ synced: res.tasks });
+    setProjects({ synced: res.projects });
     setActivityLogs(res.logs);
-    setPages(res.pages);
+    setPages({ synced: res.pages });
+    setFocusSession(null);
     setPropertyDefs(res.properties);
     setActivePageId(null);
   }, []);
@@ -1135,14 +1103,27 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
   // Before sign-out: upload pending edits, then clear this account's tasks from the device.
   useEffect(
     () =>
-      registerSignOutHandler(async () => {
-        if (pushTimer.current) window.clearTimeout(pushTimer.current);
-        if (dirtyRef.current) await flushToCloud();
-        setCloudUserId(null);
-        resetCloudSnapshots();
-        dirtyRef.current = false;
-        resetAllData();
-        setSyncStatus("off");
+      registerSignOutHandler({
+        upload: async () => {
+          if (pushTimer.current) window.clearTimeout(pushTimer.current);
+          // Saving to the device waits a moment after each edit; the unsynced check reads it now.
+          const s = latest.current;
+          StorageService.saveTasks(s.tasks);
+          StorageService.saveProjects(s.projects);
+          StorageService.savePages(s.pages);
+          StorageService.saveProperties(s.propertyDefs);
+          StorageService.saveActivityLogs(s.activityLogs);
+          if (!dirtyRef.current) return;
+          await flushToCloud();
+          if (dirtyRef.current) throw new Error("Tasks are not uploaded yet");
+        },
+        clear: () => {
+          setCloudUserId(null);
+          resetCloudSnapshots();
+          dirtyRef.current = false;
+          resetAllData();
+          setSyncStatus("off");
+        },
       }),
     [registerSignOutHandler, flushToCloud, resetAllData]
   );

@@ -510,6 +510,11 @@ export class MocapFighterController {
     return this.frameState;
   }
 
+  /** True while paused on a still pose: another frame would look the same. */
+  get isStill(): boolean {
+    return this.frozen;
+  }
+
   dispose(): void {
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.mixer.getRoot());

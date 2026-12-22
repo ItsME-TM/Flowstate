@@ -17,6 +17,7 @@ import {
   Waves,
 } from "lucide-react";
 import { FocusSessionState } from "@/types/flowstate";
+import { useFocusClock } from "@/lib/useFocusClock";
 import { IOS_EASE, SPRING_SHEET, SPRING_BOUNCE } from "@/lib/animations";
 
 type AmbientMode = "off" | "brown" | "rain";
@@ -33,7 +34,7 @@ interface FocusTimerDrawerProps {
 }
 
 export function FocusTimerDrawer({
-  session,
+  session: savedSession,
   isMinimized,
   onMinimize,
   onPause,
@@ -42,6 +43,7 @@ export function FocusTimerDrawer({
   onStartBreak,
   onStop,
 }: FocusTimerDrawerProps) {
+  const session = useFocusClock(savedSession);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [ambientMode, setAmbientMode] = useState<AmbientMode>("off");

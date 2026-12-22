@@ -214,7 +214,7 @@ export function AutomationsAdmin({ onSwitchApp, tabs }: { onSwitchApp: (view: Ap
             {testing ? "Testing…" : "Test all"}
           </button>
           <p className="flex-1 text-[11px] text-neutral-400 leading-snug">
-            Runs each database job once now. Reminders only go out if they're due, never twice.
+            Runs each database job once now. Reminders only go out if they&apos;re due, never twice.
           </p>
         </div>
 

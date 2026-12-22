@@ -1,12 +1,24 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { AnimatePresence, motion } from "framer-motion";
-import { Camera, Pause, Play, RotateCw } from "lucide-react";
+import { Camera, Loader2, Pause, Play, RotateCw } from "lucide-react";
 import { AnimPoseKey, StanceMode } from "@/types/kickboxing";
 import { POSE_OVERLAYS } from "@/lib/mannequinPoses";
-import { CameraPreset, Mannequin3D } from "./Mannequin3D";
+import type { CameraPreset } from "./Mannequin3D";
+import { loadMannequin } from "@/lib/lazyApps";
 import { cn } from "@/lib/utils";
+
+// The 3D engine is a big download, so the lesson shows first and the fighter follows.
+const Mannequin3D = dynamic(() => loadMannequin().then((m) => m.Mannequin3D), {
+  ssr: false,
+  loading: () => (
+    <div className="w-full h-80 flex items-center justify-center text-orange-400">
+      <Loader2 className="w-6 h-6 animate-spin" aria-label="Loading fighter" />
+    </div>
+  ),
+});
 
 interface FighterCanvasProps {
   sequence: AnimPoseKey[];
