@@ -292,7 +292,7 @@ export class StorageService {
         `P${t.priority || 4}`,
         getTaskStatus(t),
         t.dueDate || "",
-        t.dueTime || "",
+        t.wholeDay ? "Whole day" : t.dueTime || "",
         t.durationMinutes || 0,
         t.actualMinutesSpent || 0,
         (t.tags || []).join(" "),

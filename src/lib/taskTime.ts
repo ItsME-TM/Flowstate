@@ -44,11 +44,39 @@ export function taskLength(task: Pick<Task, "durationMinutes">): number {
   return task.durationMinutes && task.durationMinutes > 0 ? task.durationMinutes : 25;
 }
 
+/** "Whole day" for a task that fills its day, else its time ("9:30 AM"), else "". */
+export function taskTimeLabel(task: Pick<Task, "wholeDay" | "dueTime">): string {
+  return task.wholeDay ? "Whole day" : formatTime12(task.dueTime);
+}
+
+/** Short tasks. A whole-day task never counts, whatever its focus length is. */
+export function isQuickTask(task: Pick<Task, "wholeDay" | "durationMinutes">): boolean {
+  return !task.wholeDay && taskLength(task) <= 15;
+}
+
+const WHOLE_DAY_PHRASE = /(?:\bfor\s+)?(?:\b(?:the|a)\s+)?\b(?:whole|full|all)[\s-]day(?![\w-])/i;
+const CLOCK_RANGE =
+  /(?:\bfrom\s+)?\b\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\b\.?)?\s*(?:to|until|till|-|–)\s*\d{1,2}(?::\d{2}(?:\s*[ap]\.?m\b\.?)?|\s*[ap]\.?m\b\.?)/i;
+const CLOCK_TIME = /(?:\b(?:from|at)\s+)?\b(?:\d{1,2}(?::\d{2})?\s*[ap]\.?m\b\.?|(?:[01]?\d|2[0-3]):[0-5]\d\b)/i;
+
 /**
- * Order for task lists: tasks with a time first, earliest first; then tasks with no time.
- * Ties keep priority order (1 = highest).
+ * Finds "whole day", "all day" or "full day" in typed text and takes it out. A whole-day task has
+ * no time, so typed hours ("8am to 10pm") are taken out too. `forced` is for when the Whole day
+ * switch is on and the words need not be there.
+ */
+export function takeWholeDay(text: string, forced = false): { text: string; wholeDay: boolean } {
+  const wholeDay = forced || WHOLE_DAY_PHRASE.test(text);
+  if (!wholeDay) return { text, wholeDay };
+  const rest = text.replace(WHOLE_DAY_PHRASE, " ").replace(CLOCK_RANGE, " ").replace(CLOCK_TIME, " ");
+  return { text: rest.replace(/\s{2,}/g, " ").trim(), wholeDay };
+}
+
+/**
+ * Order for task lists: whole-day tasks first, then tasks with a time, earliest first; then tasks
+ * with no time. Ties keep priority order (1 = highest).
  */
 export function compareByTime(a: Task, b: Task): number {
+  if (!!a.wholeDay !== !!b.wholeDay) return a.wholeDay ? -1 : 1;
   const ta = timeToMinutes(a.dueTime);
   const tb = timeToMinutes(b.dueTime);
   if (ta !== null && tb !== null && ta !== tb) return ta - tb;

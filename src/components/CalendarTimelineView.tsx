@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Check, ChevronLeft, ChevronRight, Clock, Play, Plus } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Clock, Play, Plus, Sun } from "lucide-react";
 import { Task, Project } from "@/types/flowstate";
 import { getFormattedDate, formatFriendlyDate } from "@/lib/storage";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,7 @@ import {
   minutesToTime,
   parseDateKey,
   taskLength,
+  taskTimeLabel,
   timeToMinutes,
   weekStart,
 } from "@/lib/taskTime";
@@ -89,14 +90,20 @@ export function CalendarTimelineView({
     () => tasks.filter((t) => t.dueDate === selected || (selected === today && !t.dueDate)),
     [tasks, selected, today]
   );
+  // Tasks that fill the day sit above the hours; open ones first.
+  const wholeDayTasks = useMemo(
+    () => dayTasks.filter((t) => t.wholeDay).sort((a, b) => Number(a.isCompleted) - Number(b.isCompleted)),
+    [dayTasks]
+  );
+  const openWholeDay = wholeDayTasks.filter((t) => !t.isCompleted);
   const timedTasks = useMemo(
-    () => dayTasks.filter((t) => timeToMinutes(t.dueTime) !== null),
+    () => dayTasks.filter((t) => !t.wholeDay && timeToMinutes(t.dueTime) !== null),
     [dayTasks]
   );
   const anyTimeTasks = useMemo(
     () =>
       dayTasks
-        .filter((t) => !t.isCompleted && timeToMinutes(t.dueTime) === null)
+        .filter((t) => !t.isCompleted && !t.wholeDay && timeToMinutes(t.dueTime) === null)
         .sort((a, b) => (a.priority || 4) - (b.priority || 4)),
     [dayTasks]
   );
@@ -130,8 +137,9 @@ export function CalendarTimelineView({
     () =>
       Array.from({ length: 7 }, (_, i) => {
         const key = addDays(monday, i);
-        const count = tasks.filter((t) => !t.isCompleted && t.dueDate === key).length;
-        return { key, day: parseDateKey(key).getDate(), count };
+        const open = tasks.filter((t) => !t.isCompleted && t.dueDate === key);
+        const wholeDay = open.some((t) => t.wholeDay);
+        return { key, day: parseDateKey(key).getDate(), count: open.length, wholeDay };
       }),
     [monday, tasks]
   );
@@ -217,7 +225,7 @@ export function CalendarTimelineView({
                   key={d.key}
                   type="button"
                   onClick={() => setSelected(d.key)}
-                  aria-label={formatFriendlyDate(d.key)}
+                  aria-label={formatFriendlyDate(d.key) + (d.wholeDay ? ", whole day taken" : "")}
                   aria-pressed={active}
                   className={cn(
                     "flex flex-col items-center gap-0.5 py-1.5 rounded-2xl transition-colors",
@@ -231,7 +239,10 @@ export function CalendarTimelineView({
                     {d.day}
                   </span>
                   <span className="flex items-center gap-0.5 h-1.5">
-                    {Array.from({ length: Math.min(d.count, 3) }, (_, k) => (
+                    {/* A bar means a whole-day task fills that day */}
+                    {d.wholeDay ? (
+                      <span className={cn("w-5 h-1 rounded-full", active ? "bg-white" : "bg-amber-400")} />
+                    ) : Array.from({ length: Math.min(d.count, 3) }, (_, k) => (
                       <span key={k} className={cn("w-1 h-1 rounded-full", active ? "bg-white" : "bg-neutral-500")} />
                     ))}
                   </span>
@@ -245,9 +256,10 @@ export function CalendarTimelineView({
         <div className="mb-3">
           <h2 className="text-xl font-bold text-white tracking-tight">{dayTitle}</h2>
           <p className="text-xs text-neutral-400">
-            {openTimed.length === 0 && anyTimeTasks.length === 0
+            {openTimed.length === 0 && anyTimeTasks.length === 0 && openWholeDay.length === 0
               ? "Nothing planned yet. Tap an hour to add a task."
               : [
+                  openWholeDay.length > 0 && `${openWholeDay.length} whole day`,
                   openTimed.length > 0 && `${openTimed.length} at set times (${formatLength(plannedMinutes)})`,
                   anyTimeTasks.length > 0 && `${anyTimeTasks.length} any time`,
                 ]
@@ -289,7 +301,7 @@ export function CalendarTimelineView({
                       <p className="flex items-center gap-1.5 text-[10px] text-neutral-400">
                         <span className="text-red-300">
                           {formatFriendlyDate(t.dueDate)}
-                          {t.dueTime ? ` ${formatTime12(t.dueTime)}` : ""}
+                          {taskTimeLabel(t) ? ` ${taskTimeLabel(t)}` : ""}
                         </span>
                         {proj && (
                           <>
@@ -303,6 +315,51 @@ export function CalendarTimelineView({
                 );
               })}
             </div>
+          </div>
+        )}
+
+        {/* Whole-day tasks */}
+        {wholeDayTasks.length > 0 && (
+          <div className="mb-4 space-y-1.5">
+            {wholeDayTasks.map((t) => {
+              const proj = projectMap.get(t.projectId);
+              return (
+                <div
+                  key={t.id}
+                  className={cn(
+                    "flex items-center gap-2.5 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/40",
+                    t.isCompleted && "opacity-45"
+                  )}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onTaskToggle(t.id)}
+                    className={cn(
+                      "w-5 h-5 rounded-full border-2 flex-shrink-0 flex items-center justify-center",
+                      t.isCompleted ? "bg-neutral-400 border-neutral-400" : "border-amber-400/70 hover:border-amber-300"
+                    )}
+                    aria-label={t.isCompleted ? `Mark ${t.title} not done` : `Complete ${t.title}`}
+                  >
+                    {t.isCompleted && <Check className="w-3 h-3 text-neutral-900" strokeWidth={3} />}
+                  </button>
+                  <button type="button" onClick={() => onTaskPress(t.id)} className="min-w-0 flex-1 text-left">
+                    <p className={cn("text-sm font-semibold text-white truncate", t.isCompleted && "line-through")}>
+                      {t.title}
+                    </p>
+                    <p className="flex items-center gap-1.5 text-[11px] text-amber-300">
+                      <Sun className="w-3 h-3 flex-shrink-0" />
+                      <span className="flex-shrink-0">Whole day</span>
+                      {proj && (
+                        <>
+                          <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: proj.color }} />
+                          <span className="truncate text-neutral-400">{proj.name}</span>
+                        </>
+                      )}
+                    </p>
+                  </button>
+                </div>
+              );
+            })}
           </div>
         )}
 

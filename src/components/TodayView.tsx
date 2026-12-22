@@ -11,7 +11,7 @@ import {
   Plus,
 } from "lucide-react";
 import { Task, Project, Priority } from "@/types/flowstate";
-import { compareByTime } from "@/lib/taskTime";
+import { compareByTime, isQuickTask } from "@/lib/taskTime";
 import { TaskItem } from "./TaskItem";
 import { RevealText } from "@/components/shared/Effects";
 import { fireConfetti } from "@/lib/effects";
@@ -35,6 +35,7 @@ interface TodayViewProps {
     priority?: Priority;
     dueDate?: string;
     dueTime?: string;
+    wholeDay?: boolean;
     durationMinutes?: number;
   }) => void;
   onOpenRamble: () => void;
@@ -78,7 +79,7 @@ export const TodayView = React.memo(function TodayView({
   const filteredTodayActiveTasks = useMemo(() => {
     if (quickFilter === "all") return todayActiveTasks;
     if (quickFilter === "p1") return todayActiveTasks.filter((t) => t.priority === 1);
-    if (quickFilter === "quick") return todayActiveTasks.filter((t) => (t.durationMinutes || 25) <= 15);
+    if (quickFilter === "quick") return todayActiveTasks.filter(isQuickTask);
     if (quickFilter === "deep") return todayActiveTasks.filter((t) => (t.durationMinutes || 25) >= 45);
     return todayActiveTasks.filter((t) => t.projectId === quickFilter);
   }, [todayActiveTasks, quickFilter]);
@@ -99,7 +100,7 @@ export const TodayView = React.memo(function TodayView({
       : 0;
 
   const totalFocusMinutesPlanned = todayActiveTasks.reduce(
-    (sum, t) => sum + (t.durationMinutes || 25),
+    (sum, t) => (t.wholeDay ? sum : sum + (t.durationMinutes || 25)),
     0
   );
 
@@ -290,6 +291,7 @@ export const TodayView = React.memo(function TodayView({
                 title: parsed.title,
                 dueDate: parsed.dueDate || getFormattedDate(0),
                 dueTime: parsed.dueTime,
+                wholeDay: parsed.wholeDay,
                 priority: parsed.priority || 3,
                 durationMinutes: parsed.durationMinutes || 25,
                 projectId: parsed.projectId || "proj-inbox",
@@ -318,7 +320,7 @@ export const TodayView = React.memo(function TodayView({
             </div>
             {quickTitle.trim() && (() => {
               const p = parseQuickTaskInput(quickTitle, projects);
-              const hasAny = p.dueDate || p.dueTime || p.priority || p.durationMinutes || p.projectId;
+              const hasAny = p.dueDate || p.dueTime || p.wholeDay || p.priority || p.durationMinutes || p.projectId;
               if (!hasAny) return null;
               return (
                 <div className="flex flex-wrap items-center gap-1.5 mt-1.5 px-1 text-[10px] text-neutral-400">
@@ -326,6 +328,9 @@ export const TodayView = React.memo(function TodayView({
                     <span className="px-2 py-0.5 rounded-full bg-red-500/15 text-red-300">
                       {formatFriendlyDate(p.dueDate)}
                     </span>
+                  )}
+                  {p.wholeDay && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300">Whole day</span>
                   )}
                   {p.dueTime && (
                     <span className="px-2 py-0.5 rounded-full bg-neutral-800 font-mono text-neutral-300">

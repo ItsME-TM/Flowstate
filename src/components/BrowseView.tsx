@@ -21,6 +21,7 @@ import { Task, Project, ActivityLog, SmartFilterType, ActivityActionType } from 
 import { Star } from "lucide-react";
 import { TaskItem } from "./TaskItem";
 import { useFlowState } from "@/context/FlowStateContext";
+import { isQuickTask } from "@/lib/taskTime";
 import { IOS_EASE, modalVariants } from "@/lib/animations";
 import { computeDailyStreak, computeWeeklyActivity } from "@/lib/analytics";
 import { useVisualViewportStyle, scrollFocusedIntoView, shouldAutoFocus } from "@/lib/useVisualViewport";
@@ -153,7 +154,7 @@ export function BrowseView({
     }
     if (activeFilterModal.filterType === "quick-wins") {
       return tasks.filter(
-        (t) => !t.isCompleted && (t.durationMinutes || 25) <= 15
+        (t) => !t.isCompleted && isQuickTask(t)
       );
     }
     if (activeFilterModal.filterType === "deep-work") {
@@ -438,7 +439,7 @@ export function BrowseView({
               Quick Wins
             </span>
             <p className="text-[11px] text-neutral-400 mt-1">
-              {tasks.filter((t) => !t.isCompleted && (t.durationMinutes || 25) <= 15).length} under 15m
+              {tasks.filter((t) => !t.isCompleted && isQuickTask(t)).length} under 15m
             </p>
           </button>
 
