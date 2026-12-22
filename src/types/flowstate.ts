@@ -69,6 +69,7 @@ export interface Task {
   priority: Priority;
   dueDate?: string; // YYYY-MM-DD
   dueTime?: string; // HH:mm
+  wholeDay?: boolean; // fills its due date (e.g. support duty 8 AM to 10 PM); such a task has no dueTime
   durationMinutes: number; // default 25
   actualMinutesSpent: number; // accumulated time
   subtasks: Subtask[];

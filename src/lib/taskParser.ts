@@ -1,10 +1,13 @@
 import { Priority, Project } from "@/types/flowstate";
 import { getFormattedDate } from "@/lib/storage";
+import { takeWholeDay } from "@/lib/taskTime";
 
 export interface ParsedTaskInput {
   title: string;
   dueDate?: string;
   dueTime?: string;
+  /** True when the text says "whole day" (or the switch is on); dueTime is then never set. */
+  wholeDay?: boolean;
   priority?: Priority;
   durationMinutes?: number;
   projectId?: string;
@@ -45,11 +48,13 @@ function nextWeekdayDate(targetDay: number): string {
  * - Durations: 15m, 30m, 45m, 1h, 1.5h, 90min
  * - Dates: today, tomorrow, next week, weekday names (mon..sun)
  * - Times: 3pm, 11:30am, 14:00
+ * - Whole day: whole day, all day, full day (or `forceWholeDay`)
  * - Projects: #ProjectName (case-insensitive prefix/exact match)
  */
 export function parseQuickTaskInput(
   raw: string,
-  projects: Project[] = []
+  projects: Project[] = [],
+  forceWholeDay = false
 ): ParsedTaskInput {
   let text = raw.trim();
   if (!text) return { title: "" };
@@ -59,6 +64,10 @@ export function parseQuickTaskInput(
   let dueDate: string | undefined;
   let dueTime: string | undefined;
   let projectId: string | undefined;
+
+  // 0. Whole day (first, so its hours are not read as a time or a duration)
+  const day = takeWholeDay(text, forceWholeDay);
+  text = day.text;
 
   // 1. Priority (p1 - p4)
   text = text.replace(/\b(p[1-4])\b/i, (_, match: string) => {
@@ -141,6 +150,7 @@ export function parseQuickTaskInput(
     title: cleanTitle || raw.trim(),
     dueDate,
     dueTime,
+    wholeDay: day.wholeDay || undefined,
     priority,
     durationMinutes,
     projectId,

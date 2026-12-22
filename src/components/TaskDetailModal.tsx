@@ -16,6 +16,7 @@ import {
   Repeat,
   SkipForward,
   Bell,
+  Sun,
 } from "lucide-react";
 import { Task, Project, Priority, Block, TaskStatus } from "@/types/flowstate";
 import { getTaskStatus } from "@/lib/storage";
@@ -338,10 +339,30 @@ export function TaskDetailModal({
                   <input
                     type="time"
                     value={task.dueTime || ""}
-                    onChange={(e) => onUpdate(task.id, { dueTime: e.target.value || undefined })}
+                    onChange={(e) => onUpdate(task.id, { dueTime: e.target.value || undefined, wholeDay: undefined })}
                     className="block w-full min-w-0 max-w-full appearance-none bg-neutral-900 border border-neutral-700/80 rounded-xl px-2.5 py-1.5 text-xs text-white outline-none font-mono focus:border-red-500"
                   />
                 </div>
+
+                {/* Whole day */}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={!!task.wholeDay}
+                  onClick={() =>
+                    onUpdate(task.id, task.wholeDay ? { wholeDay: undefined } : { wholeDay: true, dueTime: undefined })
+                  }
+                  className={`min-[420px]:col-span-2 flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-xs font-semibold transition-colors ${
+                    task.wholeDay
+                      ? "bg-amber-500/15 border-amber-500/50 text-amber-300"
+                      : "bg-neutral-900 border-neutral-700/80 text-neutral-400 hover:text-white"
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Sun className="w-3.5 h-3.5" /> Whole day
+                  </span>
+                  <span>{task.wholeDay ? "On" : "Off"}</span>
+                </button>
 
                 {/* Duration Minutes */}
                 <div>

@@ -134,6 +134,7 @@ interface FlowStateContextType {
     priority?: Priority;
     dueDate?: string;
     dueTime?: string;
+    wholeDay?: boolean;
     durationMinutes?: number;
     subtasks?: Subtask[];
     recurrence?: Recurrence;
@@ -575,6 +576,7 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       priority?: Priority;
       dueDate?: string;
       dueTime?: string;
+      wholeDay?: boolean;
       durationMinutes?: number;
       subtasks?: Subtask[];
       recurrence?: Recurrence;
@@ -591,7 +593,8 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
         isCompleted: false,
         priority: data.priority ?? 4,
         dueDate: firstMatchingDate(recurrence, requestedDate),
-        dueTime: data.dueTime,
+        dueTime: data.wholeDay ? undefined : data.dueTime,
+        wholeDay: data.wholeDay || undefined,
         durationMinutes: data.durationMinutes || 25,
         actualMinutesSpent: 0,
         subtasks: data.subtasks || [],

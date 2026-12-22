@@ -9,6 +9,7 @@ import {
   CheckSquare,
   Flag,
   Repeat,
+  Sun,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
@@ -190,8 +191,16 @@ export const TaskItem = React.memo(function TaskItem({
             </span>
           )}
 
+          {/* Whole-day tag (takes the place of the length) */}
+          {task.wholeDay && (
+            <span className="flex items-center gap-1 text-amber-300 bg-amber-500/10 border border-amber-500/25 px-2 py-0.5 rounded-full text-[11px] font-medium">
+              <Sun className="w-3 h-3" />
+              <span>Whole day</span>
+            </span>
+          )}
+
           {/* Duration Badge */}
-          {task.durationMinutes > 0 && (
+          {!task.wholeDay && task.durationMinutes > 0 && (
             <span className="flex items-center gap-1 text-neutral-400 bg-neutral-900/90 border border-neutral-800 px-2 py-0.5 rounded-full font-mono text-[11px]">
               <Clock className="w-3 h-3 text-neutral-400" />
               <span>{task.durationMinutes}m</span>

@@ -12,6 +12,7 @@ import {
   Repeat,
   Bell,
   Clock,
+  Sun,
 } from "lucide-react";
 import { Project, Priority, Task, Recurrence } from "@/types/flowstate";
 import { getFormattedDate, formatFriendlyDate } from "@/lib/storage";
@@ -35,6 +36,7 @@ interface AddTaskSheetProps {
     priority?: Priority;
     dueDate?: string;
     dueTime?: string;
+    wholeDay?: boolean;
     durationMinutes?: number;
     recurrence?: Recurrence;
     reminderAt?: string;
@@ -69,6 +71,7 @@ function AddTaskSheetContent({
   const [durationMinutes, setDurationMinutes] = useState(25);
   const [dueDate, setDueDate] = useState(prefill?.dueDate || getFormattedDate(0));
   const [dueTime, setDueTime] = useState(prefill?.dueTime || "");
+  const [wholeDay, setWholeDay] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [recurrence, setRecurrence] = useState<Recurrence | undefined>(undefined);
   const [showRepeat, setShowRepeat] = useState(false);
@@ -83,11 +86,14 @@ function AddTaskSheetContent({
   const nextWeek = getFormattedDate(7);
   const isCustomDate = dueDate !== today && dueDate !== tomorrow && dueDate !== nextWeek;
 
-  const parsed = parseQuickTaskInput(title, projects);
+  const parsed = parseQuickTaskInput(title, projects, wholeDay);
+  // On from the switch, or because the title says "whole day"
+  const isWholeDay = wholeDay || !!parsed.wholeDay;
   const hasParsedTokens =
     !!title.trim() &&
     (parsed.dueDate !== undefined ||
       parsed.dueTime !== undefined ||
+      (parsed.wholeDay && !wholeDay) ||
       parsed.priority !== undefined ||
       parsed.durationMinutes !== undefined ||
       parsed.projectId !== undefined);
@@ -108,9 +114,9 @@ function AddTaskSheetContent({
     e.preventDefault();
     if (!title.trim()) return;
 
-    const finalTitle = hasParsedTokens ? parsed.title : title;
+    const finalTitle = hasParsedTokens || wholeDay ? parsed.title : title;
     const finalDate = parsed.dueDate ?? dueDate;
-    const finalTime = parsed.dueTime ?? (dueTime || undefined);
+    const finalTime = isWholeDay ? undefined : parsed.dueTime ?? (dueTime || undefined);
     const finalPriority = parsed.priority ?? priority;
     const finalDuration = parsed.durationMinutes ?? durationMinutes;
     const finalProject = parsed.projectId ?? projectId;
@@ -124,6 +130,7 @@ function AddTaskSheetContent({
       priority: finalPriority,
       dueDate: finalDate,
       dueTime: finalTime,
+      wholeDay: isWholeDay || undefined,
       durationMinutes: finalDuration,
       recurrence,
       reminderAt: reminderIso && !Number.isNaN(new Date(reminderIso).getTime()) ? reminderIso : undefined,
@@ -133,6 +140,7 @@ function AddTaskSheetContent({
     setTitle("");
     setDescription("");
     setDueTime("");
+    setWholeDay(false);
     setReminderLocal("");
     setShowMore(false);
     setRecurrence(undefined);
@@ -242,6 +250,11 @@ function AddTaskSheetContent({
                       {formatFriendlyDate(parsed.dueDate)}
                     </span>
                   )}
+                  {parsed.wholeDay && !wholeDay && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300">
+                      Whole day
+                    </span>
+                  )}
                   {parsed.dueTime && (
                     <span className="px-2 py-0.5 rounded-full bg-neutral-800 border border-neutral-700 font-mono">
                       {parsed.dueTime}
@@ -294,10 +307,27 @@ function AddTaskSheetContent({
                 </label>
               </div>
 
-              {/* Time (optional) and, once a time is set, how long the task takes.
+              {/* Whole day, or a time (optional) and, once a time is set, how long the task takes.
                   Two fixed rows with no sideways scrolling, so the time chip never slides off screen. */}
               <div className="space-y-2">
                 <div className="flex items-center gap-2 min-w-0">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={isWholeDay}
+                    onClick={() => setWholeDay((v) => !v)}
+                    className={cn(
+                      chip(isWholeDay, "bg-amber-500 border-amber-500 text-neutral-950"),
+                      "flex items-center gap-1.5"
+                    )}
+                  >
+                    <Sun className="w-3.5 h-3.5" />
+                    Whole day
+                  </button>
+                  {isWholeDay ? (
+                    <span className="min-w-0 truncate text-[11px] text-neutral-500">Fills the day, no time needed</span>
+                  ) : (
+                  <>
                   <label
                     className={cn(
                       chip(!!dueTime, "bg-neutral-700 border-neutral-500 text-white"),
@@ -324,10 +354,12 @@ function AddTaskSheetContent({
                       <X className="w-3.5 h-3.5" />
                     </button>
                   ) : (
-                    <span className="min-w-0 truncate text-[11px] text-neutral-500">No time: shows as any time that day</span>
+                    <span className="min-w-0 truncate text-[11px] text-neutral-500">No time: any time that day</span>
+                  )}
+                  </>
                   )}
                 </div>
-                {dueTime && (
+                {dueTime && !isWholeDay && (
                   <div className="flex items-center gap-1.5">
                     <span className="text-[11px] text-neutral-500 font-semibold flex-shrink-0 pr-0.5">Takes</span>
                     {TASK_LENGTHS.map((mins) => (
@@ -510,7 +542,7 @@ function AddTaskSheetContent({
                         className="w-full bg-neutral-950/40 border border-neutral-800/80 rounded-xl px-3.5 py-2.5 text-xs text-neutral-300 placeholder-neutral-500 outline-none focus:border-neutral-700 select-text"
                       />
 
-                      {!dueTime && (
+                      {(!dueTime || isWholeDay) && (
                       <div>
                         <label className="text-[11px] font-semibold text-neutral-400 block mb-1.5 uppercase tracking-wider">
                           Sprint duration

@@ -323,9 +323,9 @@ export function SearchModal({
                         </div>
                       </div>
 
-                      {task.durationMinutes > 0 && (
+                      {(task.wholeDay || task.durationMinutes > 0) && (
                         <span className="text-[10px] font-mono text-neutral-500 flex-shrink-0">
-                          {task.durationMinutes}m
+                          {task.wholeDay ? "Whole day" : `${task.durationMinutes}m`}
                         </span>
                       )}
                     </motion.div>
