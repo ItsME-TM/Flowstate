@@ -34,6 +34,19 @@ import {
   getSessionXp,
 } from "@/lib/dailySession";
 import { getFormattedDate } from "@/lib/storage";
+import { clearWorkout, loadWorkout, saveWorkout } from "@/lib/workoutResume";
+import {
+  advanceClock,
+  clockPosition,
+  creditCurrent,
+  pauseClock,
+  readClock,
+  resumeClock,
+  skipTo,
+  startClock,
+  type ClockInterval,
+  type ClockState,
+} from "@/lib/workoutClock";
 import { BODY_FOCUS_SHORT_LABELS, getBodyFocusForDate } from "@/lib/fighterExercises";
 import {
   playBoxingBell,
@@ -72,6 +85,17 @@ interface DailySessionViewProps {
 }
 
 type SessionPhase = "overview" | "prep" | "running" | "finished";
+
+/** A daily session under way, as kept on the device. */
+interface SavedDailySession {
+  clock: ClockState;
+  skipWarmup: boolean;
+  skippedBlock: boolean;
+  voiceEnabled: boolean;
+  /** The plan it was started on, so a changed plan (another length) isn't resumed. */
+  planSeconds: number;
+  planLength: number;
+}
 
 interface PlayableInterval extends SessionInterval {
   blockIndex: number;
@@ -140,11 +164,16 @@ export function DailySessionView({
   // Which body parts today's plan trains most, shown on the plan card.
   const bodyParts = useMemo(() => getSessionBodyParts(session, exerciseCatalog).slice(0, 4), [session, exerciseCatalog]);
 
-  const [skipWarmup, setSkipWarmup] = useState(false);
-  const [phase, setPhase] = useState<SessionPhase>("overview");
-  const [isPaused, setIsPaused] = useState(false);
-  const [voiceEnabled, setVoiceEnabled] = useState(true);
-  const [intervalIndex, setIntervalIndex] = useState(0);
+  // A session under way is kept on the device (src/lib/workoutResume.ts), so switching apps,
+  // leaving the Kickboxing tab or reloading doesn't lose it. It runs on the wall clock
+  // (src/lib/workoutClock.ts): time spent on another app counts, as it would at the gym.
+  const [saved] = useState(() => loadWorkout<SavedDailySession>("daily", today));
+
+  const [skipWarmup, setSkipWarmup] = useState(() => saved?.skipWarmup ?? false);
+  const [phase, setPhase] = useState<SessionPhase>(() => (saved ? (saved.clock.index < 0 ? "prep" : "running") : "overview"));
+  const [isPaused, setIsPaused] = useState(() => saved?.clock.endsAt === null);
+  const [voiceEnabled, setVoiceEnabled] = useState(() => saved?.voiceEnabled ?? true);
+  const [intervalIndex, setIntervalIndex] = useState(() => Math.max(0, saved?.clock.index ?? 0));
   const [remainingSec, setRemainingSec] = useState(0);
   const [finalResult, setFinalResult] = useState<DailySessionResult | null>(null);
 
@@ -164,6 +193,10 @@ export function DailySessionView({
       ),
     [activeBlocks]
   );
+  const clockIntervals = useMemo<ClockInterval[]>(
+    () => playlist.map((interval) => ({ seconds: interval.seconds, isRest: interval.isRest, met: interval.effortMet })),
+    [playlist]
+  );
 
   const totalSeconds = activeBlocks.reduce((total, block) => total + getBlockSeconds(block), 0);
   const comboBlock = activeBlocks.find((block) => block.kind === "combos");
@@ -179,26 +212,53 @@ export function DailySessionView({
   const nextInterval = playlist[intervalIndex + 1];
   const currentBlock = currentInterval ? activeBlocks[currentInterval.blockIndex] : undefined;
 
-  // The 1-second ticker reads/writes these refs so it never depends on stale render values
+  // The ticker reads/writes these refs so it never depends on stale render values
   // (and never runs side effects inside a state updater, which React may call twice).
-  const remainingRef = useRef(0);
-  const intervalIndexRef = useRef(0);
-  const workSecondsRef = useRef(0);
-  const metSecondsRef = useRef(0);
-  const skippedBlockRef = useRef(false);
-  const settingsRef = useRef({ playlist, voiceEnabled, comboRounds, totalSeconds, onSessionComplete });
+  const clockRef = useRef<ClockState | null>(
+    saved && saved.planSeconds === totalSeconds && saved.planLength === playlist.length
+      ? readClock(saved.clock, playlist.length)
+      : null
+  );
+  const skippedBlockRef = useRef(saved?.skippedBlock ?? false);
+  const lastRemainingRef = useRef<number | null>(null);
+  const settingsRef = useRef({ playlist, clockIntervals, voiceEnabled, comboRounds, totalSeconds, onSessionComplete });
   useEffect(() => {
-    settingsRef.current = { playlist, voiceEnabled, comboRounds, totalSeconds, onSessionComplete };
-  }, [playlist, voiceEnabled, comboRounds, totalSeconds, onSessionComplete]);
+    settingsRef.current = { playlist, clockIntervals, voiceEnabled, comboRounds, totalSeconds, onSessionComplete };
+  }, [playlist, clockIntervals, voiceEnabled, comboRounds, totalSeconds, onSessionComplete]);
+
+  const saveProgress = () => {
+    const clock = clockRef.current;
+    if (!clock) return;
+    const settings = settingsRef.current;
+    saveWorkout<SavedDailySession>(
+      "daily",
+      {
+        clock,
+        skipWarmup: skipWarmupRef.current,
+        skippedBlock: skippedBlockRef.current,
+        voiceEnabled: settings.voiceEnabled,
+        planSeconds: settings.totalSeconds,
+        planLength: settings.playlist.length,
+      },
+      today
+    );
+  };
+  const skipWarmupRef = useRef(skipWarmup);
+  useEffect(() => {
+    skipWarmupRef.current = skipWarmup;
+  }, [skipWarmup]);
 
   const finishSession = (completedAllBlocks: boolean) => {
     const settings = settingsRef.current;
+    const clock = clockRef.current ? creditCurrent(clockRef.current, settings.clockIntervals, Date.now(), PREP_SECONDS) : null;
+    clockRef.current = null;
+    clearWorkout("daily");
     const result: DailySessionResult = {
-      workSeconds: workSecondsRef.current,
+      workSeconds: Math.round(clock?.workSeconds ?? 0),
       totalSeconds: settings.totalSeconds,
       rounds: completedAllBlocks ? settings.comboRounds : 0,
       completedAllBlocks,
-      metSeconds: metSecondsRef.current,
+      metSeconds: clock?.metSeconds ?? 0,
     };
     stopCoachSpeech();
     playBoxingBell(3, true);
@@ -214,85 +274,135 @@ export function DailySessionView({
     }
   };
 
-  const startInterval = (index: number) => {
-    const interval = settingsRef.current.playlist[index];
-    if (!interval) {
+  /** Shows where the clock is now; announces a new interval when one has just started. */
+  const syncFromClock = (announce: boolean) => {
+    const clock = clockRef.current;
+    if (!clock) return;
+    const settings = settingsRef.current;
+    const now = Date.now();
+    const { state, advanced } = advanceClock(clock, settings.clockIntervals, now, PREP_SECONDS);
+    clockRef.current = state;
+    const position = clockPosition(state, settings.clockIntervals, now, PREP_SECONDS);
+    if (position.finished) {
       finishSession(!skippedBlockRef.current);
       return;
     }
-    intervalIndexRef.current = index;
-    remainingRef.current = interval.seconds;
-    setIntervalIndex(index);
-    setRemainingSec(interval.seconds);
-    if (!interval.isRest) playBoxingBell(1, true);
-    speakCoachCallout(interval.spoken, settingsRef.current.voiceEnabled);
+    if (state.index >= 0) {
+      setPhase("running");
+      setIntervalIndex(state.index);
+    }
+    setRemainingSec(position.remaining);
+    const interval = state.index >= 0 ? settings.playlist[state.index] : undefined;
+    if (advanced > 0 && interval && announce) {
+      // After time away, only the interval playing now is announced.
+      if (!interval.isRest) playBoxingBell(1, true);
+      speakCoachCallout(interval.spoken, settings.voiceEnabled);
+    }
+    const isLongWork = interval && !interval.isRest && interval.seconds > WARNING_MIN_INTERVAL_SECONDS;
+    if (
+      announce &&
+      isLongWork &&
+      advanced === 0 &&
+      position.remaining === WARNING_SECONDS &&
+      lastRemainingRef.current === WARNING_SECONDS + 1
+    ) {
+      playWarningClapper(true);
+    }
+    lastRemainingRef.current = position.remaining;
+    if (advanced > 0) saveProgress();
   };
 
   const startSession = () => {
-    intervalIndexRef.current = 0;
-    workSecondsRef.current = 0;
-    metSecondsRef.current = 0;
+    clockRef.current = startClock(Date.now(), PREP_SECONDS);
     skippedBlockRef.current = false;
-    remainingRef.current = PREP_SECONDS;
+    lastRemainingRef.current = null;
     setIntervalIndex(0);
     setIsPaused(false);
     setFinalResult(null);
     setRemainingSec(PREP_SECONDS);
     setPhase("prep");
+    saveProgress();
     speakCoachCallout("Get ready. Guard up!", voiceEnabled);
   };
 
-  // One ticker drives the prep countdown and every interval.
+  // A saved session that no longer matches today's plan (another length, another day) is dropped.
+  useEffect(() => {
+    if (saved && !clockRef.current) {
+      clearWorkout("daily");
+      setPhase("overview");
+      setIsPaused(false);
+    } else if (clockRef.current) {
+      syncFromClock(false);
+    }
+    // Runs once, for the session found when the view opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // One ticker drives the prep countdown and every interval. It also catches up straight away
+  // when the page comes back from the background.
   useEffect(() => {
     if ((phase !== "prep" && phase !== "running") || isPaused) return;
-
-    const timerId = window.setInterval(() => {
-      const interval = settingsRef.current.playlist[intervalIndexRef.current];
-      const isWorkInterval = phase === "running" && interval && !interval.isRest;
-
-      if (isWorkInterval) {
-        workSecondsRef.current += 1;
-      }
-      if (phase === "running" && interval) {
-        metSecondsRef.current += interval.effortMet;
-      }
-
-      if (remainingRef.current > 1) {
-        remainingRef.current -= 1;
-        setRemainingSec(remainingRef.current);
-        const isLongWork = isWorkInterval && interval.seconds > WARNING_MIN_INTERVAL_SECONDS;
-        if (isLongWork && remainingRef.current === WARNING_SECONDS) {
-          playWarningClapper(true);
-        }
-        return;
-      }
-
-      if (phase === "prep") {
-        setPhase("running");
-        startInterval(0);
-        return;
-      }
-      startInterval(intervalIndexRef.current + 1);
-    }, 1000);
-
-    return () => window.clearInterval(timerId);
-    // startInterval/finishSession only read refs, so the ticker does not need to restart for them.
+    const tick = () => syncFromClock(document.visibilityState === "visible");
+    const timerId = window.setInterval(tick, 250);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") syncFromClock(false);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(timerId);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+    // syncFromClock only reads refs, so the ticker does not need to restart for it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, isPaused]);
 
+  // Keep the saved copy current (pause, sound, warm-up choice).
+  useEffect(() => {
+    if (phase === "prep" || phase === "running") saveProgress();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, isPaused, voiceEnabled, skipWarmup]);
+
   useEffect(() => () => stopCoachSpeech(), []);
 
+  const togglePause = () => {
+    const clock = clockRef.current;
+    if (!clock) return;
+    const now = Date.now();
+    if (isPaused) {
+      clockRef.current = resumeClock(clock, now);
+      setIsPaused(false);
+    } else {
+      clockRef.current = pauseClock(advanceClock(clock, settingsRef.current.clockIntervals, now, PREP_SECONDS).state, now);
+      setIsPaused(true);
+    }
+    saveProgress();
+  };
+
   const skipToNextBlock = () => {
-    if (!currentInterval) return;
+    const clock = clockRef.current;
+    if (!currentInterval || !clock) return;
     const nextBlockStart = playlist.findIndex(
       (interval, index) => index > intervalIndex && interval.blockIndex !== currentInterval.blockIndex
     );
     skippedBlockRef.current = true;
+    clockRef.current = skipTo(
+      clock,
+      clockIntervals,
+      nextBlockStart === -1 ? clockIntervals.length : nextBlockStart,
+      Date.now(),
+      PREP_SECONDS
+    );
     if (nextBlockStart === -1) {
       finishSession(false);
       return;
     }
-    startInterval(nextBlockStart);
+    lastRemainingRef.current = null;
+    setIntervalIndex(nextBlockStart);
+    setRemainingSec(playlist[nextBlockStart].seconds);
+    const interval = playlist[nextBlockStart];
+    if (!interval.isRest) playBoxingBell(1, true);
+    speakCoachCallout(interval.spoken, voiceEnabled);
+    saveProgress();
   };
 
   // -------------------------------------------------------------------------
@@ -453,7 +563,7 @@ export function DailySessionView({
               type="button"
               whileTap={{ scale: 0.94 }}
               transition={SPRING_BOUNCE}
-              onClick={() => setIsPaused((paused) => !paused)}
+              onClick={togglePause}
               className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-bold"
             >
               {isPaused ? <Play className="w-3.5 h-3.5 fill-current" /> : <Pause className="w-3.5 h-3.5 fill-current" />}

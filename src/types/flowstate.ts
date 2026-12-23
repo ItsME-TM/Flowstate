@@ -57,6 +57,7 @@ export interface Recurrence {
   interval: number; // every N days/weeks/months/years (>= 1)
   weekdays?: number[]; // weekly only: 0 = Sunday ... 6 = Saturday
   endDate?: string; // YYYY-MM-DD, last date an occurrence may fall on
+  monthDay?: number; // monthly/yearly: the day of the month the series is on (31 stays 31 after a short month)
 }
 
 export interface Task {

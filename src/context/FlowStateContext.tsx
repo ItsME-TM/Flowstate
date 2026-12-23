@@ -28,7 +28,7 @@ import {
   getFormattedDate,
   isDateOverdue,
 } from "@/lib/storage";
-import { nextOccurrence, normalizeRecurrence, firstMatchingDate } from "@/lib/recurrence";
+import { nextOccurrence, normalizeRecurrence, firstMatchingDate, nextOccurrenceId, withMonthDay } from "@/lib/recurrence";
 import type { UndoToastItem } from "@/components/UndoToast";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
@@ -674,17 +674,26 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       let spawned: Task | undefined;
       let removeId: string | undefined;
 
+      let linkId: string | undefined;
       if (changed && done && task.recurrence) {
         const today = getFormattedDate(0);
-        let next = nextOccurrence(task.recurrence, task.dueDate || today);
+        // Older tasks get the series' day of the month now, so the 31st stays the 31st.
+        const rule = withMonthDay(task.recurrence, task.dueDate);
+        let next = nextOccurrence(rule, task.dueDate || today);
         // Completed late? Skip occurrences that are already in the past.
         for (let i = 0; next && next < today && i < 1000; i++) {
-          next = nextOccurrence(task.recurrence, next);
+          next = nextOccurrence(rule, next);
         }
-        if (next) {
+        // The next one's id comes from the series and its date, so completing the same task on two
+        // devices before they sync makes one next task, not two.
+        const nextId = next ? nextOccurrenceId(task.id, next) : undefined;
+        if (nextId && latest.current.tasks.some((t) => t.id === nextId)) {
+          linkId = nextId;
+        } else if (next && nextId) {
           spawned = {
             ...task,
-            id: newId("task"),
+            id: nextId,
+            recurrence: rule,
             isCompleted: false,
             status: "todo",
             completedAt: undefined,
@@ -711,7 +720,7 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
                 status,
                 isCompleted: done,
                 completedAt: done ? t.completedAt || new Date().toISOString() : undefined,
-                recurrenceNextId: spawned ? spawned.id : removeId ? undefined : t.recurrenceNextId,
+                recurrenceNextId: spawned ? spawned.id : linkId ? linkId : removeId ? undefined : t.recurrenceNextId,
               }
             : t
         );

@@ -1,6 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { stableStringify, writeSyncBase } from "@/lib/syncBase";
-import { mergeWorkoutLogs } from "@/lib/workoutLog";
+export { mergeKickboxingProgress } from "@/lib/kickboxingMerge";
 import type { KickboxingProgress, WorkoutKind, WorkoutLogEntry } from "@/types/kickboxing";
 
 // Cloud sync for the Kickboxing Dojo. Two tables (see supabase/schema.sql):
@@ -91,16 +91,8 @@ export async function pushKickboxingProgress(progress: KickboxingProgress, userI
   if (!supabase) return;
 
   const { workoutLog, ...summary } = progress;
-  const serializedSummary = JSON.stringify(summary);
-  if (serializedSummary !== lastPushedSummary) {
-    const { error } = await supabase.from(PROGRESS_TABLE).upsert(
-      { user_id: userId, data: summary, updated_at: new Date().toISOString() },
-      { onConflict: "user_id" }
-    );
-    if (error) throw error;
-    lastPushedSummary = serializedSummary;
-  }
-
+  // Workouts first, then the totals: the account's totals then never count a workout its log
+  // doesn't have, which the merge above relies on.
   const newEntries = workoutLog.filter((entry) => !pushedLogIds.has(entry.id));
   for (let start = 0; start < newEntries.length; start += LOG_UPLOAD_CHUNK) {
     const chunk = newEntries.slice(start, start + LOG_UPLOAD_CHUNK);
@@ -117,43 +109,20 @@ export async function pushKickboxingProgress(progress: KickboxingProgress, userI
     chunk.forEach((entry) => pushedLogIds.add(entry.id));
   }
 
+  const serializedSummary = JSON.stringify(summary);
+  if (serializedSummary !== lastPushedSummary) {
+    const { error } = await supabase.from(PROGRESS_TABLE).upsert(
+      { user_id: userId, data: summary, updated_at: new Date().toISOString() },
+      { onConflict: "user_id" }
+    );
+    if (error) throw error;
+    lastPushedSummary = serializedSummary;
+  }
+
   // Remember what was uploaded, so signing out can tell whether anything is still only on this device.
   writeSyncBase("kickboxing", userId, new Map([["progress", stableStringify({ id: "progress", ...progress })]]));
 }
 
-/**
- * Combine this device's progress with the account's, losing nothing:
- * lists are joined, counters keep the higher value, and today's streak/XP come from whichever was active last.
- * Settings (stance, session length, goal) follow the account.
- */
-export function mergeKickboxingProgress(
-  local: KickboxingProgress,
-  remote: KickboxingProgress
-): KickboxingProgress {
-  const latest = remote.lastActiveDate >= local.lastActiveDate ? remote : local;
-  const sameDay = remote.lastActiveDate === local.lastActiveDate;
-
-  return {
-    ...remote,
-    xp: Math.max(local.xp, remote.xp),
-    workoutsCompleted: Math.max(local.workoutsCompleted, remote.workoutsCompleted),
-    roundsLogged: Math.max(local.roundsLogged, remote.roundsLogged),
-    minutesTrained: Math.max(local.minutesTrained, remote.minutesTrained),
-    lastActiveDate: latest.lastActiveDate,
-    streakDays: sameDay ? Math.max(local.streakDays, remote.streakDays) : latest.streakDays,
-    dailyXp: sameDay ? Math.max(local.dailyXp, remote.dailyXp) : latest.dailyXp,
-    // Settings follow the account, but don't lose a weight/goal only this device has set.
-    bodyWeightKg: remote.bodyWeightKg ?? local.bodyWeightKg,
-    weeklyGoalSessions: remote.weeklyGoalSessions ?? local.weeklyGoalSessions,
-    completedLessonIds: joinUnique(remote.completedLessonIds, local.completedLessonIds),
-    sessionDates: joinUnique(remote.sessionDates, local.sessionDates).sort(),
-    workoutLog: mergeWorkoutLogs(remote.workoutLog, local.workoutLog),
-  };
-}
-
-function joinUnique(first: string[], second: string[]): string[] {
-  return [...new Set([...first, ...second])];
-}
 
 function rowToEntry(row: WorkoutLogRow): WorkoutLogEntry {
   return {
