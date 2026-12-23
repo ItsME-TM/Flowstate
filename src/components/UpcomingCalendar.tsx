@@ -229,9 +229,9 @@ export function UpcomingCalendar(props: UpcomingCalendarProps) {
   };
 
   return (
-    <div className={cn("flex-1 min-h-0 flex flex-col select-none", drag && "cursor-grabbing")}>
+    <div className={cn("flex-1 min-h-0 flex flex-col select-none [-webkit-touch-callout:none]", drag && "cursor-grabbing")}>
       {mode === "month" ? (
-        <MonthView {...props} projectColor={projectColor} drag={drag} begin={begin} open={open} />
+        <MonthView {...props} projectColor={projectColor} drag={drag} begin={begin} open={open} wasDragged={wasDragged} />
       ) : (
         <TimeGridView
           {...props}
@@ -239,6 +239,7 @@ export function UpcomingCalendar(props: UpcomingCalendarProps) {
           drag={drag}
           begin={begin}
           open={open}
+          wasDragged={wasDragged}
           scrollRef={scrollRef}
         />
       )}
@@ -263,13 +264,15 @@ interface ViewProps extends UpcomingCalendarProps {
   drag: DragState | null;
   begin: (e: React.PointerEvent, task: Task, grabMinutes: number) => void;
   open: (task: Task) => void;
+  /** True just after a drag ended, so the click that follows it is ignored. */
+  wasDragged: () => boolean;
 }
 
 // ---------------------------------------------------------------------------------------------
 // Month
 // ---------------------------------------------------------------------------------------------
 
-function MonthView({ focusDate, todayKey, tasks, projectColor, drag, begin, open, onFocusDate, onOpenDay, onQuickSchedule, onTaskToggle }: ViewProps) {
+function MonthView({ focusDate, todayKey, tasks, projectColor, drag, begin, open, wasDragged, onFocusDate, onOpenDay, onQuickSchedule, onTaskToggle }: ViewProps) {
   const wide = useWideScreen();
   const grid = useMemo(() => monthGrid(focusDate), [focusDate]);
   const items = useMemo(() => itemsByDate(tasks, grid[0], grid[grid.length - 1]), [tasks, grid]);
@@ -302,6 +305,7 @@ function MonthView({ focusDate, todayKey, tasks, projectColor, drag, begin, open
               tabIndex={0}
               aria-label={parseDateKey(date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
               onClick={() => {
+                if (wasDragged()) return;
                 if (wide && isSelected) onOpenDay(date);
                 else onFocusDate(date);
               }}
@@ -499,6 +503,7 @@ function TimeGridView({
   drag,
   begin,
   open,
+  wasDragged,
   onOpenDay,
   onQuickSchedule,
   scrollRef,
@@ -576,7 +581,9 @@ function TimeGridView({
               key={date}
               data-cal-day={date}
               data-cal-kind="allday"
-              onClick={() => onQuickSchedule(date)}
+              onClick={() => {
+                if (!wasDragged()) onQuickSchedule(date);
+              }}
               className={cn(
                 "min-h-[28px] p-0.5 space-y-0.5 border-l border-neutral-900 cursor-pointer",
                 drag?.target?.date === date && drag.target.start === null && "bg-red-500/15"
@@ -640,7 +647,7 @@ function TimeGridView({
                 data-cal-kind="grid"
                 className="relative border-l border-neutral-900"
                 onClick={(e) => {
-                  if (drag) return;
+                  if (drag || wasDragged()) return;
                   const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
                   const start = Math.floor(minutesAt(e.clientY - rect.top, HOUR_PX, 30) / 30) * 30;
                   onQuickSchedule(date, minutesToTime(start));
