@@ -70,3 +70,24 @@ export async function setUfcReminders(on: boolean) {
   const { error } = await client().rpc("ufc_set_my_reminders", { p_on: on });
   if (error) throw error;
 }
+
+export interface FreeGameAlertStatus {
+  /** Telegram alerts for new free games are on for this account. */
+  on: boolean;
+  /** This account has a Telegram chat linked and reminders enabled. */
+  linked: boolean;
+  /** When the twice-daily check last saved the list (null before its first run). */
+  lastCheck: string | null;
+}
+
+/** Fails when the free games setup isn't in the database yet; the switch then stays hidden. */
+export async function getFreeGameAlerts(): Promise<FreeGameAlertStatus> {
+  const { data, error } = await client().rpc("free_games_my_alerts");
+  if (error) throw error;
+  return data as FreeGameAlertStatus;
+}
+
+export async function setFreeGameAlerts(on: boolean) {
+  const { error } = await client().rpc("free_games_set_my_alerts", { p_on: on });
+  if (error) throw error;
+}

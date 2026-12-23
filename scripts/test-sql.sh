@@ -18,6 +18,12 @@ out=$(psql -q -v ON_ERROR_STOP=1 -d "$db" -tA -f tests/ufc_events_test.sql 2>&1)
 printf '%s\n' "$out" | grep -v 'WARNING\|^$\|^[0-9a-f-]\{36\}$\|^[0-9]*$' || true
 [ "$status" -eq 0 ] || exit "$status"
 run -c "delete from public.ufc_events; delete from vault.decrypted_secrets"
+# Free games alerts (before automation_runs.sql, so it also checks it works without the log).
+run -f free_games.sql
+run -f free_games.sql
+out=$(psql -q -v ON_ERROR_STOP=1 -d "$db" -tA -f tests/free_games_test.sql 2>&1) || status=$?
+printf '%s\n' "$out" | grep -v 'WARNING\|^$\|^[0-9a-f-]\{36\}$\|^[0-9]*$' || true
+[ "$status" -eq 0 ] || exit "$status"
 run -f automation_runs.sql
 out=$(psql -q -v ON_ERROR_STOP=1 -d "$db" -tA -f tests/automation_runs_test.sql 2>&1) || status=$?
 # Show the result and any failure; skip the expected warnings and the values that setup queries print.

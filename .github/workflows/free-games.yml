@@ -1,0 +1,32 @@
+# Checks which PC games are free to keep (Epic, Steam, GOG and other stores) and sends a Telegram
+# message for each new one to the Flow State accounts that switched on alerts on Game Tracker > Free now.
+# Runs twice a day, at 10:00 and 22:00 Sri Lanka time (Epic's weekly free games change on Thursdays
+# at 21:30 Sri Lanka time, so the evening run catches them half an hour later). A game that stays free
+# for several days is sent once, not on every run. It can also be run by hand from the Actions tab.
+name: Free games check
+
+on:
+  schedule:
+    - cron: "30 4 * * *"
+    - cron: "30 16 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Save free games and send alerts
+        env:
+          # The same secret as the UFC refresh (vault secret 'ufc_refresh_secret' in Supabase).
+          REFRESH_SECRET: ${{ secrets.UFC_REFRESH_SECRET }}
+        run: |
+          if [ -z "$REFRESH_SECRET" ]; then
+            echo "Add the repository secret UFC_REFRESH_SECRET first." >&2
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error --max-time 90 --retry 2 --retry-delay 20 \
+            -X POST "https://flowstate-ten-umber.vercel.app/api/games/free/refresh" \
+            -H "Authorization: Bearer $REFRESH_SECRET"
