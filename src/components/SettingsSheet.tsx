@@ -22,6 +22,7 @@ import { useFlowState } from "@/context/FlowStateContext";
 import { TelegramCard } from "@/components/TelegramCard";
 import { PushCard } from "@/components/PushCard";
 import { ChangePassword } from "@/components/ChangePassword";
+import { DeleteAccount } from "@/components/DeleteAccount";
 import { IOS_EASE, modalVariants } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 import {
@@ -241,6 +242,7 @@ function SettingsPanel() {
                     </button>
                   </div>
                   <ChangePassword email={user.email ?? ""} />
+                  <DeleteAccount email={user.email ?? ""} onDeleted={close} />
                 </div>
               )}
             </div>

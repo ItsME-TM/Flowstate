@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { isAuthRetryableFetchError, type User } from "@supabase/supabase-js";
 import { initialAuthLink, isCloudConfigured, supabase } from "@/lib/supabase";
 import { friendlyAuthError, hasAuthLinkDetails, stripAuthLinkDetails } from "@/lib/authLinks";
+import { deleteAccountErrorMessage } from "@/lib/accountDeletion";
 import { StorageService } from "@/lib/storage";
 import { hasUnsyncedData } from "@/lib/unsyncedData";
 
@@ -55,6 +56,11 @@ interface AuthContextValue {
   passwordRecovery: boolean;
   /** Sets a new password for the signed-in account and signs out its other devices. */
   updatePassword: (password: string) => Promise<AuthResult>;
+  /**
+   * Deletes the signed-in account and everything in it, after checking its password again, then
+   * clears this device. The admin account can't be deleted this way.
+   */
+  deleteAccount: (password: string) => Promise<AuthResult>;
   /** An email link that didn't work (expired or already used), in plain words. */
   linkError: string | null;
   dismissLinkError: () => void;
@@ -315,6 +321,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { ok: true, message: "Password changed. Other devices were signed out." };
   }, []);
 
+  const accountEmail = (user ?? provisionalUser)?.email ?? "";
+  const deleteAccount = useCallback(
+    async (password: string): Promise<AuthResult> => {
+      if (!supabase) return { ok: false, message: "Cloud sync is not configured." };
+      if (!accountEmail) return { ok: false, message: "Sign in first." };
+      if (!password) return { ok: false, message: "Type your password to confirm." };
+      try {
+        // Ask for the password again, so a phone left signed in can't delete the account.
+        const { error: checkError } = await supabase.auth.signInWithPassword({ email: accountEmail, password });
+        if (checkError) {
+          return {
+            ok: false,
+            message:
+              checkError.code === "invalid_credentials"
+                ? "That password isn't right. Nothing was deleted."
+                : friendlyAuthError(checkError.message, checkError.code),
+          };
+        }
+        const { error } = await supabase.rpc("delete_my_account");
+        if (error) return { ok: false, message: deleteAccountErrorMessage(error) };
+      } catch (error) {
+        return { ok: false, message: friendlyAuthError(error instanceof Error ? error.message : String(error)) };
+      }
+      // The account is gone: clear this device without uploading anything first.
+      signOutHandlers.current.forEach((handler) => handler.clear?.());
+      try {
+        await supabase.auth.signOut({ scope: "local" });
+      } catch (error) {
+        console.error("Signing out after deleting the account failed:", error);
+      }
+      StorageService.clearAllLocalData();
+      setUser(null);
+      setProvisionalUser(null);
+      return { ok: true, message: "Your account and everything in it were deleted." };
+    },
+    [accountEmail]
+  );
+
   const dismissLinkError = useCallback(() => setLinkError(null), []);
 
   const accountId = (user ?? provisionalUser)?.id ?? null;
@@ -383,6 +427,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       resendConfirmation,
       passwordRecovery,
       updatePassword,
+      deleteAccount,
       linkError,
       dismissLinkError,
       signOut,
@@ -402,6 +447,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       resendConfirmation,
       passwordRecovery,
       updatePassword,
+      deleteAccount,
       linkError,
       dismissLinkError,
       signOut,

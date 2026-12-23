@@ -39,4 +39,10 @@ psql -q -v ON_ERROR_STOP=1 -d "$db" -tA -f tests/edit_times_test.sql
 # Links: the table in schema.sql, and links.sql run on older databases (with and without Trending).
 out=$(psql -q -v ON_ERROR_STOP=1 -d "$db" -tA -f tests/links_test.sql 2>&1) || status=$?
 printf '%s\n' "$out" | grep -v 'WARNING\|^$\|^[0-9a-f-]\{36\}$\|^[0-9]*$\|^BEGIN$\|^COMMIT$' || true
+[ "$status" -eq 0 ] || exit "$status"
+# Account deletion and the AI helper's daily limit.
+run -f account_and_ai_limit.sql
+run -f account_and_ai_limit.sql
+out=$(psql -q -v ON_ERROR_STOP=1 -d "$db" -tA -f tests/account_and_ai_limit_test.sql 2>&1) || status=$?
+printf '%s\n' "$out" | grep -v 'WARNING\|^$\|^[0-9a-f-]\{36\}$\|^[0-9]*$' || true
 exit "$status"

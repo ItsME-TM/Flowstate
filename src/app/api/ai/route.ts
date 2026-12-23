@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { supabasePublicKey, supabaseUrl } from "@/lib/supabase";
+import { aiDailyLimit, aiLimitMessage, readAiTakeCall } from "@/lib/aiLimit";
 
 // Only signed-in accounts that have the Tasks app may use this route, so the OpenRouter key
 // can't be spent by anyone who finds the address. The browser sends its Supabase access token
 // (src/lib/aiClient.ts); Supabase checks it and the database says whether the account has Tasks.
+// Each account also has a daily limit (AI_DAILY_LIMIT, 30 by default; none for the admin), counted
+// in the database (public.ai_take_call in supabase/account_and_ai_limit.sql).
 // Long inputs are cut, and the answer is capped, so one call can't cost much.
 const MAX_TEXT = 6000;
 const MAX_TITLE = 300;
@@ -13,17 +16,20 @@ const MAX_OUTPUT_TOKENS = 800;
 // Tried in order when the chosen model is down or retired; the last always points at the newest Flash.
 const BACKUP_MODELS = ["google/gemini-3.5-flash-lite", "~google/gemini-flash-latest"];
 
-async function callerMayUseAi(req: Request): Promise<boolean> {
+type CallerClient = SupabaseClient;
+
+/** The caller's own Supabase client when they may use the AI helper, else null. */
+async function aiCaller(req: Request): Promise<CallerClient | null> {
   const token = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
-  if (!token || !supabaseUrl || !supabasePublicKey) return false;
+  if (!token || !supabaseUrl || !supabasePublicKey) return null;
   const client = createClient(supabaseUrl, supabasePublicKey, {
     global: { headers: { Authorization: `Bearer ${token}` } },
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
   const { data: userData, error: userError } = await client.auth.getUser(token);
-  if (userError || !userData.user) return false;
+  if (userError || !userData.user) return null;
   const { data: hasTasks, error: accessError } = await client.rpc("has_app", { p_app: "tasks" });
-  return !accessError && hasTasks === true;
+  return !accessError && hasTasks === true ? client : null;
 }
 
 function clip(value: unknown, max: number): string | undefined {
@@ -43,7 +49,8 @@ interface OpenRouterResponse {
 
 export async function POST(req: Request) {
   try {
-    if (!(await callerMayUseAi(req))) {
+    const caller = await aiCaller(req);
+    if (!caller) {
       return NextResponse.json(
         { success: false, fallback: true, error: "Sign in to use the AI helper" },
         { status: 401 }
@@ -121,6 +128,27 @@ Keep each subtask concise, highly specific, and manageable in 15-45 minutes. Do 
         { success: false, error: "Invalid action. Supported actions: 'ramble', 'breakdown'" },
         { status: 400 }
       );
+    }
+
+    // Count this call against the account's daily limit before spending anything.
+    const limit = aiDailyLimit(process.env.AI_DAILY_LIMIT);
+    const { data: takeData, error: takeError } = await caller.rpc("ai_take_call", { p_daily_limit: limit });
+    const take = readAiTakeCall(takeData, takeError);
+    if (take.kind === "limited") {
+      return NextResponse.json(
+        { success: false, fallback: true, limited: true, error: aiLimitMessage(take.limit) },
+        { status: 429 }
+      );
+    }
+    if (take.kind === "unavailable") {
+      console.warn("AI limit check failed:", takeError?.code, takeError?.message);
+      return NextResponse.json(
+        { success: false, fallback: true, error: "Couldn't check today's AI limit" },
+        { status: 503 }
+      );
+    }
+    if (take.kind === "not_set_up") {
+      console.warn("AI daily limit is off: run supabase/account_and_ai_limit.sql to switch it on.");
     }
 
     // Call OpenRouter API

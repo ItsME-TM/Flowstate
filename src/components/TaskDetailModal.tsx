@@ -57,6 +57,8 @@ export function TaskDetailModal({
   const vvStyle = useVisualViewportStyle(isOpen);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
   const [isGeneratingAssist, setIsGeneratingAssist] = useState(false);
+  // The AI limit message, for the task it was shown on.
+  const [aiNote, setAiNote] = useState<{ taskId: string; message: string } | null>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const [newTag, setNewTag] = useState("");
   const [propModal, setPropModal] = useState(false);
@@ -96,11 +98,11 @@ export function TaskDetailModal({
     if (!task) return;
     setIsGeneratingAssist(true);
 
-    const ai = await callAi<{ subtasks?: unknown }>({
-      action: "breakdown",
-      title: task.title,
-      notes: task.description,
-    });
+    setAiNote(null);
+    const ai = await callAi<{ subtasks?: unknown }>(
+      { action: "breakdown", title: task.title, notes: task.description },
+      { onLimit: (message) => setAiNote({ taskId: task.id, message }) }
+    );
     if (ai && Array.isArray(ai.subtasks) && ai.subtasks.length > 0) {
       ai.subtasks.forEach((subTitle) => {
         if (typeof subTitle === "string" && subTitle.trim()) {
@@ -625,6 +627,10 @@ export function TaskDetailModal({
                     </Swap>
                   </motion.button>
                 </div>
+
+                {aiNote?.taskId === task.id && (
+                  <p className="text-[11px] leading-snug text-amber-400/90">{aiNote.message}</p>
+                )}
 
                 {/* Subtasks List with layout animation */}
                 <div className="space-y-1.5">
