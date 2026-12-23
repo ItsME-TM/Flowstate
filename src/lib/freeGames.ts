@@ -8,7 +8,7 @@
 // lib/freeGamesFetch.ts, used by /api/games/free (the tab) and /api/games/free/refresh (the
 // twice-daily check that saves new offers and sends one Telegram message for each new one).
 
-export type FreeGameStore = "epic" | "steam" | "gog" | "ubisoft" | "itch" | "ea" | "battlenet" | "other";
+export type FreeGameStore = "epic" | "steam" | "gog" | "ubisoft" | "itch" | "indiegala" | "ea" | "battlenet" | "other";
 
 export interface FreeGame {
   /**
@@ -38,6 +38,7 @@ export const STORE_LABELS: Record<FreeGameStore, string> = {
   gog: "GOG",
   ubisoft: "Ubisoft",
   itch: "itch.io",
+  indiegala: "IndieGala",
   ea: "EA app",
   battlenet: "Battle.net",
   other: "Other",
@@ -68,6 +69,12 @@ function isoOrUndefined(value: unknown): string | undefined {
   const text = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(value.trim()) ? value.trim().replace(" ", "T") + "Z" : value;
   const ms = Date.parse(text);
   return Number.isNaN(ms) ? undefined : new Date(ms).toISOString();
+}
+
+/** The usual price, or nothing when the source has none ("N/A", "0", "$0.00"). */
+function worthText(value: unknown): string | undefined {
+  if (typeof value !== "string" || !/[1-9]/.test(value) || value.length > 20) return undefined;
+  return value.trim();
 }
 
 function safeHttpsUrl(value: unknown): string | undefined {
@@ -162,7 +169,7 @@ export function parseEpic(json: unknown, now: Date = new Date()): FreeGame[] {
       image: epicImage(e),
       startsAt,
       endsAt: isoOrUndefined(offer.endDate),
-      worth: e.price?.totalPrice?.fmtPrice?.originalPrice || undefined,
+      worth: worthText(e.price?.totalPrice?.fmtPrice?.originalPrice),
       upcoming: live ? undefined : true,
       source: "epic",
     });
@@ -190,7 +197,7 @@ interface GamerPowerGiveaway {
 }
 
 /** Which store a GamerPower giveaway is for, from its platforms text (e.g. "PC, Steam"). */
-export function storeFromPlatforms(platforms: string): FreeGameStore | null {
+export function storeFromPlatforms(platforms: string, title = ""): FreeGameStore | null {
   const p = platforms.toLowerCase();
   if (/epic/.test(p)) return "epic";
   if (/steam/.test(p)) return "steam";
@@ -199,6 +206,7 @@ export function storeFromPlatforms(platforms: string): FreeGameStore | null {
   if (/itch/.test(p)) return "itch";
   if (/\bea\b|origin/.test(p)) return "ea";
   if (/battle\.?net/.test(p)) return "battlenet";
+  if (/indiegala/.test(p) || /\(indiegala\)/i.test(title)) return "indiegala";
   // Console-only and phone giveaways are left out; this tab is for PC stores.
   if (/\bpc\b|drm-free/.test(p)) return "other";
   return null;
@@ -207,7 +215,7 @@ export function storeFromPlatforms(platforms: string): FreeGameStore | null {
 /** "Hades (Epic Games) Giveaway" -> "Hades"; "Free Hades (Steam)" -> "Hades". */
 export function cleanGiveawayTitle(title: string): string {
   return title
-    .replace(/\s*\((?:steam|epic games?(?: store)?|gog(?:\.com)?|ubisoft(?: connect)?|itch\.io|pc|drm-free|ea app|origin|battle\.net)\)\s*/gi, " ")
+    .replace(/\s*\((?:steam|epic games?(?: store)?|gog(?:\.com)?|ubisoft(?: connect)?|itch\.?io|indiegala|pc|drm-free|ea app|origin|battle\.net)\)\s*/gi, " ")
     .replace(/\s+(?:giveaway|key giveaway|free giveaway)$/i, "")
     .replace(/^free\s+/i, "")
     .replace(/\s+is\s+free\s*(?:to\s+keep)?\s*!?$/i, "")
@@ -223,7 +231,7 @@ export function parseGamerPower(json: unknown, now: Date = new Date()): FreeGame
     if (!g || typeof g.title !== "string") continue;
     if (g.type && !/^game$/i.test(g.type)) continue; // not DLC, loot or early access
     if (g.status && !/^active$/i.test(g.status)) continue;
-    const store = storeFromPlatforms(g.platforms ?? "");
+    const store = storeFromPlatforms(g.platforms ?? "", g.title);
     if (!store) continue;
     const title = cleanGiveawayTitle(g.title);
     const url = safeHttpsUrl(g.open_giveaway_url) ?? safeHttpsUrl(g.gamerpower_url);
@@ -239,7 +247,7 @@ export function parseGamerPower(json: unknown, now: Date = new Date()): FreeGame
       image: safeHttpsUrl(g.image) ?? safeHttpsUrl(g.thumbnail),
       startsAt,
       endsAt,
-      worth: g.worth && !/^n\/?a$/i.test(g.worth) ? g.worth : undefined,
+      worth: worthText(g.worth),
       source: "gamerpower",
     });
   }

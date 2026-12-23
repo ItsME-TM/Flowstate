@@ -21,6 +21,7 @@ const STORE_BADGE: Record<string, string> = {
   gog: "bg-purple-600 text-white",
   ubisoft: "bg-blue-600 text-white",
   itch: "bg-rose-500 text-white",
+  indiegala: "bg-red-700 text-white",
 };
 
 async function fetchFreeGamesList(): Promise<FreeGamesResponse> {

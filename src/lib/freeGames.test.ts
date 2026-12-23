@@ -140,6 +140,11 @@ test("storeFromPlatforms and cleanGiveawayTitle read GamerPower's wording", () =
   assert.equal(cleanGiveawayTitle("Hades (Epic Games) Giveaway"), "Hades");
   assert.equal(cleanGiveawayTitle("Free Stardew Valley (Steam)"), "Stardew Valley");
   assert.equal(cleanGiveawayTitle("Shadow Tactics (GOG) Giveaway"), "Shadow Tactics");
+  assert.equal(cleanGiveawayTitle("Will Glow the Wisp (itchio)"), "Will Glow the Wisp");
+  assert.equal(cleanGiveawayTitle("Last Room (IndieGala)"), "Last Room");
+  // Other platforms stay in the name, so you can see where to claim it.
+  assert.equal(cleanGiveawayTitle("GigaBash (Stove)"), "GigaBash (Stove)");
+  assert.equal(storeFromPlatforms("PC, DRM-Free", "Last Room (IndieGala)"), "indiegala");
 });
 
 test("parseGamerPower keeps active PC games with a safe link", () => {

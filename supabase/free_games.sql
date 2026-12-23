@@ -100,7 +100,7 @@ returns text language sql stable set search_path = '' as $$
   select '• <a href="' || replace(public.telegram_html_escape(o.url), '"', '&quot;') || '">'
          || public.telegram_html_escape(o.title) || '</a> on '
          || case o.store when 'epic' then 'Epic Games' when 'steam' then 'Steam' when 'gog' then 'GOG'
-                         when 'ubisoft' then 'Ubisoft' when 'itch' then 'itch.io' when 'ea' then 'EA app'
+                         when 'ubisoft' then 'Ubisoft' when 'itch' then 'itch.io' when 'indiegala' then 'IndieGala' when 'ea' then 'EA app'
                          when 'battlenet' then 'Battle.net' else 'PC' end
          || coalesce(' <s>' || public.telegram_html_escape(o.worth) || '</s>', '')
          || coalesce(E'\n   Free until ' || to_char(o.ends_at at time zone p_timezone, 'Dy DD Mon, HH12:MI AM'), '')
