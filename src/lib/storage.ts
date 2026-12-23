@@ -18,6 +18,9 @@ export const STORAGE_KEYS = {
   LINKS: "flowstate_links_v1",
   /** The running focus session, so a reload or a closed app doesn't lose it. */
   FOCUS: "flowstate_focus_session_v1",
+  /** A kickboxing workout under way (src/lib/workoutResume.ts), cleared with the account's data. */
+  KICKBOXING_DAILY_IN_PROGRESS: "flowstate_kickboxing_daily_in_progress_v1",
+  KICKBOXING_TIMER_IN_PROGRESS: "flowstate_kickboxing_timer_in_progress_v1",
   /** Supabase user id whose data the cache above holds (unset = data made offline, not yet synced). */
   OWNER: "flowstate_cache_owner_v1",
 };

@@ -17,6 +17,7 @@ import { RevealText } from "@/components/shared/Effects";
 import { fireConfetti } from "@/lib/effects";
 import { OverdueSection } from "./OverdueSection";
 import { isDateOverdue, isDateToday, getFormattedDate, formatFriendlyDate } from "@/lib/storage";
+import { useTodayKey } from "@/lib/useTodayKey";
 import { IOS_EASE, SPRING_BOUNCE } from "@/lib/animations";
 import { parseQuickTaskInput } from "@/lib/taskParser";
 
@@ -60,10 +61,13 @@ export const TodayView = React.memo(function TodayView({
 
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
 
-  // Categorize tasks
+  // Categorize tasks. The lists are worked out again when the day changes (midnight with the
+  // app open), since "today" and "overdue" read the clock.
+  const todayKey = useTodayKey();
   const overdueTasks = useMemo(
     () => tasks.filter((t) => !t.isCompleted && isDateOverdue(t.dueDate)),
-    [tasks]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tasks, todayKey]
   );
   const todayActiveTasks = useMemo(
     () =>
@@ -74,7 +78,8 @@ export const TodayView = React.memo(function TodayView({
             (isDateToday(t.dueDate) || (!t.dueDate && !isDateOverdue(t.dueDate)))
         )
         .sort(compareByTime),
-    [tasks]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tasks, todayKey]
   );
   const filteredTodayActiveTasks = useMemo(() => {
     if (quickFilter === "all") return todayActiveTasks;

@@ -12,6 +12,7 @@ import {
   getFormattedDate,
   formatFriendlyDate,
 } from "@/lib/storage";
+import { useTodayKey } from "@/lib/useTodayKey";
 import { SPRING_BOUNCE } from "@/lib/animations";
 import { compareByDateAndTime } from "@/lib/taskTime";
 
@@ -38,9 +39,13 @@ export const UpcomingView = React.memo(function UpcomingView({
 
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
 
-  const todayKey = useMemo(() => getFormattedDate(0), []);
-  const tomorrowKey = useMemo(() => getFormattedDate(1), []);
-  const oneWeekLaterKey = useMemo(() => getFormattedDate(7), []);
+  // Moves on to the new day at midnight, even if the screen stays open.
+  const todayKey = useTodayKey();
+  // getFormattedDate reads the clock, so these follow todayKey.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const tomorrowKey = useMemo(() => getFormattedDate(1), [todayKey]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const oneWeekLaterKey = useMemo(() => getFormattedDate(7), [todayKey]);
 
   const dateStrip = useMemo(() => {
     return Array.from({ length: 14 }, (_, i) => {
@@ -62,7 +67,9 @@ export const UpcomingView = React.memo(function UpcomingView({
         isTomorrow: i === 1,
       };
     });
-  }, [tasks]);
+    // The strip starts today, so it is rebuilt when the day changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tasks, todayKey]);
 
   const futureTasks = useMemo(
     () =>

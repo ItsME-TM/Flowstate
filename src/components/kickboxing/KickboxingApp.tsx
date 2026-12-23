@@ -14,6 +14,8 @@ import {
   RotateCw,
   CalendarCheck,
   BarChart3,
+  Sun,
+  SunDim,
 } from "lucide-react";
 import { DailySessionResult, KickboxingProgress, Lesson, StanceMode } from "@/types/kickboxing";
 import { CURRICULUM_UNITS } from "@/lib/kickboxingData";
@@ -35,6 +37,7 @@ import { AppSwitcher } from "@/components/AppSwitcher";
 import { PopNumber } from "@/components/shared/Effects";
 import { fireConfetti } from "@/lib/effects";
 import type { AppView } from "@/lib/subApps";
+import { useKeepScreenOnPref, useWakeLock, useWakeLockSupported } from "@/lib/useWakeLock";
 
 type DojoTab = "today" | "progress" | "path" | "train" | "moves";
 
@@ -348,6 +351,7 @@ export function KickboxingApp({ onSwitchApp }: KickboxingAppProps) {
             <Trophy className="w-3.5 h-3.5 text-amber-400" />
             <PopNumber value={progress.xp} />
           </div>
+          <KeepScreenOnButton />
           <AppSwitcher current="kickboxing" onSelect={onSwitchApp} />
         </div>
       </header>
@@ -590,5 +594,35 @@ export function KickboxingApp({ onSwitchApp }: KickboxingAppProps) {
       />
       </div>
     </div>
+  );
+}
+
+/**
+ * Keep screen on: while Kickboxing is open, the phone doesn't dim or lock (saved on this device).
+ * Hidden where the browser can't do it (on iPhone the Home Screen app needs iOS 18.4 or later).
+ */
+function KeepScreenOnButton() {
+  const [on, setOn] = useKeepScreenOnPref();
+  const supported = useWakeLockSupported();
+  const held = useWakeLock(on && supported);
+  if (!supported) return null;
+  const Icon = on ? Sun : SunDim;
+  return (
+    <button
+      type="button"
+      onClick={() => setOn(!on)}
+      aria-pressed={on}
+      aria-label={on ? "Keep screen on: on" : "Keep screen on: off"}
+      title={on ? (held ? "Screen stays on" : "Screen stays on when allowed") : "Let the screen turn off as usual"}
+      className={cn(
+        "flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-semibold transition-colors",
+        on
+          ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
+          : "bg-neutral-900 border-neutral-800 text-neutral-400 hover:text-white"
+      )}
+    >
+      <Icon className="w-3.5 h-3.5" />
+      <span className="hidden sm:inline">{on ? "Screen on" : "Screen off"}</span>
+    </button>
   );
 }
