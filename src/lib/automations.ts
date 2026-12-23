@@ -116,6 +116,15 @@ export const AUTOMATIONS: JobDefinition[] = [
     expectedGapMinutes: 3.5 * 24 * 60,
   },
   {
+    id: "free-games",
+    label: "Free games check",
+    description: "Finds games that went free on Epic, Steam, GOG and others, and sends each new one to Telegram once.",
+    source: "GitHub Actions",
+    cadence: "Daily, 10 AM and 10 PM Sri Lanka time",
+    // Runs every 12 hours; allow a missed run plus GitHub's late starts.
+    expectedGapMinutes: 26 * 60,
+  },
+  {
     id: "telegram-webhook",
     label: "Telegram bot messages",
     description: "Answers commands and button taps sent to the bot. Only problems are logged.",

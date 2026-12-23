@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Clock, Gamepad2, Plus, Trophy } from "lucide-react";
+import { Clock, Gamepad2, Gift, Plus, Trophy } from "lucide-react";
 import type { GameEntry, GameStatus } from "@/types/games";
 import { StorageService, getFormattedDate } from "@/lib/storage";
 import { SPRING_BOUNCE } from "@/lib/animations";
@@ -14,6 +14,7 @@ import { AppSwitcher } from "@/components/AppSwitcher";
 import type { AppView } from "@/lib/subApps";
 import { useGamesCloudSync } from "./useGamesCloudSync";
 import { FriendsButton, FriendsScreen } from "./GameFriends";
+import { FreeGames } from "./FreeGames";
 import { findCovers, GameCard, FinishSheet, GameSheet, type FinishDetails, type Draft } from "@/components/games/GameSheets";
 
 const RETRY_COVER_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -35,7 +36,9 @@ interface GamesAppProps {
 export function GamesApp({ onSwitchApp }: GamesAppProps) {
   const [games, setGames] = useState<GameEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [tab, setTab] = useState<GameStatus>("playing");
+  // "free" is the Free now tab: games that are free to keep in the stores (components/games/FreeGames.tsx).
+  const [tab, setTab] = useState<GameStatus | "free">("playing");
+  const addStatus: GameStatus = tab === "free" ? "playing" : tab;
   const [query, setQuery] = useState("");
   const [sheet, setSheet] = useState<{ gameId: string | null; status: GameStatus } | null>(null);
   const [finishingId, setFinishingId] = useState<string | null>(null);
@@ -200,7 +203,7 @@ export function GamesApp({ onSwitchApp }: GamesAppProps) {
         <div className="flex items-center gap-2 flex-shrink-0">
           <button
             type="button"
-            onClick={() => setSheet({ gameId: null, status: tab })}
+            onClick={() => setSheet({ gameId: null, status: addStatus })}
             className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-full bg-violet-600 hover:bg-violet-500 text-xs font-bold"
           >
             <Plus className="w-4 h-4" /> Add game
@@ -229,8 +232,8 @@ export function GamesApp({ onSwitchApp }: GamesAppProps) {
 
           {/* Tabs + search */}
           <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-neutral-900 border border-neutral-800 sm:w-72">
-              {(["playing", "finished"] as const).map((t) => (
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-neutral-900 border border-neutral-800 sm:w-96">
+              {(["playing", "finished", "free"] as const).map((t) => (
                 <button
                   key={t}
                   type="button"
@@ -240,20 +243,32 @@ export function GamesApp({ onSwitchApp }: GamesAppProps) {
                     tab === t ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-white"
                   )}
                 >
-                  {t === "playing" ? `Playing (${playing.length})` : `Finished (${finished.length})`}
+                  {t === "playing" ? (
+                    `Playing (${playing.length})`
+                  ) : t === "finished" ? (
+                    `Finished (${finished.length})`
+                  ) : (
+                    <span className="inline-flex items-center gap-1">
+                      <Gift className="w-3.5 h-3.5" /> Free now
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
+            {tab !== "free" && (
             <SearchField
               value={query}
               onChange={setQuery}
               placeholder="Search your games"
               focusClass="focus:border-violet-500"
             />
+            )}
           </div>
 
           {/* Grid */}
-          {loaded && shown.length === 0 ? (
+          {tab === "free" ? (
+            <FreeGames />
+          ) : loaded && shown.length === 0 ? (
             <div className="text-center py-14 px-6 rounded-3xl border border-dashed border-neutral-800">
               <Gamepad2 className="w-10 h-10 mx-auto text-neutral-700" />
               <p className="text-sm font-bold mt-3">
@@ -270,7 +285,7 @@ export function GamesApp({ onSwitchApp }: GamesAppProps) {
                   </p>
                   <button
                     type="button"
-                    onClick={() => setSheet({ gameId: null, status: tab })}
+                    onClick={() => setSheet({ gameId: null, status: addStatus })}
                     className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-violet-600 hover:bg-violet-500 text-xs font-bold"
                   >
                     <Plus className="w-4 h-4" /> Add game
@@ -309,7 +324,7 @@ export function GamesApp({ onSwitchApp }: GamesAppProps) {
         type="button"
         whileTap={{ scale: 0.92 }}
         transition={SPRING_BOUNCE}
-        onClick={() => setSheet({ gameId: null, status: tab })}
+        onClick={() => setSheet({ gameId: null, status: addStatus })}
         className="sm:hidden fixed right-5 bottom-[calc(env(safe-area-inset-bottom,0px)+1.25rem)] z-30 flex items-center gap-1.5 px-4 py-3 rounded-full bg-violet-600 shadow-xl shadow-violet-600/30 text-sm font-bold"
       >
         <Plus className="w-5 h-5" /> Add game
