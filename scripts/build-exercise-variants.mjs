@@ -839,24 +839,43 @@ function kneeToElbow(side, w, cross = false) {
   const pole = cross ? v3(-s * 20, hips.y - 60, hips.z + 60) : v3(s * 70, hips.y + 10, hips.z + 40);
   legIK(side, foot.clone().lerp(target, w), pole);
 }
-/** Side plank on the left forearm: the forearm plank turned onto its side. */
+/**
+ * Side plank on the left forearm: the forearm plank rolled onto its side about the feet, then lifted
+ * so the left shoulder sits over the elbow and the body makes one line from the feet to the head.
+ */
 function sidePlank(t, dip = 0) {
   holdWithBreath(FA, 0, t, 0.6);
-  const elbow = world("LeftForeArm");
-  tiltBody(elbow, Z, THREE.MathUtils.degToRad(-90));
-  if (world("RightArm").y < world("LeftArm").y) tiltBody(elbow, Z, THREE.MathUtils.degToRad(180));
+  const feet0 = mid("LeftFoot", "RightFoot");
+  tiltBody(feet0, Z, THREE.MathUtils.degToRad(-90));
+  if (world("RightArm").y < world("LeftArm").y) tiltBody(feet0, Z, THREE.MathUtils.degToRad(180));
+  // Lift about the feet until the bottom shoulder is about an upper arm above the floor.
+  const base = rig.capture();
+  const shoulderAt = (deg) => {
+    apply(base);
+    tiltBody(mid("LeftFoot", "RightFoot"), X, THREE.MathUtils.degToRad(deg));
+    return world("LeftArm").y;
+  };
+  const up = shoulderAt(-10) > shoulderAt(10) ? -1 : 1;
+  let lo = 0;
+  let hi = 40;
+  for (let k = 0; k < 24; k++) {
+    const m = (lo + hi) / 2;
+    if (shoulderAt(up * m) < 34) lo = m;
+    else hi = m;
+  }
+  shoulderAt((up * (lo + hi)) / 2);
+  const lowFoot = Math.min(world("LeftFoot").y, world("RightFoot").y);
+  shiftBody(v3(0, 8 - lowFoot, 0));
   const feet = { Left: world("LeftFoot"), Right: world("RightFoot") };
-  const low = Math.min(feet.Left.y, feet.Right.y, world("LeftForeArm").y);
-  shiftBody(v3(0, 7 - low, 0));
-  const feet2 = { Left: world("LeftFoot"), Right: world("RightFoot") };
   if (dip) {
     shiftBody(v3(0, -dip, 0));
-    for (const side of ["Left", "Right"]) legIK(side, feet2[side], world(`${side}Leg`).add(v3(0, 0, 40)));
+    for (const side of ["Left", "Right"]) legIK(side, feet[side], world(`${side}Leg`).add(v3(0, 0, 40)));
   }
-  const el = world("LeftForeArm");
-  armIK("Left", v3(el.x + 2, 4, el.z + 24));
+  // Bottom forearm flat on the floor, elbow under the shoulder; top hand on the hip.
+  const sh = world("LeftArm");
+  armIK("Left", v3(sh.x, 4, sh.z + 26), sh.clone().add(v3(0, -100, 0)));
   const hip = world("Hips");
-  armIK("Right", v3(hip.x, hip.y + 12, hip.z + 6), world("RightArm").add(v3(0, 20, -20)));
+  armIK("Right", v3(hip.x, hip.y + 10, hip.z + 4), world("RightArm").add(v3(0, 30, -10)));
 }
 
 const BODY_BUILDERS = {
@@ -1372,6 +1391,92 @@ const MORE_BODY_BUILDERS = {
     }),
 };
 Object.assign(VARIANT_BUILDERS, MORE_BODY_BUILDERS);
+
+
+// ---------------------------------------------------------------------------
+// Drills that used to share a Move Lab technique's clip, and the last two shared exercises.
+// ---------------------------------------------------------------------------
+
+/** The clip on one side, then mirrored on the other, each sped up by `speed`. */
+function bothSidesFaster(key, speed) {
+  const d = rig.clipDuration(key) / speed;
+  return {
+    duration: d * 2,
+    frame(t) {
+      const second = t >= d;
+      const pose = sample(key, (second ? t - d : t) * speed);
+      apply(second ? rig.mirror(pose) : pose);
+    },
+  };
+}
+
+const DRILL_BUILDERS = {
+  "slip-bob-pivot": () =>
+    timeline([
+      { key: "slip-right", from: 0.1, to: rig.clipDuration("slip-right") - 0.2 },
+      { key: "weave", from: 0.1, to: rig.clipDuration("weave") - 0.2 },
+      { key: "pivot-step", from: 0.1, to: rig.clipDuration("pivot-step") - 0.2 },
+      { key: "lean-off-line", from: 0.1, to: rig.clipDuration("lean-off-line") - 0.2 },
+    ], 0.2),
+  "roundhouse-reps": () => bothSides("roundhouse"),
+  "low-kick-reps": () => bothSides("low-kick"),
+  "side-kick-reps": () => bothSides("side-kick"),
+  "switch-kick-burnout": () => speedUp("switch-kick", 1.3),
+  "weave-twists": () => bothSides("weave"),
+  "knee-drill": () => bothSidesFaster("knee", 1.3),
+
+  "boxer-shuffle": () => {
+    // Bounce in the stance with small quick shuffles side to side.
+    const d = rig.clipDuration("guard") / 1.3;
+    return {
+      duration: d,
+      frame(t) {
+        apply(sample("guard", t * 1.3));
+        const feet = { Left: world("LeftFoot"), Right: world("RightFoot") };
+        const sway = 9 * Math.sin((2 * Math.PI * t) / d);
+        shiftBody(v3(sway, 0, 0));
+        for (const [side, lag] of [["Left", 0.6], ["Right", 0.6]]) {
+          const f = feet[side];
+          legIK(side, v3(f.x + sway * lag, f.y, f.z));
+        }
+      },
+    };
+  },
+
+  "ski-jumps": () => {
+    const d = rig.clipDuration("side-jumps") / 1.25;
+    return {
+      duration: d,
+      frame(t) {
+        apply(sample("side-jumps", t * 1.25));
+        // Feet stay together, as if jumping over a line.
+        const c = mid("LeftFoot", "RightFoot");
+        for (const [side, s] of [["Left", 1], ["Right", -1]]) {
+          const f = world(`${side}Foot`);
+          legIK(side, v3(c.x + s * 7, f.y, f.z), world(`${side}UpLeg`).add(v3(0, 0, 60)));
+        }
+      },
+    };
+  },
+
+  "cross-crunch": () => ({
+    // Knees bent, feet flat; one shoulder at a time curls up towards the opposite knee.
+    duration: 2.0,
+    frame(t) {
+      const k = (t % 1.0) / 1.0;
+      const w = bump(k, 0, 1);
+      lying(0.05 + 0.25 * w);
+      const s = t < 1.0 ? 1 : -1;
+      turnWorld("Spine1", Z, s * 16 * w);
+      turnWorld("Spine2", Z, s * 12 * w);
+      const head = world("Head");
+      for (const [side, sx] of [["Left", 1], ["Right", -1]]) {
+        armIK(side, head.clone().add(v3(sx * 9, 2, -2)), world(`${side}Arm`).add(v3(sx * 40, 10, 0)));
+      }
+    },
+  }),
+};
+Object.assign(VARIANT_BUILDERS, DRILL_BUILDERS);
 
 // ---------------------------------------------------------------------------
 

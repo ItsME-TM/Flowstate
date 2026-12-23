@@ -163,8 +163,9 @@ export function getExercisesFor(
   });
 }
 
-// These exercises already have their own Move Lab entry in kickboxingData.
-const EXERCISES_ALREADY_IN_MOVES = ["plank-tap", "squat-kick", "sprawl"];
+// These exercises already have a Move Lab entry in kickboxingData (same id, or the same move), so the
+// lab doesn't list the same animation twice.
+const EXERCISES_ALREADY_IN_MOVES = ["plank-tap", "squat-kick", "sprawl", "squat-front-kick", "plank-shoulder-tap"];
 
 /** Move Lab entries for exercises that are not already listed as moves. */
 export function buildExerciseMoves(catalog: FighterExercise[]): Record<string, MoveDefinition> {

@@ -198,7 +198,7 @@ export const MOVES: Record<string, MoveDefinition> = {
     id: "squat-kick",
     name: "Bodyweight Squat + Front Kick",
     category: "conditioning",
-    animKey: "squat-kick",
+    animKey: "squat-front-kick",
     shortDesc: "Zero-equipment lower-body strength & hip-explosiveness builder.",
     cues: [
       "Sit back into a deep bodyweight squat with chest tall and hands in guard.",
@@ -224,7 +224,7 @@ export const MOVES: Record<string, MoveDefinition> = {
     id: "slip-pivot",
     name: "Slip + Bob & Pivot Footwork",
     category: "defense",
-    animKey: "pivot-step",
+    animKey: "slip-bob-pivot",
     shortDesc: "Slip/weave offline, drive rotation from the hips, pivot on the lead foot & lean off the center line.",
     cues: [
       "Keep your lead foot planted as your PIVOT anchor while the rear foot arcs smoothly behind.",

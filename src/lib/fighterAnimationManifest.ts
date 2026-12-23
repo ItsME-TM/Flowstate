@@ -23,7 +23,7 @@ export const FIGHTER_PACKED_CLIPS_FILE = "clips.json";
 // Model files are stored in the browser's Cache Storage after the first visit.
 // Bump the version whenever character.fbx or clips.json change, so browsers fetch the new files.
 export const FIGHTER_ASSET_CACHE_PREFIX = "flowstate-fighter-";
-export const FIGHTER_ASSET_CACHE_VERSION = 8;
+export const FIGHTER_ASSET_CACHE_VERSION = 9;
 export const FIGHTER_ASSET_CACHE_NAME = `${FIGHTER_ASSET_CACHE_PREFIX}v${FIGHTER_ASSET_CACHE_VERSION}`;
 
 export interface FighterClipSpec {
@@ -219,6 +219,16 @@ export const EXERCISE_VARIANTS: Record<ExerciseVariantKey, ExerciseVariantSpec> 
   "shrimp-squat": { from: "pistol-squat", label: "Shrimp Squat" },
   "skater-squat": { from: "pistol-squat", label: "Skater Squat" },
   "oblique-knees": { from: "knee", label: "Standing Oblique Knees" },
+  "slip-bob-pivot": { from: "slip-right", label: "Slip + Bob & Pivot" },
+  "roundhouse-reps": { from: "roundhouse", label: "Roundhouse Kick Reps" },
+  "low-kick-reps": { from: "low-kick", label: "Low Kick Reps" },
+  "side-kick-reps": { from: "side-kick", label: "Side Kick Reps" },
+  "switch-kick-burnout": { from: "switch-kick", label: "Switch Kick Burnout" },
+  "weave-twists": { from: "weave", label: "Bob & Weave Twists" },
+  "knee-drill": { from: "knee", label: "Knee Strike Drill" },
+  "boxer-shuffle": { from: "guard", label: "Boxer Shuffle" },
+  "ski-jumps": { from: "side-jumps", label: "Ski Jumps" },
+  "cross-crunch": { from: "bicycle-crunch", label: "Cross-Body Crunch" },
 };
 
 const VARIANT_CLIPS = Object.fromEntries(
