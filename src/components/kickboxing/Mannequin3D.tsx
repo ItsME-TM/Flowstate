@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { Loader2 } from "lucide-react";
 import { AnimPoseKey, StanceMode } from "@/types/kickboxing";
 import { FighterAnchorName, FighterFrameState, MocapFighterController, createMocapFighter } from "@/lib/fighterMocap";
+import { FIGHTER_CLIPS } from "@/lib/fighterAnimationManifest";
 import {
   JointAngles,
   OverlaySpec,
@@ -259,6 +260,20 @@ export function Mannequin3D({
     shadowFloor.rotation.x = -Math.PI / 2;
     shadowFloor.receiveShadow = true;
     scene.add(shadowFloor);
+
+    // A low bench for exercises done with the hands or feet raised (incline, decline, split squat...).
+    const bench = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshStandardMaterial({ color: 0x3a3631, roughness: 0.85, metalness: 0.05 })
+    );
+    bench.castShadow = true;
+    bench.receiveShadow = true;
+    bench.visible = false;
+    scene.add(bench);
+    const benchA = new THREE.Vector3();
+    const benchB = new THREE.Vector3();
+    const benchQuat = new THREE.Quaternion();
+    const benchEuler = new THREE.Euler();
 
     // Double Concentric Gold Studio Diamonds matching video backdrop
     scene.add(buildDiamondFrame(0.74, -0.88, 0.26));
@@ -723,6 +738,25 @@ export function Mannequin3D({
       const playbackSpeed = Math.max(0.25, cfg.speed);
       if (mocapFighter) {
         mocapFighter.root.updateMatrixWorld(true);
+      }
+
+      const benchKind = isFighterLoaded && mocapFighter ? FIGHTER_CLIPS[activeKey]?.prop : undefined;
+      bench.visible = Boolean(benchKind);
+      if (benchKind && mocapFighter) {
+        const onHands = benchKind === "hands";
+        mocapFighter.getAnchor(onHands ? "leadFist" : "leadSole").getWorldPosition(benchA);
+        mocapFighter.getAnchor(onHands ? "rearFist" : "rearSole").getWorldPosition(benchB);
+        if (benchKind === "high-foot") {
+          if (benchB.y > benchA.y) benchA.copy(benchB);
+          benchB.copy(benchA);
+        }
+        // Wrist and toe bones sit a little above what rests on the bench.
+        const top = Math.max(0.05, Math.min(benchA.y, benchB.y) - (onHands ? 0.035 : 0.025));
+        mocapFighter.root.getWorldQuaternion(benchQuat);
+        benchEuler.setFromQuaternion(benchQuat, "YXZ");
+        bench.rotation.set(0, benchEuler.y, 0);
+        bench.scale.set(onHands ? 0.78 : 0.55, top, 0.34);
+        bench.position.set((benchA.x + benchB.x) / 2, top / 2, (benchA.z + benchB.z) / 2);
       }
       const anchor = (name: FighterAnchorName): THREE.Object3D =>
         mocapFighter ? mocapFighter.getAnchor(name) : getProceduralAnchor(rig, cfg.stance, name);

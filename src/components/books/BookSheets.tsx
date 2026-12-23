@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { BookCheck, Flag, ImageOff, Loader2, RefreshCw, Star, Trash2, X } from "lucide-react";
+import { BookCheck, Flag, ImageOff, Link2, Loader2, RefreshCw, Star, Trash2, X } from "lucide-react";
 import type { CoverOption } from "@/types/games";
 import { BOOK_FORMATS, type BookEntry, type BookStatus } from "@/types/books";
 import { getFormattedDate } from "@/lib/storage";
@@ -11,6 +11,7 @@ import { useVisualViewportStyle, scrollFocusedIntoView, shouldAutoFocus } from "
 import { CoverImage } from "@/components/shared/CoverImage";
 import { TiltCard } from "@/components/shared/Effects";
 import { bookCoverStore } from "@/lib/coverCache";
+import { coverFromLink, isLinkCover, parseCoverLink } from "@/lib/coverLink";
 import { IOS_EASE, SPRING_BOUNCE, SPRING_SHEET } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +29,23 @@ const TEXT_INPUT =
   "mt-1 w-full px-3 py-2.5 rounded-xl bg-neutral-950 border border-neutral-800 text-sm text-white placeholder:text-neutral-600 focus:outline-none focus:border-teal-500";
 
 const PLACEHOLDER_TINT = "from-teal-600/40 via-emerald-700/30 to-neutral-900";
+
+/** Load a picture link in the browser to check it really is a picture (gives up after 12 seconds). */
+function pictureLoads(url: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const timer = window.setTimeout(() => done(false), 12000);
+    function done(ok: boolean) {
+      window.clearTimeout(timer);
+      img.onload = img.onerror = null;
+      resolve(ok);
+    }
+    img.referrerPolicy = "no-referrer";
+    img.onload = () => done(img.naturalWidth > 0);
+    img.onerror = () => done(false);
+    img.src = url;
+  });
+}
 
 /** Ask our server for covers that match a book (Open Library + Google Books). Throws when offline. */
 export async function findBookCovers(title: string, author?: string): Promise<CoverOption[]> {
@@ -289,6 +307,33 @@ export function BookSheet({
   const [coverPicked, setCoverPicked] = useState(!!book?.cover || !!book?.noCover);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const requestRef = useRef(0);
+  // Pasting a cover link by hand, for books the search can't find.
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkText, setLinkText] = useState("");
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [linkChecking, setLinkChecking] = useState(false);
+
+  const applyCoverLink = async () => {
+    const parsed = parseCoverLink(linkText);
+    if (!parsed.ok) {
+      setLinkError(parsed.error);
+      return;
+    }
+    setLinkError(null);
+    setLinkChecking(true);
+    const loads = await pictureLoads(parsed.url);
+    setLinkChecking(false);
+    if (!loads) {
+      setLinkError("That link didn't open as a picture. Copy the image's own link (it often ends in .jpg or .png).");
+      return;
+    }
+    requestRef.current++; // a cover search still running mustn't replace the pasted cover
+    setSearching(false);
+    setDraft((d) => ({ ...d, cover: coverFromLink(parsed.url), noCover: false }));
+    setCoverPicked(true);
+    setLinkOpen(false);
+    setLinkText("");
+  };
 
   const update = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   // Keep the sheet inside the visible area when the keyboard opens (iOS & Android)
@@ -381,6 +426,8 @@ export function BookSheet({
                 <p className="text-xs text-neutral-400">
                   {searching
                     ? "Finding the cover online…"
+                    : isLinkCover(draft.cover)
+                    ? "Using the cover from your link."
                     : draft.cover
                     ? `Cover found${draft.cover.label ? `: ${draft.cover.label}` : ""}`
                     : draft.noCover
@@ -388,7 +435,7 @@ export function BookSheet({
                     : trimmedTitle.length < 2
                     ? "Type the title (and author) and the cover is found online for you."
                     : coverSearched
-                    ? "No cover found. Check the spelling, add the author, or keep it without one."
+                    ? "No cover found. Check the spelling, add the author, or paste a link to the cover."
                     : "The cover is found online when you stop typing."}
                 </p>
                 {options.length > 1 && (
@@ -438,6 +485,17 @@ export function BookSheet({
                       <RefreshCw className="w-3 h-3" /> Find cover again
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLinkOpen((open) => !open);
+                      setLinkError(null);
+                    }}
+                    aria-expanded={linkOpen}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-neutral-800 text-[11px] font-semibold text-neutral-200 hover:bg-neutral-700"
+                  >
+                    <Link2 className="w-3 h-3" /> Paste cover link
+                  </button>
                   {draft.cover && (
                     <button
                       type="button"
@@ -454,6 +512,57 @@ export function BookSheet({
               </div>
             </div>
 
+            {linkOpen && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void applyCoverLink();
+                }}
+                className="rounded-xl border border-neutral-800 bg-neutral-950/60 p-3"
+              >
+                <label className="block">
+                  <span className="text-[11px] font-semibold text-neutral-400">Link to the cover picture</span>
+                  <input
+                    type="url"
+                    inputMode="url"
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={linkText}
+                    onChange={(e) => {
+                      setLinkText(e.target.value);
+                      setLinkError(null);
+                    }}
+                    placeholder="https://…/cover.jpg"
+                    className={TEXT_INPUT}
+                  />
+                </label>
+                <p className={cn("text-[11px] mt-1.5", linkError ? "text-rose-400" : "text-neutral-500")}>
+                  {linkError ?? "Find the cover online, copy the image's link, and paste it here."}
+                </p>
+                <div className="flex gap-1.5 mt-2">
+                  <button
+                    type="submit"
+                    disabled={linkChecking || !linkText.trim()}
+                    className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-teal-500 text-[11px] font-bold text-neutral-950 disabled:opacity-50"
+                  >
+                    {linkChecking && <Loader2 className="w-3 h-3 animate-spin" />}
+                    {linkChecking ? "Checking…" : "Use this cover"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLinkOpen(false);
+                      setLinkError(null);
+                    }}
+                    className="px-3 py-1.5 rounded-full bg-neutral-800 text-[11px] font-semibold text-neutral-300"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+
             <label className="block">
               <span className="text-[11px] font-semibold text-neutral-400">Book title</span>
               <input
@@ -462,7 +571,7 @@ export function BookSheet({
                 value={draft.title}
                 onChange={(e) => {
                   update({ title: e.target.value });
-                  if (!book) setCoverPicked(false);
+                  if (!book && !isLinkCover(draft.cover)) setCoverPicked(false);
                 }}
                 placeholder="e.g. Atomic Habits"
                 className={TEXT_INPUT}
@@ -475,7 +584,7 @@ export function BookSheet({
                 value={draft.author}
                 onChange={(e) => {
                   update({ author: e.target.value });
-                  if (!book) setCoverPicked(false);
+                  if (!book && !isLinkCover(draft.cover)) setCoverPicked(false);
                 }}
                 placeholder="e.g. James Clear"
                 className={TEXT_INPUT}

@@ -1,4 +1,5 @@
-import { AnimPoseKey } from "@/types/kickboxing";
+import { AnimPoseKey, ExerciseVariantKey } from "@/types/kickboxing";
+import { EXERCISE_VARIANTS, type ExerciseVariantSpec } from "@/lib/fighterAnimationManifest";
 
 export interface JointAngles {
   // Pelvis / Root position & orientation
@@ -425,6 +426,13 @@ export const POSE_OVERRIDES: Partial<Record<AnimPoseKey, Partial<JointAngles>>> 
   },
 };
 
+const VARIANT_OVERLAYS = Object.fromEntries(
+  (Object.entries(EXERCISE_VARIANTS) as Array<[ExerciseVariantKey, ExerciseVariantSpec]>).map(([key, spec]) => [
+    key,
+    { badgeLabel: spec.label },
+  ])
+) as Record<ExerciseVariantKey, OverlaySpec>;
+
 export const POSE_OVERLAYS: Record<AnimPoseKey, OverlaySpec> = {
   guard: { badgeLabel: "High Guard" },
   jab: { badgeLabel: "1 · Jab", strikeSide: "lead-hand" },
@@ -535,6 +543,7 @@ export const POSE_OVERLAYS: Record<AnimPoseKey, OverlaySpec> = {
   "forearm-plank": { badgeLabel: "Forearm Plank" },
   "russian-twist": { badgeLabel: "Russian Twist" },
   "mountain-climbers": { badgeLabel: "Mountain Climbers" },
+  ...VARIANT_OVERLAYS,
 };
 
 /**
@@ -571,7 +580,9 @@ const PROCEDURAL_POSE_FALLBACK: Partial<Record<AnimPoseKey, AnimPoseKey>> = {
   "mountain-climbers": "plank-tap",
 };
 
-export function getPoseJoints(key: AnimPoseKey): JointAngles {
+export function getPoseJoints(poseKey: AnimPoseKey): JointAngles {
+  // A built exercise variation borrows the pose of the clip it was made from.
+  const key: AnimPoseKey = (EXERCISE_VARIANTS as Partial<Record<AnimPoseKey, ExerciseVariantSpec>>)[poseKey]?.from ?? poseKey;
   const fallbackKey = PROCEDURAL_POSE_FALLBACK[key];
   const overrides = POSE_OVERRIDES[key] ?? (fallbackKey ? POSE_OVERRIDES[fallbackKey] : undefined) ?? {};
   return { ...GUARD_JOINTS, ...overrides };

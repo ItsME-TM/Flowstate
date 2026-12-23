@@ -1,6 +1,7 @@
 export type GameStatus = "playing" | "finished";
 
-export type CoverSource = "steam" | "wikipedia" | "openlibrary" | "googlebooks";
+/** "link" is a picture link the user pasted themselves. */
+export type CoverSource = "steam" | "wikipedia" | "openlibrary" | "googlebooks" | "link";
 
 /** One cover the app found online for a game or book name. */
 export interface CoverOption {

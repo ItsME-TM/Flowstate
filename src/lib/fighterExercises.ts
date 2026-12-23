@@ -21,7 +21,7 @@ export interface FighterExercise {
   focus: BodyFocus;
   /** 1 = beginner, 2 = after a few sessions, 3 = advanced. */
   level: 1 | 2 | 3;
-  /** Mocap clip the 3D fighter plays. Variations reuse the closest clip (e.g. diamond push-up -> push-up). */
+  /** Clip the 3D fighter plays. Variations have their own clip built from the closest mocap clip. */
   animKey: AnimPoseKey;
   /** Metabolic equivalent (Compendium of Physical Activities), used to estimate calories burned. */
   met: number;
@@ -94,12 +94,16 @@ export function normalizeExerciseList(rows: Array<Record<string, unknown>>): Fig
 
 /**
  * Bundled exercises plus the live `exercises` table. A database row replaces the bundled exercise
- * with the same id, and rows the app doesn't ship yet are added, so exercises added in either
+ * with the same id (except its animation, which comes with the app), and rows the app doesn't ship yet are added, so exercises added in either
  * place show up without waiting for the other.
  */
 export function mergeExerciseCatalogs(bundled: FighterExercise[], live: FighterExercise[]): FighterExercise[] {
   const byId = new Map(bundled.map((exercise) => [exercise.id, exercise]));
-  for (const exercise of live) byId.set(exercise.id, exercise);
+  for (const exercise of live) {
+    // The animation ships with the app, so an exercise the app knows keeps the app's own clip.
+    const known = byId.get(exercise.id);
+    byId.set(exercise.id, known ? { ...exercise, animKey: known.animKey } : exercise);
+  }
   return [...byId.values()].sort((first, second) => first.sortOrder - second.sortOrder);
 }
 
