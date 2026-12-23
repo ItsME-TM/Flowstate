@@ -26,12 +26,26 @@ test("push-up variations each have their own animation", () => {
   assert.equal(new Set(keys).size, keys.length, `shared: ${keys.filter((k, i) => keys.indexOf(k) !== i).join(", ")}`);
 });
 
-test("almost no two exercises share an animation", () => {
+test("no two exercises share an animation", () => {
   const byKey = new Map<string, string[]>();
   for (const e of exercises) byKey.set(e.animKey, [...(byKey.get(e.animKey) ?? []), e.name]);
   const shared = [...byKey.values()].filter((names) => names.length > 1);
-  // Only near-identical moves may share: bicycle crunch / cross-body crunch, lateral hops / ski jumps.
-  assert.ok(shared.length <= 2, `shared clips: ${shared.map((n) => n.join(" + ")).join("; ")}`);
+  assert.equal(shared.length, 0, `shared clips: ${shared.map((n) => n.join(" + ")).join("; ")}`);
+});
+
+test("no two entries in the Move & Combo Lab play the same animation", () => {
+  // The lab lists the techniques from kickboxingData plus every exercise it doesn't already cover.
+  const data = readFileSync("src/lib/kickboxingData.ts", "utf8");
+  const movesPart = data.slice(0, data.indexOf("\n};\n"));
+  const moves = [...movesPart.matchAll(/name: "([^"]+)",[\s\S]*?animKey: "([^"]+)"/g)].map((m) => ({ name: m[1], animKey: m[2] }));
+  assert.ok(moves.length >= 20);
+  const fighter = readFileSync("src/lib/fighterExercises.ts", "utf8");
+  const hidden = JSON.parse(/EXERCISES_ALREADY_IN_MOVES = (\[[^\]]*\])/.exec(fighter)![1]) as string[];
+  const lab = [...moves, ...exercises.filter((e) => !hidden.includes(e.id))];
+  const byKey = new Map<string, string[]>();
+  for (const e of lab) byKey.set(e.animKey, [...(byKey.get(e.animKey) ?? []), e.name]);
+  const shared = [...byKey.values()].filter((names) => names.length > 1);
+  assert.equal(shared.length, 0, `shared in the lab: ${shared.map((n) => n.join(" + ")).join("; ")}`);
 });
 
 test("built clips are well formed", () => {

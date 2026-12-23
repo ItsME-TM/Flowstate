@@ -150,7 +150,17 @@ export type ExerciseVariantKey =
   | "dive-bomber-push-up"
   | "shrimp-squat"
   | "skater-squat"
-  | "oblique-knees";
+  | "oblique-knees"
+  | "slip-bob-pivot"
+  | "roundhouse-reps"
+  | "low-kick-reps"
+  | "side-kick-reps"
+  | "switch-kick-burnout"
+  | "weave-twists"
+  | "knee-drill"
+  | "boxer-shuffle"
+  | "ski-jumps"
+  | "cross-crunch";
 
 export interface MoveDefinition {
   id: string;
