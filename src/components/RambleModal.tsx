@@ -64,6 +64,7 @@ export function RambleModal({
   const [transcript, setTranscript] = useState("");
   const [isParsing, setIsParsing] = useState(false);
   const [extractedTasks, setExtractedTasks] = useState<ExtractedTaskItem[]>([]);
+  const [aiNote, setAiNote] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognizer | null>(null);
 
   // Initialize Web Speech API
@@ -125,7 +126,8 @@ export function RambleModal({
     setIsParsing(true);
 
     type AiTask = { title?: string; durationMinutes?: number; dueDateOffsetDays?: number; priority?: number };
-    const ai = await callAi<{ tasks?: AiTask[] }>({ action: "ramble", text: transcript });
+    setAiNote(null);
+    const ai = await callAi<{ tasks?: AiTask[] }>({ action: "ramble", text: transcript }, { onLimit: setAiNote });
     if (ai && Array.isArray(ai.tasks) && ai.tasks.length > 0) {
       const mapped: ExtractedTaskItem[] = ai.tasks.map((t, idx) => ({
         id: "ai-extracted-" + idx + "-" + Date.now(),
@@ -335,6 +337,8 @@ export function RambleModal({
                   <span>{isParsing ? "Extracting..." : "Parse Action Items"}</span>
                 </motion.button>
               </div>
+
+              {aiNote && <p className="mt-3 text-[11px] leading-snug text-amber-400/90">{aiNote}</p>}
 
               {/* Extracted Tasks Preview */}
               {extractedTasks.length > 0 && (
