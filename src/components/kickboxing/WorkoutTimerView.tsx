@@ -1,6 +1,19 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { getFormattedDate } from "@/lib/storage";
+import { clearWorkout, loadWorkout, saveWorkout } from "@/lib/workoutResume";
+import {
+  advanceClock,
+  clockPosition,
+  pauseClock,
+  readClock,
+  resumeClock,
+  startClock,
+  timerIntervals,
+  type ClockInterval,
+  type ClockState,
+} from "@/lib/workoutClock";
 import { motion } from "framer-motion";
 import {
   Play,
@@ -33,24 +46,43 @@ interface WorkoutTimerViewProps {
 
 type TimerPhase = "idle" | "prep" | "work" | "rest" | "finished";
 
+const PREP_SECONDS = 5;
+
+/** A round-timer workout under way, as kept on the device. */
+interface SavedTimerWorkout {
+  clock: ClockState;
+  workoutId: string;
+  customMode: boolean;
+  customRounds: number;
+  customWorkSec: number;
+  customRestSec: number;
+  voiceEnabled: boolean;
+  bellEnabled: boolean;
+}
+
 export function WorkoutTimerView({
   stance,
   onStanceChange,
   onWorkoutComplete,
 }: WorkoutTimerViewProps) {
-  const [selectedWorkout, setSelectedWorkout] = useState<WorkoutProgram>(HOME_WORKOUTS[0]);
-  const [customMode, setCustomMode] = useState(false);
-  const [customRounds, setCustomRounds] = useState(3);
-  const [customWorkSec, setCustomWorkSec] = useState(120);
-  const [customRestSec, setCustomRestSec] = useState(30);
+  // A workout under way is kept on the device and runs on the wall clock, like the daily session
+  // (src/lib/workoutResume.ts, src/lib/workoutClock.ts): switching apps or reloading doesn't stop it.
+  const [saved] = useState(() => loadWorkout<SavedTimerWorkout>("timer", getFormattedDate(0)));
+  const [selectedWorkout, setSelectedWorkout] = useState<WorkoutProgram>(
+    () => HOME_WORKOUTS.find((w) => w.id === saved?.workoutId) ?? HOME_WORKOUTS[0]
+  );
+  const [customMode, setCustomMode] = useState(() => saved?.customMode ?? false);
+  const [customRounds, setCustomRounds] = useState(() => saved?.customRounds ?? 3);
+  const [customWorkSec, setCustomWorkSec] = useState(() => saved?.customWorkSec ?? 120);
+  const [customRestSec, setCustomRestSec] = useState(() => saved?.customRestSec ?? 30);
 
-  const [phase, setPhase] = useState<TimerPhase>("idle");
-  const [isPaused, setIsPaused] = useState(false);
+  const [phase, setPhase] = useState<TimerPhase>(() => (saved ? "prep" : "idle"));
+  const [isPaused, setIsPaused] = useState(() => saved?.clock.endsAt === null);
   const [currentRound, setCurrentRound] = useState(1);
   const [remainingSec, setRemainingSec] = useState(0);
   const [comboIdx, setComboIdx] = useState(0);
-  const [voiceEnabled, setVoiceEnabled] = useState(true);
-  const [bellEnabled, setBellEnabled] = useState(true);
+  const [voiceEnabled, setVoiceEnabled] = useState(() => saved?.voiceEnabled ?? true);
+  const [bellEnabled, setBellEnabled] = useState(() => saved?.bellEnabled ?? true);
 
   const activeRounds = customMode ? customRounds : selectedWorkout.rounds;
   const activeWorkSec = customMode ? customWorkSec : selectedWorkout.roundSeconds;
@@ -58,96 +90,166 @@ export function WorkoutTimerView({
 
   const currentCombo = selectedWorkout.combos[comboIdx % selectedWorkout.combos.length];
 
+  // Work, rest, work, ... work: no rest after the last round.
+  const intervals = useMemo<ClockInterval[]>(
+    () => timerIntervals(activeRounds, activeWorkSec, activeRestSec),
+    [activeRounds, activeWorkSec, activeRestSec]
+  );
+
+  const clockRef = useRef<ClockState | null>(saved ? readClock(saved.clock, intervals.length) : null);
+  const lastComboRef = useRef(-1);
+  const lastRemainingRef = useRef<number | null>(null);
+  const settingsRef = useRef({ intervals, activeRounds, activeWorkSec, bellEnabled, voiceEnabled, selectedWorkout, onWorkoutComplete });
+  useEffect(() => {
+    settingsRef.current = { intervals, activeRounds, activeWorkSec, bellEnabled, voiceEnabled, selectedWorkout, onWorkoutComplete };
+  }, [intervals, activeRounds, activeWorkSec, bellEnabled, voiceEnabled, selectedWorkout, onWorkoutComplete]);
+
+  const saveProgress = () => {
+    const clock = clockRef.current;
+    if (!clock) return;
+    const s = settingsRef.current;
+    saveWorkout<SavedTimerWorkout>(
+      "timer",
+      {
+        clock,
+        workoutId: s.selectedWorkout.id,
+        customMode: customModeRef.current.customMode,
+        customRounds: customModeRef.current.customRounds,
+        customWorkSec: customModeRef.current.customWorkSec,
+        customRestSec: customModeRef.current.customRestSec,
+        voiceEnabled: s.voiceEnabled,
+        bellEnabled: s.bellEnabled,
+      },
+      getFormattedDate(0)
+    );
+  };
+  const customModeRef = useRef({ customMode, customRounds, customWorkSec, customRestSec });
+  useEffect(() => {
+    customModeRef.current = { customMode, customRounds, customWorkSec, customRestSec };
+  }, [customMode, customRounds, customWorkSec, customRestSec]);
+
+  /** Shows where the clock is now, with the bell and callout for a round that has just started. */
+  const syncFromClock = (announce: boolean) => {
+    const clock = clockRef.current;
+    if (!clock) return;
+    const s = settingsRef.current;
+    const now = Date.now();
+    const { state, advanced } = advanceClock(clock, s.intervals, now, PREP_SECONDS);
+    clockRef.current = state;
+    const position = clockPosition(state, s.intervals, now, PREP_SECONDS);
+    if (position.finished) {
+      clockRef.current = null;
+      clearWorkout("timer");
+      playBoxingBell(3, s.bellEnabled);
+      playLessonCompleteChime(s.bellEnabled);
+      speakCoachCallout("Time! Great session!", s.voiceEnabled);
+      setPhase("finished");
+      setRemainingSec(0);
+      s.onWorkoutComplete(s.activeRounds, Math.max(1, Math.round((s.activeRounds * s.activeWorkSec) / 60)));
+      return;
+    }
+    const interval = state.index >= 0 ? s.intervals[state.index] : undefined;
+    const nextPhase: TimerPhase = !interval ? "prep" : interval.isRest ? "rest" : "work";
+    const round = state.index < 0 ? 1 : Math.floor(state.index / 2) + 1;
+    setPhase(nextPhase);
+    setCurrentRound(round);
+    setRemainingSec(position.remaining);
+
+    // A fresh combo every 7 seconds of work, counted across rounds.
+    const combos = s.selectedWorkout.combos.length || 1;
+    const workDone = state.workSeconds + (nextPhase === "work" ? position.elapsed : 0);
+    const combo = Math.floor(workDone / 7) % combos;
+    setComboIdx(combo);
+
+    if (announce && advanced > 0) {
+      if (nextPhase === "work") {
+        playBoxingBell(1, s.bellEnabled);
+        const first = s.selectedWorkout.combos[combo];
+        speakCoachCallout(round === 1 ? first?.spoken ?? "Fight!" : `Round ${round}! Hands up!`, s.voiceEnabled);
+      } else if (nextPhase === "rest") {
+        playBoxingBell(2, s.bellEnabled);
+        speakCoachCallout("Rest! Deep breaths.", s.voiceEnabled);
+      }
+    } else if (announce && nextPhase === "work" && combo !== lastComboRef.current && lastComboRef.current !== -1) {
+      const c = s.selectedWorkout.combos[combo];
+      if (c) speakCoachCallout(c.spoken, s.voiceEnabled);
+    }
+    if (announce && nextPhase === "work" && position.remaining === 10 && lastRemainingRef.current === 11) {
+      playWarningClapper(s.bellEnabled);
+    }
+    lastComboRef.current = combo;
+    lastRemainingRef.current = position.remaining;
+    if (advanced > 0) saveProgress();
+  };
+
   const startWorkout = () => {
+    clockRef.current = startClock(Date.now(), PREP_SECONDS);
+    lastComboRef.current = -1;
+    lastRemainingRef.current = null;
     setCurrentRound(1);
     setComboIdx(0);
     setIsPaused(false);
     setPhase("prep");
-    setRemainingSec(5);
+    setRemainingSec(PREP_SECONDS);
+    saveProgress();
     speakCoachCallout("Get ready! Guard up!", voiceEnabled);
   };
 
   const stopWorkout = () => {
+    clockRef.current = null;
+    clearWorkout("timer");
     setPhase("idle");
     setIsPaused(false);
     stopCoachSpeech();
   };
 
-  // Main countdown loop
+  const togglePause = () => {
+    const clock = clockRef.current;
+    if (!clock) return;
+    const now = Date.now();
+    if (isPaused) {
+      clockRef.current = resumeClock(clock, now);
+      setIsPaused(false);
+    } else {
+      clockRef.current = pauseClock(advanceClock(clock, settingsRef.current.intervals, now, PREP_SECONDS).state, now);
+      setIsPaused(true);
+    }
+    saveProgress();
+  };
+
+  // A saved workout that can't be read is dropped; one that can is shown where it is now.
+  useEffect(() => {
+    if (saved && !clockRef.current) {
+      clearWorkout("timer");
+      setPhase("idle");
+      setIsPaused(false);
+    } else if (clockRef.current) {
+      syncFromClock(false);
+    }
+    // Runs once, for the workout found when the view opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Main countdown loop. It also catches up straight away when the page comes back from the background.
   useEffect(() => {
     if (phase === "idle" || phase === "finished" || isPaused) return;
+    const id = window.setInterval(() => syncFromClock(document.visibilityState === "visible"), 250);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") syncFromClock(false);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+    // syncFromClock only reads refs, so the loop does not need to restart for it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase === "idle" || phase === "finished", isPaused]);
 
-    const id = window.setInterval(() => {
-      setRemainingSec((prev) => {
-        if (prev === 11 && phase === "work") {
-          playWarningClapper(bellEnabled);
-        }
-
-        if (prev <= 1) {
-          if (phase === "prep") {
-            playBoxingBell(1, bellEnabled);
-            setPhase("work");
-            const firstCombo = selectedWorkout.combos[0];
-            if (firstCombo) speakCoachCallout(firstCombo.spoken, voiceEnabled);
-            return activeWorkSec;
-          }
-
-          if (phase === "work") {
-            if (currentRound >= activeRounds) {
-              playBoxingBell(3, bellEnabled);
-              playLessonCompleteChime(bellEnabled);
-              speakCoachCallout("Time! Great session!", voiceEnabled);
-              setPhase("finished");
-              const mins = Math.max(1, Math.round((activeRounds * activeWorkSec) / 60));
-              onWorkoutComplete(activeRounds, mins);
-              return 0;
-            }
-            playBoxingBell(2, bellEnabled);
-            speakCoachCallout("Rest! Deep breaths.", voiceEnabled);
-            setPhase("rest");
-            return activeRestSec;
-          }
-
-          if (phase === "rest") {
-            const nextRound = currentRound + 1;
-            setCurrentRound(nextRound);
-            playBoxingBell(1, bellEnabled);
-            speakCoachCallout(`Round ${nextRound}! Hands up!`, voiceEnabled);
-            setPhase("work");
-            return activeWorkSec;
-          }
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => window.clearInterval(id);
-  }, [
-    phase,
-    isPaused,
-    currentRound,
-    activeRounds,
-    activeWorkSec,
-    activeRestSec,
-    bellEnabled,
-    voiceEnabled,
-    selectedWorkout,
-    onWorkoutComplete,
-  ]);
-
-  // Call out fresh combo every 7 seconds during active round
   useEffect(() => {
-    if (phase !== "work" || isPaused) return;
-    const calloutTimer = window.setInterval(() => {
-      setComboIdx((prev) => {
-        const next = (prev + 1) % selectedWorkout.combos.length;
-        const combo = selectedWorkout.combos[next];
-        if (combo) speakCoachCallout(combo.spoken, voiceEnabled);
-        return next;
-      });
-    }, 7000);
-    return () => window.clearInterval(calloutTimer);
-  }, [phase, isPaused, selectedWorkout, voiceEnabled]);
+    if (phase !== "idle" && phase !== "finished") saveProgress();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPaused, voiceEnabled, bellEnabled]);
 
   useEffect(() => () => stopCoachSpeech(), []);
 
@@ -233,7 +335,7 @@ export function WorkoutTimerView({
                 type="button"
                 whileTap={{ scale: 0.94 }}
                 transition={SPRING_BOUNCE}
-                onClick={() => setIsPaused((p) => !p)}
+                onClick={togglePause}
                 className="flex items-center gap-2 px-6 py-3 rounded-full bg-neutral-800 hover:bg-neutral-700 text-white text-sm font-bold"
               >
                 {isPaused ? <Play className="w-4 h-4 fill-current" /> : <Pause className="w-4 h-4 fill-current" />}

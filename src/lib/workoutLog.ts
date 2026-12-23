@@ -1,5 +1,8 @@
 import type { KickboxingProgress, WorkoutKind, WorkoutLogEntry } from "@/types/kickboxing";
 import { getFormattedDate, newId } from "@/lib/storage";
+import { mergeWorkoutLogs, sortOldestFirst } from "@/lib/kickboxingMerge";
+
+export { mergeWorkoutLogs };
 
 const WORKOUT_LOG_ID_PREFIX = "workout";
 // Fixed ids so two devices that backfill the same old day create the same row instead of a duplicate.
@@ -51,13 +54,6 @@ export function backfillWorkoutLog(progress: KickboxingProgress): WorkoutLogEntr
   return sortOldestFirst([...progress.workoutLog, ...backfilled]);
 }
 
-/** Combine two logs without duplicates (same id = same workout). */
-export function mergeWorkoutLogs(first: WorkoutLogEntry[], second: WorkoutLogEntry[]): WorkoutLogEntry[] {
-  const byId = new Map<string, WorkoutLogEntry>();
-  first.forEach((entry) => byId.set(entry.id, entry));
-  second.forEach((entry) => byId.set(entry.id, entry));
-  return sortOldestFirst([...byId.values()]);
-}
 
 export interface TrainingDayStats {
   totalDays: number;
@@ -75,6 +71,3 @@ export function getTrainingDayStats(workoutLog: WorkoutLogEntry[]): TrainingDayS
   return { totalDays: trainedDays.size, daysThisMonth };
 }
 
-function sortOldestFirst(entries: WorkoutLogEntry[]): WorkoutLogEntry[] {
-  return [...entries].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-}

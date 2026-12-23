@@ -90,6 +90,9 @@ function SettingsPanel() {
   const [importText, setImportText] = useState("");
   const [importFeedback, setImportFeedback] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  // Reset data asks twice: a panel that says what goes, then typing RESET.
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetWord, setResetWord] = useState("");
   const vvStyle = useVisualViewportStyle(true);
 
   const close = () => setSettingsOpen(false);
@@ -99,6 +102,15 @@ function SettingsPanel() {
   const handleImport = (e: React.FormEvent) => {
     e.preventDefault();
     if (!importText.trim()) return;
+    if (
+      !confirm(
+        user
+          ? "Replace your tasks, projects and pages with this backup?\n\nAnything that isn't in the backup is deleted from your account on every device. This can't be undone."
+          : "Replace your tasks, projects and pages on this device with this backup?\n\nAnything that isn't in the backup is deleted. This can't be undone.",
+      )
+    ) {
+      return;
+    }
     if (importBackup(importText)) {
       setImportFeedback("Backup restored.");
       setImportText("");
@@ -311,22 +323,68 @@ function SettingsPanel() {
               <button
                 type="button"
                 onClick={() => {
-                  if (
-                    confirm(
-                      "Reset all tasks and projects? This clears your current data.",
-                    )
-                  ) {
-                    resetAllData();
-                  }
+                  setResetOpen((v) => !v);
+                  setResetWord("");
                 }}
                 className={cn(
                   rowButton,
                   "text-neutral-400 hover:text-red-400 hover:border-red-500/40",
+                  resetOpen && "border-red-500/60 text-red-400",
                 )}
               >
                 <RotateCcw className="w-3.5 h-3.5" /> Reset data
               </button>
             </div>
+
+            {resetOpen && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (resetWord.trim().toUpperCase() !== "RESET") return;
+                  resetAllData();
+                  setResetOpen(false);
+                  setResetWord("");
+                }}
+                className="mt-3 space-y-2 p-3 rounded-xl bg-red-500/5 border border-red-500/30"
+              >
+                <p className="text-xs font-semibold text-red-400">Delete all your tasks for good?</p>
+                <p className="text-[11px] leading-snug text-neutral-400">
+                  This deletes every task, project, page and task history
+                  {user ? " from your account, on every phone and computer you're signed in on" : " on this device"}.
+                  Kickboxing, games, books and links stay. It can&apos;t be undone, so use Export JSON first to keep a copy.
+                </p>
+                <input
+                  value={resetWord}
+                  onChange={(e) => setResetWord(e.target.value)}
+                  placeholder="Type RESET to confirm"
+                  aria-label="Type RESET to confirm"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  className="w-full bg-neutral-950/70 border border-neutral-800 rounded-xl px-3 py-2.5 text-base sm:text-xs text-white placeholder-neutral-500 outline-none focus:border-red-500"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetOpen(false);
+                      setResetWord("");
+                    }}
+                    className="py-2.5 rounded-xl bg-neutral-800/70 border border-neutral-700/80 text-xs font-medium text-neutral-300 hover:text-white"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={resetWord.trim().toUpperCase() !== "RESET"}
+                    className="py-2.5 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-50 text-xs font-semibold text-white"
+                  >
+                    Delete everything
+                  </button>
+                </div>
+              </form>
+            )}
 
             {importOpen && (
               <form onSubmit={handleImport} className="mt-3 space-y-2">
@@ -347,6 +405,10 @@ function SettingsPanel() {
                     {importFeedback}
                   </p>
                 )}
+                <p className="text-[11px] leading-snug text-neutral-500">
+                  Restoring replaces your tasks, projects and pages with the ones in the backup. Anything not in it is
+                  deleted{user ? " on every device you're signed in on" : ""}.
+                </p>
                 <button
                   type="submit"
                   className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs text-white font-semibold"
