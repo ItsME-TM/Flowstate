@@ -5,7 +5,12 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   Plus,
   Calendar,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
+import { UpcomingCalendar, useViewDays, type TaskMove } from "./UpcomingCalendar";
+import { CALENDAR_MODES, dayRange, isCalendarMode, rangeStart, rangeTitle, stepDate, type CalendarMode } from "@/lib/calendarGrid";
+import { cn } from "@/lib/utils";
 import { Task, Project } from "@/types/flowstate";
 import { TaskItem } from "./TaskItem";
 import {
@@ -24,6 +29,45 @@ interface UpcomingViewProps {
   onStartFocus: (id: string) => void;
   onDeleteTask: (id: string) => void;
   onAddTask: () => void;
+  /** Moves a task to another day or time (calendar drag). */
+  onMoveTask: (id: string, move: TaskMove) => void;
+  /** Opens New task with this day (and time) filled in. */
+  onQuickSchedule: (dueDate: string, dueTime?: string) => void;
+}
+
+const VIEW_KEY = "flowstate_upcoming_view_v1";
+const MODE_LABELS: Record<CalendarMode, string> = { list: "List", month: "Month", week: "Week", day: "Day" };
+
+function readMode(): CalendarMode {
+  try {
+    const saved = typeof window === "undefined" ? null : localStorage.getItem(VIEW_KEY);
+    return isCalendarMode(saved) ? saved : "list";
+  } catch {
+    return "list";
+  }
+}
+
+/** List, Month, Week or Day; the choice is kept on this device. */
+function ModeSwitch({ mode, onChange }: { mode: CalendarMode; onChange: (mode: CalendarMode) => void }) {
+  return (
+    <div role="tablist" aria-label="Upcoming view" className="flex p-0.5 rounded-full bg-neutral-900 border border-neutral-800">
+      {CALENDAR_MODES.map((m) => (
+        <button
+          key={m}
+          type="button"
+          role="tab"
+          aria-selected={mode === m}
+          onClick={() => onChange(m)}
+          className={cn(
+            "px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold transition-colors",
+            mode === m ? "bg-red-500 text-white" : "text-neutral-400 hover:text-white"
+          )}
+        >
+          {MODE_LABELS[m]}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export const UpcomingView = React.memo(function UpcomingView({
@@ -34,13 +78,26 @@ export const UpcomingView = React.memo(function UpcomingView({
   onStartFocus,
   onDeleteTask,
   onAddTask,
+  onMoveTask,
+  onQuickSchedule,
 }: UpcomingViewProps) {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [mode, setModeState] = useState<CalendarMode>(readMode);
+  const setMode = (next: CalendarMode) => {
+    setModeState(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      /* ignore */
+    }
+  };
 
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
 
   // Moves on to the new day at midnight, even if the screen stays open.
   const todayKey = useTodayKey();
+  const [focusDate, setFocusDate] = useState(todayKey);
+  const viewDays = useViewDays(mode);
   // getFormattedDate reads the clock, so these follow todayKey.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const tomorrowKey = useMemo(() => getFormattedDate(1), [todayKey]);
@@ -104,6 +161,73 @@ export const UpcomingView = React.memo(function UpcomingView({
     [futureTasks, oneWeekLaterKey]
   );
 
+  if (mode !== "list") {
+    const shown = mode === "month" ? [] : dayRange(rangeStart(focusDate, viewDays), viewDays);
+    const showsToday = mode === "month" ? focusDate.slice(0, 7) === todayKey.slice(0, 7) && focusDate === todayKey : shown.includes(todayKey);
+    return (
+      <div className="flex-1 min-h-0 w-full flex flex-col px-2 sm:px-4 lg:px-8 pt-1 max-w-6xl mx-auto">
+        <div className="flex items-center justify-between gap-2 px-2">
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Upcoming</h1>
+          <motion.button
+            whileTap={{ scale: 0.94 }}
+            transition={SPRING_BOUNCE}
+            onClick={() => onQuickSchedule(focusDate)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-semibold transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5 text-red-500" />
+            <span>Add</span>
+          </motion.button>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-2 py-2.5">
+          <ModeSwitch mode={mode} onChange={setMode} />
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setFocusDate(todayKey)}
+              disabled={showsToday}
+              className="px-2.5 py-1 rounded-full border border-neutral-800 text-[11px] font-semibold text-neutral-300 hover:text-white disabled:opacity-40"
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              aria-label="Back"
+              onClick={() => setFocusDate(stepDate(focusDate, mode, viewDays, -1))}
+              className="w-8 h-8 rounded-full flex items-center justify-center text-neutral-300 hover:bg-neutral-800"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Forward"
+              onClick={() => setFocusDate(stepDate(focusDate, mode, viewDays, 1))}
+              className="w-8 h-8 rounded-full flex items-center justify-center text-neutral-300 hover:bg-neutral-800"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+            <span className="text-sm font-bold text-white min-w-[7.5rem] text-right">{rangeTitle(shown, mode, focusDate)}</span>
+          </div>
+        </div>
+        <UpcomingCalendar
+          mode={mode}
+          focusDate={focusDate}
+          todayKey={todayKey}
+          tasks={tasks}
+          projects={projects}
+          onFocusDate={setFocusDate}
+          onOpenDay={(date) => {
+            setFocusDate(date);
+            setMode("day");
+          }}
+          onTaskPress={onTaskPress}
+          onTaskToggle={onTaskToggle}
+          onMoveTask={onMoveTask}
+          onQuickSchedule={onQuickSchedule}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="flex-1 min-h-0 w-full overflow-y-auto overscroll-y-contain">
       <div className="pb-36 lg:pb-12 px-4 lg:px-8 pt-1 max-w-2xl lg:max-w-4xl mx-auto w-full">
@@ -134,6 +258,9 @@ export const UpcomingView = React.memo(function UpcomingView({
             <Plus className="w-3.5 h-3.5 text-red-500" />
             <span>Add Scheduled</span>
           </motion.button>
+        </div>
+        <div className="pt-3">
+          <ModeSwitch mode={mode} onChange={setMode} />
         </div>
 
         {/* Horizontal Mini-Calendar Date Strip */}

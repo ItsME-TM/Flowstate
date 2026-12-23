@@ -331,6 +331,8 @@ function FlowStateApp() {
                 onStartFocus={startFocusSession}
                 onDeleteTask={deleteTask}
                 onAddTask={() => setAddTaskOpen(true)}
+                onMoveTask={(id, move) => updateTask(id, move)}
+                onQuickSchedule={(dueDate, dueTime) => openAddTaskWithPrefill({ dueDate, dueTime })}
               />
             </motion.div>
           )}
