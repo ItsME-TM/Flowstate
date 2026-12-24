@@ -27,10 +27,13 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   return <React.Fragment key={user?.id ?? "offline"}>{children}</React.Fragment>;
 }
 
+/**
+ * While the saved session is read. Only a spinner on the intro's background, the same as AccessSplash,
+ * so the launch intro (SplashScreen) is the one splash screen people see.
+ */
 function AuthSplash() {
   return (
-    <div className="fixed inset-0 bg-neutral-950 flex flex-col items-center justify-center gap-3">
-      <BrandMark />
+    <div className="fixed inset-0 bg-neutral-950 flex items-center justify-center">
       <Loader2 className="w-4 h-4 text-neutral-500 animate-spin" aria-label="Loading your account" />
     </div>
   );
