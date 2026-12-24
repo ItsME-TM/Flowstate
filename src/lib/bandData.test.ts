@@ -50,10 +50,18 @@ test("adds up steps and energy by day, and averages heart rate", () => {
     energy: "2026-12-24T00:00:00+05:30|418.4 kJ", heart: "2026-12-24T00:00:00+05:30|60\n2026-12-24T01:00:00+05:30|70", sleep: "",
   });
   assert.deepEqual(got?.days, [
-    { day: "2026-12-23", steps: 8000, activeKcal: null, avgHr: null, sleepMinutes: null },
-    { day: "2026-12-24", steps: 1500, activeKcal: 100, avgHr: 65, sleepMinutes: null },
+    { day: "2026-12-23", steps: 8000, activeKcal: null, avgHr: null, avgSpo2: null, sleepMinutes: null },
+    { day: "2026-12-24", steps: 1500, activeKcal: 100, avgHr: 65, avgSpo2: null, sleepMinutes: null },
   ]);
   assert.equal(readBandData({ heart: "2026-12-24T00:00:00+05:30|900" })?.unreadable, 1);
+});
+
+test("averages blood oxygen, as a percentage or a fraction", () => {
+  const at = "2026-12-24T00:00:00+05:30";
+  assert.equal(day({ oxygen: `${at}|97\n${at}|96 %\n${at}|0.98` })?.avgSpo2, 97);
+  assert.equal(day({ oxygen: `${at}|0.965` })?.avgSpo2, 96.5);
+  const bad = readBandData({ oxygen: `${at}|0\n${at}|12\n${at}|140` });
+  assert.deepEqual([bad?.days, bad?.unreadable], [[], 3]);
 });
 
 test("a night counts once, for the morning it ends on", () => {

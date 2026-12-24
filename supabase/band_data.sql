@@ -33,6 +33,9 @@ create table if not exists public.band_days (
   primary key (user_id, day)
 );
 
+-- Average blood oxygen in percent. Added later, so older databases get it here too.
+alter table public.band_days add column if not exists avg_spo2 numeric(4,1) check (avg_spo2 between 50 and 100);
+
 -- Health data: no policies and no grants, so no app account can read it, only functions here and the SQL editor.
 alter table public.band_workouts enable row level security;
 alter table public.band_days enable row level security;
@@ -66,14 +69,17 @@ begin
     kcal = coalesce(excluded.kcal, b.kcal), updated_at = now();
   get diagnostics v_workouts = row_count;
 
-  -- "The last 7 days" cuts its first day short, so totals only grow and an older day keeps its heart rate.
-  insert into public.band_days as b (user_id, day, steps, active_kcal, avg_hr, sleep_minutes)
-  select v_user, d.day, d.steps, d."activeKcal", d."avgHr", d."sleepMinutes"
-  from jsonb_to_recordset(p_days) as d(day date, steps integer, "activeKcal" integer, "avgHr" smallint, "sleepMinutes" integer)
+  -- "The last 7 days" cuts its first day short, so totals only grow and an older day keeps its averages.
+  insert into public.band_days as b (user_id, day, steps, active_kcal, avg_hr, avg_spo2, sleep_minutes)
+  select v_user, d.day, d.steps, d."activeKcal", d."avgHr", d."avgSpo2", d."sleepMinutes"
+  from jsonb_to_recordset(p_days) as d(day date, steps integer, "activeKcal" integer, "avgHr" smallint, "avgSpo2" numeric,
+    "sleepMinutes" integer)
   on conflict (user_id, day) do update set steps = greatest(excluded.steps, b.steps),
     active_kcal = greatest(excluded.active_kcal, b.active_kcal), sleep_minutes = greatest(excluded.sleep_minutes, b.sleep_minutes),
     avg_hr = case when b.day >= (now() at time zone 'Asia/Colombo')::date - 1 then coalesce(excluded.avg_hr, b.avg_hr)
                   else coalesce(b.avg_hr, excluded.avg_hr) end,
+    avg_spo2 = case when b.day >= (now() at time zone 'Asia/Colombo')::date - 1 then coalesce(excluded.avg_spo2, b.avg_spo2)
+                    else coalesce(b.avg_spo2, excluded.avg_spo2) end,
     updated_at = now();
   get diagnostics v_days = row_count;
 

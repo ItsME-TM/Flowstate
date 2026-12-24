@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   let body: unknown;
   try { body = JSON.parse(text); } catch { return reply(400, "Set Request Body to JSON in the Shortcut."); }
   const band = readBandData(body);
-  if (!band) return reply(400, "Nothing to save. The Shortcut should send workouts, steps, energy, heart or sleep.");
+  if (!band) return reply(400, "Nothing to save. The Shortcut should send workouts, steps, energy, heart, oxygen or sleep.");
 
   const { data, error } = await supabase.rpc("band_ingest", { p_secret: secret, p_workouts: band.workouts, p_days: band.days });
   if (error?.code === "42501") return reply(401, "The key is missing or wrong. Copy it again into the Authorization header.");

@@ -2,7 +2,7 @@
 // plain lines of text in a JSON object, one line per entry, with the parts separated by "|":
 //   workouts:  start | end | type | calories | source
 //   sleep:     start | end | stage
-//   steps, energy, heart:  start | value   (Find Health Samples, already limited to Huawei Health)
+//   steps, energy, heart, oxygen:  start | value   (Find Health Samples, already limited to Huawei Health)
 // Times are ISO 8601 (2026-12-24T18:05:00+05:30).
 
 export interface BandWorkout {
@@ -20,6 +20,8 @@ export interface BandDay {
   steps: number | null;
   activeKcal: number | null;
   avgHr: number | null;
+  /** Average blood oxygen in percent. */
+  avgSpo2: number | null;
   sleepMinutes: number | null;
 }
 
@@ -37,7 +39,7 @@ const DAY_MS = 86_400_000;
 const MAX_NAME = 60;
 /** Sleep that ends this late already belongs to the next morning. */
 const EVENING_HOUR = 18;
-const FIELDS = ["workouts", "steps", "energy", "heart", "sleep"];
+const FIELDS = ["workouts", "steps", "energy", "heart", "oxygen", "sleep"];
 /** How Huawei Health signs its entries in Apple Health. */
 const BAND_SOURCE = /huawei/i;
 const NOT_ASLEEP = /awake|in ?bed/i;
@@ -61,6 +63,14 @@ export function parseAmount(text: string | undefined): number | null {
 function parseKcal(text: string | undefined): number | null {
   const value = parseAmount(text);
   return value !== null && /kj/i.test(text ?? "") ? value / KJ_PER_KCAL : value;
+}
+
+/** Blood oxygen: Apple Health keeps 97% as 0.97, and a phone can show either. */
+function parsePercent(text: string | undefined): number | null {
+  const value = parseAmount(text);
+  if (value === null) return null;
+  const percent = value <= 1 ? value * 100 : value;
+  return percent >= 50 && percent <= 100 ? percent : null;
 }
 
 /** A field's lines, split into parts. Shortcuts sends a list as text with line breaks, or as an array. */
@@ -106,7 +116,7 @@ export function readBandData(body: unknown): BandData | null {
 
   const days = new Map<string, BandDay>();
   const dayRow = (day: string) => {
-    const row = days.get(day) ?? { day, steps: null, activeKcal: null, avgHr: null, sleepMinutes: null };
+    const row = days.get(day) ?? { day, steps: null, activeKcal: null, avgHr: null, avgSpo2: null, sleepMinutes: null };
     days.set(day, row);
     return row;
   };
@@ -127,6 +137,7 @@ export function readBandData(body: unknown): BandData | null {
     if (average > 0 && average <= 300) dayRow(day).avgHr = average;
     else out.unreadable++;
   }
+  for (const { day, sum, count } of perDay("oxygen", parsePercent)) dayRow(day).avgSpo2 = Math.round((sum / count) * 10) / 10;
 
   // A night belongs to the morning it ends on, also its stages before midnight. Stages can overlap a plain "Asleep" entry, so time counts once.
   let asleepUntil = 0;
