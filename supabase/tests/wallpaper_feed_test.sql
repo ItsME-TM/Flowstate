@@ -55,6 +55,7 @@ do $$ declare f jsonb; begin
   if f::text ~ 'Not mine|private note' then raise exception '2: leaks %', f; end if;
   -- 300 stored + 10 min lesson: 10 * 4 * 3.5 * 70 / 200 = 49. Today and yesterday, then a gap.
   if not (f->'training' @> '{"streak": 2, "kcalToday": 349, "minutesToday": 40, "roundsToday": 6}') then raise exception '2: training %', f->'training'; end if;
+  if f->'body' <> 'null' then raise exception '2: body without band_data.sql %', f->'body'; end if;
   if jsonb_array_length(f->'training'->'week') <> 7 or jsonb_array_length(f->'training'->'weeks') <> 12 or jsonb_array_length(f->'focusDays') <> 30 then raise exception '2: lengths %', f; end if;
 end $$;
 reset role;
