@@ -52,6 +52,12 @@ run -f wallpaper_feed.sql
 out=$(psql -q -v ON_ERROR_STOP=1 -d "$db" -tA -f tests/wallpaper_feed_test.sql 2>&1) || status=$?
 printf '%s\n' "$out" | grep -v 'WARNING\|^$\|^[0-9a-f-]\{36\}$\|^[0-9]*$' || true
 [ "$status" -eq 0 ] || exit "$status"
+# The band's numbers, on top of the feed (which was tested without them above).
+run -f band_data.sql
+run -f band_data.sql
+out=$(psql -q -v ON_ERROR_STOP=1 -d "$db" -tA -f tests/band_data_test.sql 2>&1) || status=$?
+printf '%s\n' "$out" | grep -v 'WARNING\|^$\|^[0-9a-f-]\{36\}$\|^[0-9]*$' || true
+[ "$status" -eq 0 ] || exit "$status"
 # Account deletion and the AI helper's daily limit.
 run -f account_and_ai_limit.sql
 run -f account_and_ai_limit.sql
