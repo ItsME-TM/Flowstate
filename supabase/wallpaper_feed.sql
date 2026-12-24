@@ -34,6 +34,8 @@ declare
   v_user   uuid;
   v_today  date := (now() at time zone c_tz)::date;
   v_weight numeric;
+  v_band   jsonb := '[]';
+  v_sessions jsonb;
   v_streak integer;
   v_out    jsonb;
 begin
@@ -51,10 +53,38 @@ begin
   into v_weight from public.kickboxing_progress where user_id = v_user;
   v_weight := coalesce(v_weight, 70);
 
+  -- Workouts from the band, once band_data.sql has been run; the feed works without it.
+  if to_regclass('public.band_workouts') is not null then
+    select coalesce(jsonb_agg(jsonb_build_object('start', started_at, 'end', ended_at, 'minutes', minutes, 'kcal', kcal)), '[]'::jsonb)
+    into v_band from public.band_workouts where user_id = v_user;
+  end if;
+
+  -- Every training session once. When the band recorded the same time as a workout done in the app, the band's
+  -- measured calories and minutes count and the app's estimate doesn't (its rounds still do).
+  with band as (
+    select * from jsonb_to_recordset(v_band) as b(start timestamptz, "end" timestamptz, minutes integer, kcal integer)
+  ), app as (
+    -- Same estimate as src/lib/calories.ts for workouts logged before calories were stored.
+    select w.performed_on as d, w.minutes, w.rounds, coalesce((w.details->>'backfilled')::boolean, false) as backfilled,
+           coalesce(w.calories, round(w.minutes * (case w.kind when 'timer' then 6.0 when 'lesson' then 4.0 else 5.0 end) * 3.5 * v_weight / 200)) as kcal,
+           w.created_at - make_interval(mins => w.minutes) as start, w.created_at as "end"
+    from public.workout_logs w where w.user_id = v_user and w.performed_on <= v_today
+  ), sessions as (
+    select a.d, a.rounds, a.backfilled, case when m.measured then 0 else a.minutes end as minutes, case when m.measured then 0 else a.kcal end as kcal
+    from app a cross join lateral (
+      select exists (select 1 from band b where b.kcal is not null and b.start < a."end" and b."end" > a.start) as measured) m
+    union all
+    select (b.start at time zone c_tz)::date, 0, false, b.minutes, coalesce(b.kcal, round(b.minutes * 5.0 * 3.5 * v_weight / 200))
+    from band b
+    where (b.start at time zone c_tz)::date <= v_today
+      -- Without measured calories the app's own entry is the better one.
+      and (b.kcal is not null or not exists (select 1 from app a where b.start < a."end" and b."end" > a.start))
+  )
+  select coalesce(jsonb_agg(to_jsonb(s)), '[]'::jsonb) into v_sessions from sessions s;
+
   -- Days in a row with any training, ending today, or yesterday when today has none yet.
   with days as (
-    select distinct performed_on as d from public.workout_logs where user_id = v_user and performed_on <= v_today
-      and not coalesce((details->>'backfilled')::boolean, false)
+    select distinct d from jsonb_to_recordset(v_sessions) as s(d date, backfilled boolean) where not backfilled
   ), runs as (
     select d, d + (row_number() over (order by d desc))::integer as run from days
   )
@@ -76,10 +106,9 @@ begin
       and updated_at > now() - interval '60 days'
     group by 1
   ), training as (
-    -- Same estimate as src/lib/calories.ts for workouts logged before calories were stored.
-    select performed_on as d, sum(minutes) as minutes, sum(rounds) as rounds,
-           sum(coalesce(calories, round(minutes * (case kind when 'timer' then 6.0 when 'lesson' then 4.0 else 5.0 end) * 3.5 * v_weight / 200)))::integer as kcal
-    from public.workout_logs where user_id = v_user and performed_on between v_today - 90 and v_today
+    select d, sum(minutes) as minutes, sum(rounds) as rounds, sum(kcal)::integer as kcal
+    from jsonb_to_recordset(v_sessions) as s(d date, minutes integer, rounds integer, kcal numeric)
+    where d >= v_today - 90
     group by 1
   )
   select jsonb_build_object(
