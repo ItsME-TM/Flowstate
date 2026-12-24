@@ -45,14 +45,14 @@ reset role;
 -- 2) Sending the same thing again updates it; a day cut short or a missing number never lowers what is there.
 do $$ declare r jsonb; d date := (select today from t); begin
   r := public.band_ingest(repeat('b', 64), jsonb_build_array(pg_temp.workout(pg_temp.noon(0), 30, 250)), jsonb_build_array(
-    jsonb_build_object('day', d, 'steps', 4000, 'avgHr', 60), jsonb_build_object('day', d - 7, 'steps', 8000, 'avgHr', 70)));
+    jsonb_build_object('day', d, 'steps', 4000, 'avgHr', 60), jsonb_build_object('day', d - 7, 'steps', 8000, 'avgHr', 70, 'avgSpo2', 97.5)));
   if r <> '{"workouts": 1, "days": 2}' then raise exception '2: answer %', r; end if;
   perform public.band_ingest(repeat('b', 64), jsonb_build_array(pg_temp.workout(pg_temp.noon(0), 30, 300)), jsonb_build_array(
-    jsonb_build_object('day', d, 'steps', 9000, 'avgHr', 65, 'sleepMinutes', 450), jsonb_build_object('day', d - 7, 'steps', 100, 'avgHr', 99)));
+    jsonb_build_object('day', d, 'steps', 9000, 'avgHr', 65, 'avgSpo2', 96, 'sleepMinutes', 450), jsonb_build_object('day', d - 7, 'steps', 100, 'avgHr', 99, 'avgSpo2', 90)));
   perform public.band_ingest(repeat('b', 64), jsonb_build_array(pg_temp.workout(pg_temp.noon(0), 30, null)), '[]');
   if (select array_agg(kcal) from public.band_workouts) <> array[300] then raise exception '2: workouts'; end if;
-  if (select array_agg((b.user_id = t.me, day, steps, avg_hr, sleep_minutes)::text order by day) from public.band_days b, t)
-     <> array[(true, d - 7, 8000, 70, null::integer)::text, (true, d, 9000, 65, 450)::text] then raise exception '2: days'; end if;
+  if (select array_agg((b.user_id = t.me, day, steps, avg_hr, avg_spo2, sleep_minutes)::text order by day) from public.band_days b, t)
+     <> array[(true, d - 7, 8000, 70, 97.5, null::integer)::text, (true, d, 9000, 65, 96.0, 450)::text] then raise exception '2: days'; end if;
 end $$;
 
 -- 3) The wallpaper counts each session once.
