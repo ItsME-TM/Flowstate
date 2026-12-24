@@ -35,6 +35,7 @@ declare
   v_today  date := (now() at time zone c_tz)::date;
   v_weight numeric;
   v_band   jsonb := '[]';
+  v_body   jsonb;
   v_sessions jsonb;
   v_streak integer;
   v_out    jsonb;
@@ -57,6 +58,18 @@ begin
   if to_regclass('public.band_workouts') is not null then
     select coalesce(jsonb_agg(jsonb_build_object('start', started_at, 'end', ended_at, 'minutes', minutes, 'kcal', kcal)), '[]'::jsonb)
     into v_band from public.band_workouts where user_id = v_user;
+  end if;
+
+  -- Steps and average heart rate. Null for a day without a number, which isn't the same as 0.
+  if to_regclass('public.band_days') is not null then
+    select jsonb_build_object(
+      'stepsToday', max(b.steps) filter (where g.d::date = v_today),
+      'heartToday', max(b.avg_hr) filter (where g.d::date = v_today),
+      -- Monday to Sunday of this week.
+      'stepsWeek', jsonb_agg(case when g.d::date <= v_today then b.steps end order by g.d))
+    into v_body
+    from generate_series(date_trunc('week', v_today::timestamp), date_trunc('week', v_today::timestamp) + interval '6 days', interval '1 day') g(d)
+    left join public.band_days b on b.user_id = v_user and b.day = g.d::date;
   end if;
 
   -- Every training session once. When the band recorded the same time as a workout done in the app, the band's
@@ -136,6 +149,7 @@ begin
                left join training t on t.d = g.d::date),
       'weeks', (select jsonb_agg((select coalesce(sum(kcal), 0) from training where d >= w.s::date and d < w.s::date + 7) order by w.s)
                 from generate_series(date_trunc('week', v_today::timestamp) - interval '77 days', date_trunc('week', v_today::timestamp), interval '7 days') w(s))),
+    'body', v_body,
     'games', (select jsonb_build_object(
                 'playing', count(*) filter (where data->>'status' = 'playing'),
                 'finished', count(*) filter (where data->>'status' = 'finished')) from public.games where user_id = v_user),

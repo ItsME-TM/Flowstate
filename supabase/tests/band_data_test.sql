@@ -70,6 +70,18 @@ do $$ declare f jsonb; begin
   if (select sum(x::integer) from jsonb_array_elements_text(f->'weeks') x) <> 1073 then raise exception '3: weeks %', f; end if;
 end $$;
 
+-- The wallpaper's steps and heart rate: this account's, for this week; days without a number are null, never 0.
+do $$ declare f jsonb; d date := (select today from t); monday date := date_trunc('week', d)::date; begin
+  insert into public.band_days (user_id, day, steps, avg_hr) select u.id, d, 55555, 200 from auth.users u, t where u.id <> t.me;
+  f := public.wallpaper_feed(repeat('w', 64))->'body';
+  if not (f @> '{"stepsToday": 9000, "heartToday": 65}') then raise exception '3: body %', f; end if;
+  if jsonb_array_length(f->'stepsWeek') <> 7 or (f->'stepsWeek'->>(d - monday))::integer <> 9000
+     or (select count(*) from jsonb_array_elements(f->'stepsWeek') x where x <> 'null') <> 1 then raise exception '3: week %', f; end if;
+  delete from public.band_days;
+  f := public.wallpaper_feed(repeat('w', 64))->'body';
+  if f <> '{"stepsToday": null, "heartToday": null, "stepsWeek": [null, null, null, null, null, null, null]}' then raise exception '3: empty body %', f; end if;
+end $$;
+
 -- 4) Broken entries are refused whole.
 do $$ begin
   begin perform public.band_ingest(repeat('b', 64), jsonb_build_array(pg_temp.workout(pg_temp.noon(5), 30, -1)), '[]'); raise exception '4: negative calories saved';
