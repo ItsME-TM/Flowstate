@@ -1,0 +1,125 @@
+-- The Horizon desktop wallpaper's read-only feed (/api/wallpaper).
+-- Run once in the Supabase SQL editor (safe to run again), after schema.sql and free_games.sql.
+--
+-- public.wallpaper_feed(secret) returns one small JSON summary for the one account pinned below.
+-- It only reads. The route calls it with the publishable key and the wallpaper's secret, so neither the route
+-- nor the PC holds a database key. Notes, task descriptions and ids are never returned.
+--
+-- Then save the secret (use the output of: openssl rand -hex 32):
+--   select vault.create_secret('<64 random characters>', 'wallpaper_secret');
+-- To cut off a lost PC, save a new one: only the newest counts.
+
+-- Whose data it shows: pinned once, so a later change in app_access never points it at someone else.
+create table if not exists public.wallpaper_owner (
+  only_row boolean primary key default true check (only_row),
+  user_id  uuid not null references auth.users(id) on delete cascade
+);
+alter table public.wallpaper_owner enable row level security;
+revoke all on table public.wallpaper_owner from anon, authenticated;
+
+do $$ begin
+  if not exists (select 1 from public.wallpaper_owner) then
+    if (select count(*) from public.app_access where role = 'admin') <> 1 then
+      raise exception 'The wallpaper needs exactly one admin in public.app_access to pin as its owner';
+    end if;
+    insert into public.wallpaper_owner (user_id) select user_id from public.app_access where role = 'admin';
+  end if;
+end $$;
+
+create or replace function public.wallpaper_feed(p_secret text)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  c_tz     constant text := 'Asia/Colombo';
+  v_secret text;
+  v_user   uuid;
+  v_today  date := (now() at time zone c_tz)::date;
+  v_weight numeric;
+  v_streak integer;
+  v_out    jsonb;
+begin
+  select decrypted_secret into v_secret from vault.decrypted_secrets
+  where name = 'wallpaper_secret' order by created_at desc limit 1;
+  -- Comparing hashes keeps the time taken from hinting at how much of a guess was right.
+  if v_secret is null or length(v_secret) < 32 or p_secret is null
+     or sha256(convert_to(p_secret, 'UTF8')) <> sha256(convert_to(v_secret, 'UTF8')) then
+    raise exception 'Not allowed' using errcode = '42501';
+  end if;
+  select user_id into v_user from public.wallpaper_owner;
+  if v_user is null then raise exception 'No owner is pinned'; end if;
+
+  select case when (data->>'bodyWeightKg') ~ '^\d+(\.\d+)?$' then least(250, greatest(30, (data->>'bodyWeightKg')::numeric)) end
+  into v_weight from public.kickboxing_progress where user_id = v_user;
+  v_weight := coalesce(v_weight, 70);
+
+  -- Days in a row with any training, ending today, or yesterday when today has none yet.
+  with days as (
+    select distinct performed_on as d from public.workout_logs where user_id = v_user and performed_on <= v_today
+      and not coalesce((details->>'backfilled')::boolean, false)
+  ), runs as (
+    select d, d + (row_number() over (order by d desc))::integer as run from days
+  )
+  select count(*) into v_streak from runs
+  where run = (select run from runs order by d desc limit 1) and (select max(d) from days) >= v_today - 1;
+
+  with tasks as (
+    select left(data->>'title', 80) as title, data->>'dueDate' as due,
+           case when data->>'dueTime' ~ '^\d\d:\d\d$' then data->>'dueTime' end as at,
+           case when data->>'durationMinutes' ~ '^\d{1,4}$' then (data->>'durationMinutes')::integer end as minutes,
+           coalesce((data->>'isCompleted')::boolean, false) as done,
+           case when data->>'priority' ~ '^[1-4]$' then (data->>'priority')::integer else 4 end as priority
+    from public.tasks where user_id = v_user
+  ), focus as (
+    select ((data->>'createdAt')::timestamptz at time zone c_tz)::date as d,
+           sum(case when data->'metadata'->>'minutesSpent' ~ '^\d+(\.\d+)?$' then (data->'metadata'->>'minutesSpent')::numeric else 0 end) as minutes
+    from public.activity_logs
+    where user_id = v_user and data->>'actionType' = 'FOCUS_SESSION' and data->>'createdAt' ~ '^\d{4}-\d\d-\d\dT'
+      and updated_at > now() - interval '60 days'
+    group by 1
+  ), training as (
+    -- Same estimate as src/lib/calories.ts for workouts logged before calories were stored.
+    select performed_on as d, sum(minutes) as minutes, sum(rounds) as rounds,
+           sum(coalesce(calories, round(minutes * (case kind when 'timer' then 6.0 when 'lesson' then 4.0 else 5.0 end) * 3.5 * v_weight / 200)))::integer as kcal
+    from public.workout_logs where user_id = v_user and performed_on between v_today - 90 and v_today
+    group by 1
+  )
+  select jsonb_build_object(
+    'version', 1,
+    'asOf', to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+    'today', v_today,
+    'tasks', (select coalesce(jsonb_agg(jsonb_build_object('title', title, 'time', at, 'minutes', minutes, 'done', done) order by at nulls last, priority, title), '[]'::jsonb)
+              from (select * from tasks where due = v_today::text order by at nulls last, priority, title limit 12) t),
+    'tasksDone', (select count(*) from tasks where due = v_today::text and done),
+    'tasksTotal', (select count(*) from tasks where due = v_today::text),
+    'overdue', (select count(*) from tasks where due < v_today::text and not done),
+    'tomorrow', (select coalesce(jsonb_agg(title order by at nulls last, priority, title), '[]'::jsonb)
+                 from (select * from tasks where due = (v_today + 1)::text and not done order by at nulls last, priority, title limit 3) t),
+    'focusToday', coalesce((select minutes from focus where d = v_today), 0)::integer,
+    'focusDays', (select jsonb_agg(coalesce(f.minutes, 0)::integer order by g.d)
+                  from generate_series(v_today - 29, v_today, interval '1 day') g(d) left join focus f on f.d = g.d::date),
+    'training', jsonb_build_object(
+      'streak', v_streak,
+      'kcalToday', coalesce((select kcal from training where d = v_today), 0),
+      'minutesToday', coalesce((select minutes from training where d = v_today), 0),
+      'roundsToday', coalesce((select rounds from training where d = v_today), 0),
+      -- Monday to Sunday of this week; days still to come are null.
+      'week', (select jsonb_agg(case when g.d::date > v_today then null else coalesce(t.kcal, 0) end order by g.d)
+               from generate_series(date_trunc('week', v_today::timestamp), date_trunc('week', v_today::timestamp) + interval '6 days', interval '1 day') g(d)
+               left join training t on t.d = g.d::date),
+      'weeks', (select jsonb_agg((select coalesce(sum(kcal), 0) from training where d >= w.s::date and d < w.s::date + 7) order by w.s)
+                from generate_series(date_trunc('week', v_today::timestamp) - interval '77 days', date_trunc('week', v_today::timestamp), interval '7 days') w(s))),
+    'games', (select jsonb_build_object(
+                'playing', count(*) filter (where data->>'status' = 'playing'),
+                'finished', count(*) filter (where data->>'status' = 'finished')) from public.games where user_id = v_user),
+    'freeGames', (select count(distinct alert_key) from public.free_game_offers
+                  where last_seen_at > now() - interval '7 days' and (starts_at is null or starts_at <= now()) and ends_at > now()),
+    'books', (select jsonb_build_object(
+                'reading', (select left(data->>'title', 60) from public.books where user_id = v_user and data->>'status' = 'reading' order by data->>'updatedAt' desc limit 1),
+                'finishedThisYear', count(*) filter (where data->>'status' = 'finished' and left(data->>'finishedOn', 4) = extract(year from v_today)::text))
+              from public.books where user_id = v_user)
+  ) into v_out;
+  return v_out;
+end $$;
+
+-- The secret check guards it; signed-in accounts have no use for it.
+revoke execute on function public.wallpaper_feed(text) from public, authenticated;
+grant execute on function public.wallpaper_feed(text) to anon;

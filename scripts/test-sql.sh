@@ -46,6 +46,12 @@ psql -q -v ON_ERROR_STOP=1 -d "$db" -tA -f tests/edit_times_test.sql
 out=$(psql -q -v ON_ERROR_STOP=1 -d "$db" -tA -f tests/links_test.sql 2>&1) || status=$?
 printf '%s\n' "$out" | grep -v 'WARNING\|^$\|^[0-9a-f-]\{36\}$\|^[0-9]*$\|^BEGIN$\|^COMMIT$' || true
 [ "$status" -eq 0 ] || exit "$status"
+# The desktop wallpaper's read-only feed (run twice: it must be safe to run again).
+run -f wallpaper_feed.sql
+run -f wallpaper_feed.sql
+out=$(psql -q -v ON_ERROR_STOP=1 -d "$db" -tA -f tests/wallpaper_feed_test.sql 2>&1) || status=$?
+printf '%s\n' "$out" | grep -v 'WARNING\|^$\|^[0-9a-f-]\{36\}$\|^[0-9]*$' || true
+[ "$status" -eq 0 ] || exit "$status"
 # Account deletion and the AI helper's daily limit.
 run -f account_and_ai_limit.sql
 run -f account_and_ai_limit.sql
