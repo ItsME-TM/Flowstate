@@ -60,6 +60,14 @@ const LEVEL_3_AFTER_SESSIONS = 15;
 
 const BODY_FOCUSES: BodyFocus[] = ["upper", "legs", "core", "cardio"];
 
+/**
+ * True when an exercise's main (first listed) muscle is the back. Push-ups and punches only push, so
+ * the daily circuit makes room for these on purpose.
+ */
+export function isBackExercise(exercise: FighterExercise): boolean {
+  return /\b(back|lats)\b/i.test(exercise.muscles.split(",")[0]);
+}
+
 /** Turns an untrusted record (bundled JSON, cache or database row) into an exercise, or null if invalid. */
 export function toFighterExercise(raw: Record<string, unknown>): FighterExercise | null {
   const animKey = (raw.animKey ?? raw.anim_key) as string;

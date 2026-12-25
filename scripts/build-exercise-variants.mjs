@@ -1479,6 +1479,147 @@ const DRILL_BUILDERS = {
 Object.assign(VARIANT_BUILDERS, DRILL_BUILDERS);
 
 // ---------------------------------------------------------------------------
+// Back exercises: lying face down (head towards +z), plus a standing hip hinge.
+// ---------------------------------------------------------------------------
+
+const PRONE_HIPS = 11;
+/**
+ * Lying face down, the chest lifted `chest` degrees and each straight leg lifted by its own amount
+ * (degrees). Built from the bottom of the push-up; the hips stay on the floor.
+ */
+function prone(chest, leftLeg = 0, rightLeg = leftLeg) {
+  apply(sample(PUSH, 0));
+  // Level the body: hips and chest at the same height.
+  const hips = world("Hips");
+  const chestAt = world("Spine2");
+  tiltBody(hips, X, Math.atan2(chestAt.y - hips.y, chestAt.z - hips.z));
+  shiftBody(v3(0, PRONE_HIPS - hips.y, 0));
+  for (const spine of ["Spine", "Spine1", "Spine2"]) turnWorld(spine, X, -chest / 3);
+  for (const [side, s, deg] of [["Left", 1, leftLeg], ["Right", -1, rightLeg]]) {
+    const hip = world(`${side}UpLeg`);
+    const r = THREE.MathUtils.degToRad(deg);
+    const foot = v3(s * 11, hip.y - 1 + Math.sin(r) * LEG_LEN, hip.z - Math.cos(r) * LEG_LEN);
+    legIK(side, foot, hip.clone().add(v3(0, -60, -30)));
+    turnWorld(`${side}Foot`, X, 62); // toes point away, not tucked under
+  }
+}
+/**
+ * A straight-ish arm in the floor plane: `angle` 0 = overhead, 90 = out to the side, 180 = by the
+ * hips. `lift` raises the hand above the shoulder, `reach` is the distance from shoulder to hand.
+ */
+function proneArm(side, angle, lift, reach = 52) {
+  const s = side === "Left" ? 1 : -1;
+  const sh = world(`${side}Arm`);
+  const r = THREE.MathUtils.degToRad(angle);
+  const hand = sh.clone().add(v3(s * Math.sin(r) * reach, lift, Math.cos(r) * reach));
+  hand.y = Math.max(hand.y, 4);
+  // Elbows bend outwards and a little up, never through the floor.
+  armIK(side, hand, sh.clone().add(v3(s * 40, 14, -10)));
+}
+const SIDES = ["Left", "Right"];
+
+const BACK_BUILDERS = {
+  "superman-hold": () => ({
+    duration: HOLD_D,
+    frame(t) {
+      const breath = Math.sin((2 * Math.PI * t) / HOLD_D);
+      prone(24 + breath, 13 + breath);
+      for (const side of SIDES) proneArm(side, 8, 6);
+    },
+  }),
+
+  "superman-pull": () => ({
+    // Chest stays up; the elbows pull from overhead down to the ribs, like a pull-up.
+    duration: 2.2,
+    frame(t) {
+      const w = wave(t, 2.2);
+      prone(22 + 4 * w, 9);
+      for (const side of SIDES) proneArm(side, 8 + 62 * w, 5, 52 - 24 * w);
+    },
+  }),
+
+  "reverse-snow-angel": () => ({
+    // Straight arms sweep from overhead to the hips and back, hands off the floor.
+    duration: 3.0,
+    frame(t) {
+      const w = wave(t, 3.0);
+      prone(18, 3);
+      for (const side of SIDES) proneArm(side, 10 + 155 * w, 4);
+    },
+  }),
+
+  "prone-y-t-raise": () => ({
+    // One raise with the arms in a Y, one with the arms in a T.
+    duration: 3.2,
+    frame(t) {
+      const rep = t < 1.6 ? 0 : 1;
+      const w = bump(t % 1.6, 0.1, 1.5);
+      const toT = smooth((t - 1.4) / 0.4) * (1 - smooth((t - 2.9) / 0.3));
+      prone(8 + 10 * w, 2);
+      for (const side of SIDES) proneArm(side, 35 + 55 * toT, -8 + (rep ? 18 : 20) * w);
+    },
+  }),
+
+  "prone-one-two": () => ({
+    // Chest up, guard by the chin, then punch forward: left, right.
+    duration: 1.4,
+    frame(t) {
+      prone(24, 7);
+      for (const side of SIDES) {
+        const start = side === "Left" ? 0 : 0.7;
+        const w = smooth(bump(t - start, 0.05, 0.65) * 1.3);
+        proneArm(side, 38 - 34 * w, 2 + 3 * w, 24 + 29 * w);
+      }
+    },
+  }),
+
+  swimmers: () => ({
+    // Opposite arm and leg lift, then switch, without a stop.
+    duration: 1.4,
+    frame(t) {
+      const w = wave(t, 1.4);
+      prone(17, 4 + 13 * w, 17 - 13 * w);
+      proneArm("Left", 8, -4 + 20 * (1 - w));
+      proneArm("Right", 8, -4 + 20 * w);
+    },
+  }),
+
+  "good-morning": () => ({
+    // Hands behind the head, soft knees, flat back: the hips push back and the chest comes forward.
+    duration: 2.6,
+    frame(t) {
+      apply(sample(SQUAT, 0));
+      const feet = { Left: world("LeftFoot"), Right: world("RightFoot") };
+      const w = wave(t, 2.6);
+      tiltBody(world("Hips"), X, THREE.MathUtils.degToRad(68 * w));
+      shiftBody(v3(0, -4 - 5 * w, -20 * w));
+      for (const [side, s] of [["Left", 1], ["Right", -1]]) {
+        legIK(side, feet[side], v3(feet[side].x + s * 4, 45, feet[side].z + 60));
+        turnWorld(`${side}Foot`, X, -68 * w); // the feet stay flat while the body tips
+      }
+      const up = world("Head").sub(world("Neck")).normalize();
+      const front = v3(0, -Math.sin(THREE.MathUtils.degToRad(68 * w)), Math.cos(THREE.MathUtils.degToRad(68 * w)));
+      const behindHead = world("Head").addScaledVector(up, 5).addScaledVector(front, -9);
+      for (const [side, s] of [["Left", 1], ["Right", -1]]) {
+        armIK(side, behindHead.clone().add(v3(s * 8, 0, 0)), world(`${side}Arm`).add(v3(s * 40, 0, 0)).addScaledVector(up, 15));
+      }
+    },
+  }),
+
+  "superman-rocks": () => ({
+    // The arched body rocks from the chest to the thighs like a boat.
+    duration: 1.4,
+    frame(t) {
+      prone(26, 17);
+      for (const side of SIDES) proneArm(side, 8, 8);
+      const deg = 9 * Math.sin((2 * Math.PI * t) / 1.4);
+      tiltBody(v3(0, 0, world("Hips").z), X, THREE.MathUtils.degToRad(deg));
+    },
+  }),
+};
+Object.assign(VARIANT_BUILDERS, BACK_BUILDERS);
+
+// ---------------------------------------------------------------------------
 
 const packed = JSON.parse(readFileSync(CLIPS_FILE, "utf8"));
 const only = process.argv.slice(3);

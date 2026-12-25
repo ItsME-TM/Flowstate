@@ -7,8 +7,10 @@ import {
   BodyFocus,
   FighterExercise,
   getBodyFocusForDate,
+  getDayNumber,
   getExercisesFor,
   getUnlockedExerciseLevel,
+  isBackExercise,
 } from "@/lib/fighterExercises";
 import {
   COMBO_POOL,
@@ -36,7 +38,9 @@ import {
  *   exercises for the same body areas.
  * - A balanced "Fighter Body" circuit trains upper body, legs, core and cardio every day. The day's
  *   emphasis (extra exercise) rotates through the week, and harder exercises unlock as more
- *   sessions are completed.
+ *   sessions are completed. Easier exercises stay in the mix at every level.
+ * - Back work: upper-body picks are mostly pushing, so one round uses a back exercise instead.
+ * - The circuit comes before the combo rounds, so a session that ends early still trains the body.
  */
 
 export const SESSION_LENGTH_OPTIONS = [15, 30, 45] as const;
@@ -49,6 +53,10 @@ const TECHNIQUE_REST_SECONDS = 15;
 const CIRCUIT_WORK_SECONDS = 40;
 const CIRCUIT_WORK_SECONDS_ADVANCED = 45;
 const CIRCUIT_REST_SECONDS = 20;
+/** Breather between the all-out circuit finisher and the first combo round. */
+const CIRCUIT_TO_COMBOS_REST_SECONDS = 30;
+/** Chance that a circuit pick is an easier exercise once harder ones are unlocked. */
+const EASIER_EXERCISE_CHANCE = 0.25;
 const SESSION_DATES_KEPT = 60;
 /** How many earlier sessions to avoid repeating. */
 const SESSIONS_TO_AVOID = 2;
@@ -292,16 +300,29 @@ function buildComboBlock(plans: ComboRoundPlan[]): SessionBlock {
   };
 }
 
-/** Easier exercises (two or more levels below what's unlocked) are kept for when the pool runs out. */
+/**
+ * Exercises in the order to pick them: ones from the last sessions go last. Easier exercises (two or
+ * more levels below what's unlocked) are mixed in now and then, so they never disappear.
+ */
 function orderForLevel(pool: FighterExercise[], maxLevel: number, random: () => number, recent: UsedKeys) {
   const shuffledPool = shuffled(pool, random);
-  const isTooEasy = (exercise: FighterExercise) => exercise.level < maxLevel - 1;
+  // One roll per exercise, whatever the history: the seeded picks after this one must not depend on
+  // what earlier sessions used, or rebuilding those sessions would give different exercises.
+  const takesEasier = pool.map(() => random() < EASIER_EXERCISE_CHANCE);
+  const isEasier = (exercise: FighterExercise) => exercise.level < maxLevel - 1;
+  const mix = (items: FighterExercise[]) => {
+    const main = items.filter((exercise) => !isEasier(exercise));
+    const easier = items.filter(isEasier);
+    const mixed: FighterExercise[] = [];
+    while (main.length > 0 && easier.length > 0) {
+      mixed.push((takesEasier[mixed.length] ? easier : main).shift()!);
+    }
+    return [...mixed, ...main, ...easier];
+  };
   const isRecent = (exercise: FighterExercise) => recent.has(exerciseKey(exercise));
   return [
-    ...shuffledPool.filter((exercise) => !isRecent(exercise) && !isTooEasy(exercise)),
-    ...shuffledPool.filter((exercise) => !isRecent(exercise) && isTooEasy(exercise)),
-    ...shuffledPool.filter((exercise) => isRecent(exercise) && !isTooEasy(exercise)),
-    ...shuffledPool.filter((exercise) => isRecent(exercise) && isTooEasy(exercise)),
+    ...mix(shuffledPool.filter((exercise) => !isRecent(exercise))),
+    ...mix(shuffledPool.filter(isRecent)),
   ];
 }
 
@@ -309,6 +330,8 @@ function orderForLevel(pool: FighterExercise[], maxLevel: number, random: () => 
  * Balanced circuit: every round has one exercise for every body area (upper, legs, core, cardio),
  * plus a second exercise for today's emphasis on longer sessions. Each round uses different
  * variations, and exercises from the last sessions are only used when nothing else is left.
+ * The last `backRounds` rounds use a back exercise as their upper-body pick. On upper-body days
+ * the extra is the other half, so every round has a push and a back exercise.
  */
 export function planCircuitRounds(
   emphasis: BodyFocus,
@@ -317,7 +340,8 @@ export function planCircuitRounds(
   includeEmphasisExtra: boolean,
   catalog: FighterExercise[],
   random: () => number,
-  recent: UsedKeys = new Set()
+  recent: UsedKeys = new Set(),
+  backRounds = 0
 ): FighterExercise[][] {
   const plan: FighterExercise[][] = Array.from({ length: rounds }, () => []);
   const usedInSession = new Set<string>();
@@ -333,18 +357,24 @@ export function planCircuitRounds(
     const ordered = orderForLevel(getExercisesFor(focus, maxLevel, catalog), maxLevel, random, recent);
     if (ordered.length === 0) continue;
     for (let round = 0; round < rounds; round++) {
-      const pick = pickFrom(ordered, round);
+      const wantsBack = round >= rounds - backRounds;
+      const pick = pickFrom(ordered, round, (exercise) => focus !== "upper" || isBackExercise(exercise) === wantsBack);
       if (pick) plan[round].push(pick);
     }
   }
 
   if (includeEmphasisExtra) {
     // The emphasis extra is a different style from that round's pick for the same area, so every
-    // round mixes kickboxing conditioning with a calisthenics strength move.
+    // round mixes kickboxing conditioning with a calisthenics strength move. For the upper body it
+    // is a back exercise next to a push, or the other way round.
     const ordered = orderForLevel(getExercisesFor(emphasis, maxLevel, catalog), maxLevel, random, recent);
     for (let round = 0; round < rounds && ordered.length > 0; round++) {
       const emphasisPick = plan[round].find((exercise) => exercise.focus === emphasis);
-      const extra = pickFrom(ordered, round + 1, (exercise) => exercise.style !== emphasisPick?.style);
+      const extra = pickFrom(ordered, round + 1, (exercise) =>
+        emphasis === "upper" && emphasisPick
+          ? isBackExercise(exercise) !== isBackExercise(emphasisPick)
+          : exercise.style !== emphasisPick?.style
+      );
       if (extra && extra.id !== emphasisPick?.id) plan[round].push(extra);
     }
   }
@@ -381,6 +411,13 @@ function buildFighterBodyBlock(
   });
   // Fighter finisher: empty the last of the energy.
   intervals.push(finisher);
+  intervals.push({
+    label: "Rest",
+    spoken: "Rest. Combo rounds are next.",
+    seconds: CIRCUIT_TO_COMBOS_REST_SECONDS,
+    sequence: ["guard"],
+    isRest: true,
+  });
 
   const names = [...new Set(plan.flat().map((exercise) => exercise.name))];
   return {
@@ -463,6 +500,8 @@ function buildSession(
   const bodyFocus = getBodyFocusForDate(date);
   const exerciseLevel = getUnlockedExerciseLevel(sessionsCompleted);
   const circuitRounds = lengthMinutes >= 45 ? 3 : lengthMinutes >= 30 ? 2 : 1;
+  // One round a day includes back work; the short single-round session has it every other day.
+  const backRounds = circuitRounds > 1 ? 1 : getDayNumber(date) % 2;
   const circuitPlan = planCircuitRounds(
     bodyFocus,
     exerciseLevel,
@@ -470,7 +509,8 @@ function buildSession(
     lengthMinutes > 15,
     catalog,
     random,
-    recent
+    recent,
+    backRounds
   );
   const [finisher] = pickDrills(FINISHER_POOL, 1, random, unlockedIds, recent);
   const conditioningBlock = buildFighterBodyBlock(bodyFocus, exerciseLevel, circuitPlan, finisher);
@@ -490,7 +530,7 @@ function buildSession(
   return {
     date,
     lengthMinutes,
-    blocks: [warmupBlock, techniqueBlock, comboBlock, conditioningBlock, cooldownBlock],
+    blocks: [warmupBlock, techniqueBlock, conditioningBlock, comboBlock, cooldownBlock],
     newSkillTitle: nextLesson?.title,
     bodyFocusLabel: BODY_FOCUS_LABELS[bodyFocus],
     exerciseLevel,
