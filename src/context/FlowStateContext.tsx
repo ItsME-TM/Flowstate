@@ -43,6 +43,7 @@ import {
   serializeAll,
   type CloudTable,
 } from "@/lib/cloudSync";
+import { recentLogs } from "@/lib/activityLog";
 import { isNewer, mergeWithBase, stampEdits } from "@/lib/syncBase";
 import { extendSession, liveSession, pauseSession, resumeSession, startSession } from "@/lib/focusTimer";
 import { isOnlineNow, useOnline, useReconnectTick } from "@/lib/useOnline";
@@ -358,11 +359,11 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
       ReturnType<typeof readCloudBase>
     >;
     const [t, p, pg, pr, lg] = await Promise.all([
-      pullTable<Task>("tasks"),
-      pullTable<Project>("projects"),
-      pullTable<Page>("pages"),
-      pullTable<PropertyDef>("property_defs"),
-      pullTable<ActivityLog>("activity_logs"),
+      pullTable<Task>("tasks", uid),
+      pullTable<Project>("projects", uid),
+      pullTable<Page>("pages", uid),
+      pullTable<PropertyDef>("property_defs", uid),
+      pullTable<ActivityLog>("activity_logs", uid),
     ]);
     markPulled("tasks", t, uid);
     markPulled("projects", p, uid);
@@ -386,7 +387,8 @@ export function FlowStateProvider({ children }: { children: React.ReactNode }) {
     const mp = join("projects", cur.projects, p);
     const mpg = join("pages", cur.pages, pg);
     const mpr = join("property_defs", cur.propertyDefs, pr);
-    const mlg = join("activity_logs", cur.activityLogs, lg);
+    // Entries older than a year or so are dropped here, and from the cloud with the next upload.
+    const mlg = recentLogs(join("activity_logs", cur.activityLogs, lg));
 
     const byNewest = <T extends { createdAt: string }>(a: T[]) =>
       [...a].sort((x, y) => y.createdAt.localeCompare(x.createdAt));

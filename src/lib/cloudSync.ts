@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { applyChanges, changedIds, toCache, type RowCache, type RowStamp, type StampedRow } from "@/lib/deltaPull";
 import { isNewer, readSyncBase, stableStringify, writeSyncBase, type SyncBase } from "@/lib/syncBase";
 
 export type CloudTable = "tasks" | "projects" | "pages" | "property_defs" | "activity_logs";
@@ -19,25 +20,63 @@ const snapshots: Record<CloudTable, Map<string, string>> = {
   activity_logs: new Map(),
 };
 
+// Each table's rows as last downloaded, for one account, while the app is open.
+let pulledFor: string | null = null;
+const pulled = new Map<CloudTable, RowCache<unknown>>();
+
+/** With more changed rows than this, reading the whole table again takes fewer requests. */
+const MAX_CHANGED = 400;
+
 export function resetCloudSnapshots() {
   (Object.keys(snapshots) as CloudTable[]).forEach((k) => snapshots[k].clear());
+  pulled.clear();
+  pulledFor = null;
 }
 
-/** Download every row of a table (paginated, Supabase caps a request at 1000 rows). */
-export async function pullTable<T extends HasId>(table: CloudTable): Promise<T[]> {
+/** Every row's chosen columns, 1000 at a time (Supabase's limit for one request). */
+async function readAll<R>(table: CloudTable, columns: string): Promise<R[]> {
   if (!supabase) return [];
-  const out: T[] = [];
+  const out: R[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await supabase
       .from(table)
-      .select("id,data")
+      .select(columns)
       .order("id", { ascending: true })
       .range(from, from + PAGE_SIZE - 1);
     if (error) throw error;
-    (data || []).forEach((row) => out.push(row.data as T));
-    if (!data || data.length < PAGE_SIZE) break;
+    out.push(...((data ?? []) as unknown as R[]));
+    if (!data || data.length < PAGE_SIZE) return out;
   }
-  return out;
+}
+
+/**
+ * Every row of a table as the server has it now. The first call downloads the table; later ones
+ * download only the rows that changed since.
+ */
+export async function pullTable<T extends HasId>(table: CloudTable, userId: string): Promise<T[]> {
+  if (!supabase) return [];
+  if (pulledFor !== userId) {
+    pulled.clear();
+    pulledFor = userId;
+  }
+  const cache = pulled.get(table) as RowCache<T> | undefined;
+  let next: RowCache<T> | null = null;
+  if (cache) {
+    const listed = await readAll<RowStamp>(table, "id,updated_at");
+    const ids = changedIds(cache, listed);
+    if (ids.length <= MAX_CHANGED) {
+      const fetched: StampedRow<T>[] = [];
+      for (let i = 0; i < ids.length; i += CHUNK) {
+        const { data, error } = await supabase.from(table).select("id,data,updated_at").in("id", ids.slice(i, i + CHUNK));
+        if (error) throw error;
+        fetched.push(...((data ?? []) as StampedRow<T>[]));
+      }
+      next = applyChanges(cache, listed, fetched);
+    }
+  }
+  next ??= toCache(await readAll<StampedRow<T>>(table, "id,data,updated_at"));
+  if (pulledFor === userId) pulled.set(table, next); // not after a sign-out in the meantime
+  return [...next.values()].map((row) => row.data);
 }
 
 /** What the server had at this device's last sync (null if it never synced this table). */
