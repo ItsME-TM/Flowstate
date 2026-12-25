@@ -160,7 +160,15 @@ export type ExerciseVariantKey =
   | "knee-drill"
   | "boxer-shuffle"
   | "ski-jumps"
-  | "cross-crunch";
+  | "cross-crunch"
+  | "superman-hold"
+  | "superman-pull"
+  | "reverse-snow-angel"
+  | "prone-y-t-raise"
+  | "prone-one-two"
+  | "swimmers"
+  | "good-morning"
+  | "superman-rocks";
 
 export interface MoveDefinition {
   id: string;

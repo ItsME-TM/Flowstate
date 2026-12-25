@@ -23,7 +23,7 @@ export const FIGHTER_PACKED_CLIPS_FILE = "clips.json";
 // Model files are stored in the browser's Cache Storage after the first visit.
 // Bump the version whenever character.fbx or clips.json change, so browsers fetch the new files.
 export const FIGHTER_ASSET_CACHE_PREFIX = "flowstate-fighter-";
-export const FIGHTER_ASSET_CACHE_VERSION = 9;
+export const FIGHTER_ASSET_CACHE_VERSION = 10;
 export const FIGHTER_ASSET_CACHE_NAME = `${FIGHTER_ASSET_CACHE_PREFIX}v${FIGHTER_ASSET_CACHE_VERSION}`;
 
 export interface FighterClipSpec {
@@ -229,6 +229,14 @@ export const EXERCISE_VARIANTS: Record<ExerciseVariantKey, ExerciseVariantSpec> 
   "boxer-shuffle": { from: "guard", label: "Boxer Shuffle" },
   "ski-jumps": { from: "side-jumps", label: "Ski Jumps" },
   "cross-crunch": { from: "bicycle-crunch", label: "Cross-Body Crunch" },
+  "superman-hold": { from: "push-up", label: "Superman Hold" },
+  "superman-pull": { from: "push-up", label: "Superman Pull" },
+  "reverse-snow-angel": { from: "push-up", label: "Reverse Snow Angel" },
+  "prone-y-t-raise": { from: "push-up", label: "Prone Y-T Raises" },
+  "prone-one-two": { from: "push-up", label: "Prone 1-2 Punches" },
+  "swimmers": { from: "push-up", label: "Swimmers" },
+  "good-morning": { from: "squat-kick", label: "Good Morning (hip hinge)" },
+  "superman-rocks": { from: "push-up", label: "Superman Rocks" },
 };
 
 const VARIANT_CLIPS = Object.fromEntries(

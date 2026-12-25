@@ -2210,5 +2210,149 @@
     ],
     "commonMistake": "Landing stiff-legged.",
     "sortOrder": 1240
+  },
+  {
+    "id": "superman-hold",
+    "name": "Superman Hold",
+    "style": "calisthenics",
+    "focus": "core",
+    "level": 1,
+    "animKey": "superman-hold",
+    "met": 3.0,
+    "muscles": "Lower back, glutes, shoulders",
+    "spoken": "Superman hold! Arms and legs off the floor.",
+    "cues": [
+      "Lie face down, arms stretched out in front.",
+      "Lift chest, arms and legs together, a few centimetres is enough.",
+      "Look at the floor and keep breathing."
+    ],
+    "commonMistake": "Throwing the head back instead of lifting the chest.",
+    "sortOrder": 1250
+  },
+  {
+    "id": "superman-pull",
+    "name": "Superman Pull",
+    "style": "calisthenics",
+    "focus": "upper",
+    "level": 1,
+    "animKey": "superman-pull",
+    "met": 3.8,
+    "muscles": "Upper back, lats, lower back",
+    "spoken": "Superman pulls! Elbows down to your ribs.",
+    "cues": [
+      "Lie face down with the chest off the floor, arms forward.",
+      "Pull the elbows down to the ribs, like a pull-up.",
+      "Squeeze the shoulder blades, then reach forward again."
+    ],
+    "commonMistake": "Letting the chest drop between pulls.",
+    "sortOrder": 1260
+  },
+  {
+    "id": "reverse-snow-angel",
+    "name": "Reverse Snow Angel",
+    "style": "calisthenics",
+    "focus": "upper",
+    "level": 1,
+    "animKey": "reverse-snow-angel",
+    "met": 3.5,
+    "muscles": "Upper back, rear shoulders, lats",
+    "spoken": "Reverse snow angels! Big slow circles.",
+    "cues": [
+      "Lie face down, chest and hands just off the floor.",
+      "Sweep straight arms from overhead to your hips.",
+      "Keep the hands up the whole way, go slowly."
+    ],
+    "commonMistake": "Hands resting on the floor halfway.",
+    "sortOrder": 1270
+  },
+  {
+    "id": "prone-y-t-raise",
+    "name": "Prone Y-T Raises",
+    "style": "calisthenics",
+    "focus": "upper",
+    "level": 1,
+    "animKey": "prone-y-t-raise",
+    "met": 3.5,
+    "muscles": "Upper back, rear shoulders",
+    "spoken": "Y and T raises! Thumbs up, squeeze the back.",
+    "cues": [
+      "Lie face down, arms in a Y, thumbs to the ceiling.",
+      "Lift the arms, lower them, then lift again in a T.",
+      "Pull the shoulder blades down and together."
+    ],
+    "commonMistake": "Shrugging the shoulders up to the ears.",
+    "sortOrder": 1280
+  },
+  {
+    "id": "prone-one-two",
+    "name": "Prone 1-2 Punches",
+    "style": "conditioning",
+    "focus": "upper",
+    "level": 2,
+    "animKey": "prone-one-two",
+    "met": 4.0,
+    "muscles": "Upper back, lower back, shoulders",
+    "spoken": "Prone one-twos! Chest up, punch forward!",
+    "cues": [
+      "Lie face down, chest lifted, fists by the chin.",
+      "Punch forward left, right, just above the floor.",
+      "Snap each hand back to guard, chest stays up."
+    ],
+    "commonMistake": "Resting the elbows on the floor between punches.",
+    "sortOrder": 1290
+  },
+  {
+    "id": "swimmers",
+    "name": "Swimmers",
+    "style": "calisthenics",
+    "focus": "core",
+    "level": 2,
+    "animKey": "swimmers",
+    "met": 4.0,
+    "muscles": "Lower back, glutes, shoulders",
+    "spoken": "Swimmers! Opposite arm and leg, keep moving.",
+    "cues": [
+      "Lie face down, arms and legs long.",
+      "Lift the opposite arm and leg, then switch without stopping.",
+      "Keep the belly tight and the hips on the floor."
+    ],
+    "commonMistake": "Rolling the hips from side to side.",
+    "sortOrder": 1300
+  },
+  {
+    "id": "good-morning",
+    "name": "Good Morning (hip hinge)",
+    "style": "calisthenics",
+    "focus": "legs",
+    "level": 1,
+    "animKey": "good-morning",
+    "met": 3.5,
+    "muscles": "Lower back, hamstrings, glutes",
+    "spoken": "Good mornings! Hips back, flat back.",
+    "cues": [
+      "Stand tall, hands behind the head, knees soft.",
+      "Push the hips back and lower the chest with a flat back.",
+      "Squeeze the glutes to stand up."
+    ],
+    "commonMistake": "Rounding the back or turning it into a squat.",
+    "sortOrder": 1310
+  },
+  {
+    "id": "superman-rocks",
+    "name": "Superman Rocks",
+    "style": "calisthenics",
+    "focus": "core",
+    "level": 3,
+    "animKey": "superman-rocks",
+    "met": 4.5,
+    "muscles": "Lower back, glutes, upper back",
+    "spoken": "Superman rocks! Stay tight and rock.",
+    "cues": [
+      "Hold a superman: chest, arms and legs off the floor.",
+      "Rock from the chest to the thighs like a boat.",
+      "Keep the shape locked, the body moves as one piece."
+    ],
+    "commonMistake": "Kicking the legs to make the rock.",
+    "sortOrder": 1320
   }
 ]

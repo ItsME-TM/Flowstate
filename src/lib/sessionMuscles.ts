@@ -47,6 +47,7 @@ const MUSCLE_WORDS: Array<[string, Weights]> = [
   ["lower back", { back: 1 }],
   ["spine", { back: 1 }],
   ["back", { back: 1 }],
+  ["lats", { back: 1 }],
   ["abs", { core: 1 }],
   ["core", { core: 1 }],
   ["oblique", { core: 1 }],
