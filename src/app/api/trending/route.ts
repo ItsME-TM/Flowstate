@@ -1,14 +1,10 @@
-// Trending feeds for Movies, TV, Food deals and Tech (Music stays on /api/songs).
+// Trending feeds for Movies, TV, Food deals and UFC (Music stays on /api/songs, card offers on ./cards).
 // Sources are free; Movies and TV use TMDB when TMDB_API_KEY is set, and Movies otherwise uses Wikipedia's most-read new films. Answers are cached on Vercel for a few hours.
 import { NextResponse } from "next/server";
 import {
-  blocks,
-  decodeEntities,
   isFeedSection,
   plainText,
   safeUrl,
-  tagAttr,
-  tagText,
   toIso,
   youtubeSearch,
   type FeedSection,
@@ -16,12 +12,13 @@ import {
   type TrendResponse,
 } from "@/lib/trending";
 import { dealEnds, dealIsOver, postedAt, undatedDealEnds } from "@/lib/foodDeals";
+import { nextFlightText } from "@/lib/nextFlight";
 import { ufcUpcoming } from "@/lib/ufc";
 
 export const revalidate = 10800;
 
 const UA = { "User-Agent": "Mozilla/5.0 (compatible; FlowState/1.0)", Accept: "*/*" };
-const HOURS: Record<FeedSection, number> = { movies: 6, tv: 6, food: 6, tech: 2, ufc: 6 };
+const HOURS: Record<FeedSection, number> = { movies: 6, tv: 6, food: 6, ufc: 6 };
 
 async function getText(url: string, hours: number): Promise<string | null> {
   try {
@@ -393,69 +390,6 @@ async function tvmazeShows(): Promise<TrendItem[]> {
     });
 }
 
-// ---------- Tech: The Verge, TechCrunch and Engadget ----------
-
-const TECH_FEEDS = [
-  { name: "The Verge", url: "https://www.theverge.com/rss/index.xml", atom: true },
-  { name: "TechCrunch", url: "https://techcrunch.com/feed/", atom: false },
-  { name: "Engadget", url: "https://www.engadget.com/rss.xml", atom: false },
-];
-
-function firstImg(html: string | undefined): string | undefined {
-  if (!html) return undefined;
-  const m = stripTags(html).match(/<img[^>]+src="([^"]+)"/i);
-  return m ? decodeEntities(m[1]) : undefined;
-}
-function stripTags(html: string): string {
-  return html.replace(/<!\[CDATA\[|\]\]>/g, "");
-}
-
-async function tech(): Promise<TrendItem[]> {
-  const feeds = await Promise.all(
-    TECH_FEEDS.map(async (feed) => {
-      const xml = await getText(feed.url, HOURS.tech);
-      if (!xml) return [] as TrendItem[];
-      return blocks(xml, feed.atom ? "entry" : "item").flatMap((b): TrendItem[] => {
-        const title = plainText(tagText(b, "title"), 200);
-        const link = feed.atom ? tagAttr(b, "link", "href") : tagText(b, "link");
-        if (!title || !link) return [];
-        const content = feed.atom ? tagText(b, "content") : tagText(b, "content:encoded");
-        const image =
-          tagAttr(b, "media:thumbnail", "url") ??
-          tagAttr(b, "media:content", "url") ??
-          tagAttr(b, "enclosure", "url") ??
-          firstImg(content);
-        const summary = plainText(feed.atom ? tagText(b, "summary") : tagText(b, "description"), 180);
-        return [
-          {
-            id: `tech-${link}`,
-            section: "tech",
-            title,
-            subtitle: feed.name,
-            summary,
-            image: safeUrl(image),
-            url: safeUrl(decodeEntities(link)),
-            date: toIso(tagText(b, feed.atom ? "published" : "pubDate") ?? tagText(b, "updated")),
-            group: feed.name,
-            links: safeUrl(decodeEntities(link)) ? [{ label: "Read", url: safeUrl(decodeEntities(link))! }] : [],
-          },
-        ];
-      });
-    })
-  );
-  const seen = new Set<string>();
-  return feeds
-    .flat()
-    .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))
-    .filter((item) => {
-      const key = item.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    })
-    .slice(0, 60);
-}
-
 // ---------- Food deals: Sri Lankan food chains (Pizza Hut, KFC, Burger King…) ----------
 // Two kinds of deal, both kept to well-known chains:
 // 1. The chain's own deals (combos, buy-one-get-one), as each chain posts them on MyPromo.lk.
@@ -668,19 +602,6 @@ async function ntbDining(): Promise<TrendItem[]> {
     });
 }
 
-/** The page's own data, which Next.js sites send as JSON strings inside self.__next_f.push(...). */
-function nextFlightText(html: string): string {
-  let out = "";
-  for (const m of html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g)) {
-    try {
-      out += JSON.parse(m[1]) as string;
-    } catch {
-      // skip a piece that isn't plain JSON
-    }
-  }
-  return out;
-}
-
 function jsonString(raw: string): string {
   try {
     return JSON.parse(`"${raw}"`) as string;
@@ -800,7 +721,6 @@ const LOADERS: Record<FeedSection, () => Promise<Feed>> = {
     items: await food(),
     source: "Chains' own deals from MyPromo.lk; card offers from DFCC, American Express, Nations Trust Bank and AnybanQ",
   }),
-  tech: async () => ({ items: await tech(), source: "The Verge, TechCrunch and Engadget" }),
   ufc,
 };
 

@@ -13,18 +13,11 @@ import { LikeBurst } from "@/components/shared/Effects";
 const memo = new Map<string, TrendDetails>();
 
 function itemFacts(item: TrendItem): DetailFact[] {
-  if (item.section === "food") {
+  if (item.section === "food" || item.section === "cards") {
     return [
       ...(item.badge ? [{ label: "Deal", value: item.badge }] : []),
       ...(item.subtitle ? [{ label: "From", value: item.subtitle }] : []),
       ...(item.note ? [{ label: "Valid", value: item.note }] : []),
-    ];
-  }
-  if (item.section === "tech") {
-    const when = item.date ? new Date(item.date).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : undefined;
-    return [
-      ...(item.subtitle ? [{ label: "From", value: item.subtitle }] : []),
-      ...(when ? [{ label: "Published", value: when }] : []),
     ];
   }
   if (item.section === "ufc") {
@@ -169,7 +162,8 @@ export function DetailSheet({
                           onLoad={() => setImgLoaded(true)}
                           onError={() => setImgFailed(true)}
                           className={cn(
-                            "absolute inset-0 w-full h-full object-cover",
+                            "absolute inset-0 w-full h-full",
+                            item.section === "cards" ? "object-contain bg-white p-4" : "object-cover",
                             imgLoaded ? "fs-reveal" : "opacity-0"
                           )}
                         />
@@ -177,7 +171,7 @@ export function DetailSheet({
                     )}
                     <div className="min-w-0 flex-1">
                       <h2 className="text-lg font-extrabold leading-snug text-white">{item.title}</h2>
-                      {item.subtitle && item.section !== "food" && item.section !== "tech" && (
+                      {item.subtitle && item.section !== "food" && item.section !== "cards" && (
                         <p className="text-xs text-neutral-400 mt-1">{item.subtitle}</p>
                       )}
                       {item.badge && (

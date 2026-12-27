@@ -1,9 +1,9 @@
 // Full details for one Trending item, shown when it is pressed and held:
-// plot, cast and where to watch for movies and shows, the full article for tech news,
+// plot, cast and where to watch for movies and shows, the full terms for a card offer,
 // and the full terms for a food deal. Pages are read only from the sources the lists use.
 import { NextResponse } from "next/server";
 import { fightLine, ufcEvent } from "@/lib/ufc";
-import { decodeEntities, isFeedSection, plainText, type DetailFact, type FeedSection, type TrendDetails } from "@/lib/trending";
+import { decodeEntities, isFeedSection, plainText, type DetailFact, type ItemSection, type TrendDetails } from "@/lib/trending";
 
 export const revalidate = 21600;
 
@@ -11,10 +11,10 @@ const HOURS = 6;
 const UA = { "User-Agent": "Mozilla/5.0 (compatible; FlowState/1.0)", Accept: "*/*" };
 
 /** Only pages from the sites the lists come from are read. */
-const ALLOWED_HOSTS: Record<FeedSection, RegExp> = {
+const ALLOWED_HOSTS: Record<ItemSection, RegExp> = {
   movies: /^$/,
   tv: /^$/,
-  tech: /(^|\.)(theverge\.com|techcrunch\.com|engadget\.com)$/i,
+  cards: /^anybanq\.lk$/i,
   food: /(^|\.)(mypromo\.lk|dfcc\.lk|americanexpress\.lk|nationstrust\.com|anybanq\.lk)$/i,
   ufc: /(^|\.)ufc\.com$/i,
 };
@@ -108,7 +108,7 @@ function metaDescription(html: string): string | undefined {
   return m ? plainText(decodeEntities(m[1]), 600) : undefined;
 }
 
-async function pageDetails(section: FeedSection, url: string | null): Promise<TrendDetails | null> {
+async function pageDetails(section: ItemSection, url: string | null): Promise<TrendDetails | null> {
   if (!url) return null;
   let host: string;
   try {
@@ -460,7 +460,7 @@ export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   const section = params.get("section");
   const id = params.get("id") ?? "";
-  if (!isFeedSection(section)) return NextResponse.json({ error: "Unknown section" }, { status: 400 });
+  if (!isFeedSection(section) && section !== "cards") return NextResponse.json({ error: "Unknown section" }, { status: 400 });
 
   let details: TrendDetails | null = null;
   const tmdbId = id.match(/^(movie|tv)-tmdb-(\d+)$/);
