@@ -125,6 +125,15 @@ export const AUTOMATIONS: JobDefinition[] = [
     expectedGapMinutes: 26 * 60,
   },
   {
+    id: "tech-news",
+    label: "Tech news",
+    description: "Sends the day's top 3 tech stories to Telegram, one message a day.",
+    source: "GitHub Actions",
+    cadence: "Daily, about 8 AM Sri Lanka time",
+    // Once a day; allow for GitHub's late starts.
+    expectedGapMinutes: 30 * 60,
+  },
+  {
     id: "telegram-webhook",
     label: "Telegram bot messages",
     description: "Answers commands and button taps sent to the bot. Only problems are logged.",

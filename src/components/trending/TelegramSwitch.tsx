@@ -2,26 +2,35 @@
 
 import React, { useEffect, useState } from "react";
 import { BellRing } from "lucide-react";
-import { getUfcReminders, setUfcReminders, type UfcReminderStatus } from "@/lib/telegram";
 import { cn } from "@/lib/utils";
 
-// Trending > UFC: one switch for Telegram reminders about every upcoming UFC event,
-// sent by the Flow State bot the day before and 10 minutes before the first fight.
-// Hidden when cloud sync or the reminder setup in the database isn't there.
-export function UfcReminders() {
-  const [status, setStatus] = useState<UfcReminderStatus | null>(null);
+interface Status {
+  on: boolean;
+  linked: boolean;
+}
+
+// One on/off switch for something the Flow State bot sends to Telegram (UFC reminders, the morning tech news).
+// Hidden when cloud sync or that part of the database isn't set up. `load` and `save` must be stable functions.
+export function TelegramSwitch({ title, text, label, load, save }: {
+  title: string;
+  text: string;
+  label: string;
+  load: () => Promise<Status>;
+  save: (on: boolean) => Promise<void>;
+}) {
+  const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
-    getUfcReminders()
+    load()
       .then((s) => live && setStatus(s))
       .catch(() => live && setStatus(null));
     return () => {
       live = false;
     };
-  }, []);
+  }, [load]);
 
   if (!status) return null;
 
@@ -30,7 +39,7 @@ export function UfcReminders() {
     setBusy(true);
     setError(null);
     try {
-      await setUfcReminders(!status.on);
+      await save(!status.on);
       setStatus({ ...status, on: !status.on });
     } catch {
       setError("Couldn't change that just now. Try again.");
@@ -43,10 +52,10 @@ export function UfcReminders() {
     <div className="p-3 rounded-2xl bg-neutral-900/70 border border-neutral-800 flex items-center gap-3">
       <BellRing className={cn("w-5 h-5 flex-shrink-0", status.on ? "text-pink-300" : "text-neutral-500")} />
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-bold">Telegram reminders</p>
+        <p className="text-sm font-bold">{title}</p>
         <p className="text-[11px] text-neutral-400">
           {status.linked
-            ? "The day before each event, and 10 minutes before the first fight."
+            ? text
             : "Connect Telegram in Settings first, then turn this on."}
         </p>
         {error && <p className="text-[11px] text-red-300 mt-0.5">{error}</p>}
@@ -55,7 +64,7 @@ export function UfcReminders() {
         type="button"
         role="switch"
         aria-checked={status.on}
-        aria-label="Telegram reminders for UFC events"
+        aria-label={label}
         disabled={busy || !status.linked}
         onClick={() => void toggle()}
         className={cn(

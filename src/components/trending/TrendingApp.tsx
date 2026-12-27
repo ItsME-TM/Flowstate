@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Clapperboard, CreditCard, Music2, RefreshCw, Swords, TrendingUp, Tv, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import { Clapperboard, CreditCard, Cpu, Music2, RefreshCw, Swords, TrendingUp, Tv, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import { AppSwitcher } from "@/components/AppSwitcher";
 import { MusicSection } from "@/components/songs/MusicSection";
 import { CardsSection } from "@/components/trending/CardsSection";
@@ -10,8 +10,8 @@ import type { TrendSection } from "@/lib/trending";
 import type { AppView } from "@/lib/subApps";
 import { cn } from "@/lib/utils";
 
-// Trending: six tabs of what's new. Music keeps the New English / New Sinhala song lists;
-// Movies, TV, Food deals (Sri Lanka) and UFC come from /api/trending; My cards shows today's bank card offers for the
+// Trending: seven tabs of what's new. Music keeps the New English / New Sinhala song lists;
+// Movies, TV, Food deals (Sri Lanka), Tech and UFC come from /api/trending; My cards shows today's bank card offers for the
 // cards the user picked.
 
 const SECTION_KEY = "flowstate_trending_section";
@@ -20,8 +20,9 @@ const SECTIONS: Array<{ id: TrendSection; label: string; icon: LucideIcon; blurb
   { id: "music", label: "Music", icon: Music2, blurb: "New English and Sinhala songs · no rap" },
   { id: "movies", label: "Movies", icon: Clapperboard, blurb: "Top movies right now, with trailers" },
   { id: "tv", label: "TV", icon: Tv, blurb: "Shows with new episodes this week" },
-  { id: "food", label: "Food deals", icon: UtensilsCrossed, blurb: "Restaurant card offers in Sri Lanka" },
-  { id: "cards", label: "My cards", icon: CreditCard, blurb: "Today's deals for your bank cards" },
+  { id: "food", label: "Food", icon: UtensilsCrossed, blurb: "Restaurant card offers in Sri Lanka" },
+  { id: "cards", label: "Cards", icon: CreditCard, blurb: "Today's deals for your bank cards" },
+  { id: "tech", label: "Tech", icon: Cpu, blurb: "AI, coding tools and dev news, best first" },
   { id: "ufc", label: "UFC", icon: Swords, blurb: "Upcoming UFC events and fight cards" },
 ];
 
@@ -31,7 +32,7 @@ function isSection(value: unknown): value is TrendSection {
 
 export function TrendingApp({ onSwitchApp }: { onSwitchApp: (view: AppView) => void }) {
   const [section, setSection] = useState<TrendSection>("music");
-  const [ticks, setTicks] = useState<Record<TrendSection, number>>({ music: 0, movies: 0, tv: 0, food: 0, cards: 0, ufc: 0 });
+  const [ticks, setTicks] = useState<Record<TrendSection, number>>({ music: 0, movies: 0, tv: 0, food: 0, cards: 0, tech: 0, ufc: 0 });
   const [loading, setLoading] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
 
@@ -97,7 +98,7 @@ export function TrendingApp({ onSwitchApp }: { onSwitchApp: (view: AppView) => v
           </div>
         </div>
 
-        <nav className="grid grid-cols-6 gap-1 mt-3 max-w-3xl mx-auto" aria-label="Trending sections">
+        <nav className="grid grid-cols-7 gap-1 mt-3 max-w-3xl mx-auto" aria-label="Trending sections">
           {SECTIONS.map(({ id, label, icon: Icon }) => {
             const on = id === section;
             return (

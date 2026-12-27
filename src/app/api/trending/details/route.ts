@@ -14,6 +14,7 @@ const UA = { "User-Agent": "Mozilla/5.0 (compatible; FlowState/1.0)", Accept: "*
 const ALLOWED_HOSTS: Record<ItemSection, RegExp> = {
   movies: /^$/,
   tv: /^$/,
+  tech: /(^|\.)(anthropic\.com|openai\.com|deepmind\.google|blog\.google|huggingface\.co|simonwillison\.net|cursor\.com|code\.visualstudio\.com|github\.blog|devblogs\.microsoft\.com|nextjs\.org|blog\.rust-lang\.org|vercel\.com|technologyreview\.com)$|^github\.com$/i,
   cards: /^anybanq\.lk$/i,
   food: /(^|\.)(mypromo\.lk|dfcc\.lk|americanexpress\.lk|nationstrust\.com|anybanq\.lk)$/i,
   ufc: /(^|\.)ufc\.com$/i,

@@ -91,3 +91,22 @@ export async function setFreeGameAlerts(on: boolean) {
   const { error } = await client().rpc("free_games_set_my_alerts", { p_on: on });
   if (error) throw error;
 }
+
+export interface TechNewsDailyStatus {
+  /** The morning top 3 is on for this account. */
+  on: boolean;
+  /** This account has a Telegram chat linked and reminders enabled. */
+  linked: boolean;
+}
+
+/** Fails when the tech news setup isn't in the database yet; the switch then stays hidden. */
+export async function getTechNewsDaily(): Promise<TechNewsDailyStatus> {
+  const { data, error } = await client().rpc("tech_news_my_daily");
+  if (error) throw error;
+  return data as TechNewsDailyStatus;
+}
+
+export async function setTechNewsDaily(on: boolean) {
+  const { error } = await client().rpc("tech_news_set_my_daily", { p_on: on });
+  if (error) throw error;
+}

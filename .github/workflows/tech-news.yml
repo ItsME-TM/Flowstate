@@ -1,0 +1,29 @@
+# Sends the day's top 3 tech stories to Telegram, to the Flow State accounts that switched it on
+# (Trending > Tech). Runs each morning at 7:47 Sri Lanka time; GitHub often starts scheduled runs late.
+# An account gets one message a day, so running it again by hand from the Actions tab never sends a second one.
+name: Tech news
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Send the top 3
+        env:
+          # The same secret as the UFC refresh (vault secret 'ufc_refresh_secret' in Supabase).
+          REFRESH_SECRET: ${{ secrets.UFC_REFRESH_SECRET }}
+        run: |
+          if [ -z "$REFRESH_SECRET" ]; then
+            echo "Add the repository secret UFC_REFRESH_SECRET first." >&2
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error --max-time 90 --retry 2 --retry-delay 20 \
+            -X POST "https://flowstate-ten-umber.vercel.app/api/trending/tech/daily" \
+            -H "Authorization: Bearer $REFRESH_SECRET"

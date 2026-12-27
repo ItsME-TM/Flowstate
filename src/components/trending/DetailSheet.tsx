@@ -20,6 +20,13 @@ function itemFacts(item: TrendItem): DetailFact[] {
       ...(item.note ? [{ label: "Valid", value: item.note }] : []),
     ];
   }
+  if (item.section === "tech") {
+    const when = item.date ? new Date(item.date).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : undefined;
+    return [
+      ...(item.subtitle ? [{ label: "From", value: item.subtitle }] : []),
+      ...(when ? [{ label: "Published", value: when }] : []),
+    ];
+  }
   if (item.section === "ufc") {
     return [
       ...(item.times ?? []).map((t) => ({ label: t.label, value: localTime(t.at) })),
@@ -171,7 +178,7 @@ export function DetailSheet({
                     )}
                     <div className="min-w-0 flex-1">
                       <h2 className="text-lg font-extrabold leading-snug text-white">{item.title}</h2>
-                      {item.subtitle && item.section !== "food" && item.section !== "cards" && (
+                      {item.subtitle && item.section !== "food" && item.section !== "cards" && item.section !== "tech" && (
                         <p className="text-xs text-neutral-400 mt-1">{item.subtitle}</p>
                       )}
                       {item.badge && (

@@ -1,4 +1,4 @@
-// Trending feeds for Movies, TV, Food deals and UFC (Music stays on /api/songs, card offers on ./cards).
+// Trending feeds for Movies, TV, Food deals, Tech and UFC (Music stays on /api/songs, card offers on ./cards).
 // Sources are free; Movies and TV use TMDB when TMDB_API_KEY is set, and Movies otherwise uses Wikipedia's most-read new films. Answers are cached on Vercel for a few hours.
 import { NextResponse } from "next/server";
 import {
@@ -12,13 +12,15 @@ import {
   type TrendResponse,
 } from "@/lib/trending";
 import { dealEnds, dealIsOver, postedAt, undatedDealEnds } from "@/lib/foodDeals";
+import { techItem } from "@/lib/techNews";
+import { fetchTechNews } from "@/lib/techNewsFetch";
 import { nextFlightText } from "@/lib/nextFlight";
 import { ufcUpcoming } from "@/lib/ufc";
 
 export const revalidate = 10800;
 
 const UA = { "User-Agent": "Mozilla/5.0 (compatible; FlowState/1.0)", Accept: "*/*" };
-const HOURS: Record<FeedSection, number> = { movies: 6, tv: 6, food: 6, ufc: 6 };
+const HOURS: Record<FeedSection, number> = { movies: 6, tv: 6, food: 6, tech: 1, ufc: 6 };
 
 async function getText(url: string, hours: number): Promise<string | null> {
   try {
@@ -390,6 +392,16 @@ async function tvmazeShows(): Promise<TrendItem[]> {
     });
 }
 
+// ---------- Tech: news for a software engineer, best first (sources and scoring in lib/techNews.ts) ----------
+
+async function tech(): Promise<Feed> {
+  const { stories } = await fetchTechNews(Date.now(), HOURS.tech * 3600);
+  return {
+    items: stories.map(techItem),
+    source: "Claude Code, Anthropic, OpenAI, Google, GitHub, TypeScript, Next.js, Rust, Hacker News and more",
+  };
+}
+
 // ---------- Food deals: Sri Lankan food chains (Pizza Hut, KFC, Burger King…) ----------
 // Two kinds of deal, both kept to well-known chains:
 // 1. The chain's own deals (combos, buy-one-get-one), as each chain posts them on MyPromo.lk.
@@ -721,6 +733,7 @@ const LOADERS: Record<FeedSection, () => Promise<Feed>> = {
     items: await food(),
     source: "Chains' own deals from MyPromo.lk; card offers from DFCC, American Express, Nations Trust Bank and AnybanQ",
   }),
+  tech,
   ufc,
 };
 

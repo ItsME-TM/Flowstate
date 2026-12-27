@@ -2,16 +2,18 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Clapperboard, CreditCard, EyeOff, Heart, Swords, Tv, Undo2, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import { Clapperboard, CreditCard, Cpu, EyeOff, Heart, Swords, Tv, Undo2, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import type { FeedSection as Section, ItemSection, TrendItem, TrendResponse } from "@/lib/trending";
 import { dealIsOver } from "@/lib/foodDeals";
+import { splitByNew } from "@/lib/techNews";
+import { getTechNewsDaily, getUfcReminders, setTechNewsDaily, setUfcReminders } from "@/lib/telegram";
 import { IOS_EASE } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 import { DetailSheet, localTime } from "./DetailSheet";
-import { UfcReminders } from "./UfcReminders";
+import { TelegramSwitch } from "./TelegramSwitch";
 
-// Trending > Movies, TV, Food deals and UFC: one list each from /api/trending, with filter chips
-// (genre, channel or chain), save and hide. My cards (CardsSection.tsx) shows its deals with the same rows. Saved and hidden items stay on this device.
+// Trending > Movies, TV, Food deals, Tech and UFC: one list each from /api/trending, with filter chips
+// (genre, channel, chain or topic), save and hide. My cards (CardsSection.tsx) shows its deals with the same rows. Saved and hidden items stay on this device.
 
 const CACHE_KEY = "flowstate_trending_cache_v1";
 export const SAVED_KEY = "flowstate_trending_saved_v1";
@@ -20,11 +22,12 @@ const STALE_MS: Record<Section, number> = {
   movies: 3 * 3600_000,
   tv: 3 * 3600_000,
   food: 3 * 3600_000,
+  tech: 30 * 60_000,
   ufc: 3 * 3600_000,
 };
 
-const EMPTY_ICON: Record<ItemSection, LucideIcon> = { movies: Clapperboard, tv: Tv, food: UtensilsCrossed, cards: CreditCard, ufc: Swords };
-const NOUN: Record<Section, string> = { movies: "movies", tv: "shows", food: "offers", ufc: "events" };
+const EMPTY_ICON: Record<ItemSection, LucideIcon> = { movies: Clapperboard, tv: Tv, food: UtensilsCrossed, cards: CreditCard, tech: Cpu, ufc: Swords };
+const NOUN: Record<Section, string> = { movies: "movies", tv: "shows", food: "offers", tech: "stories", ufc: "events" };
 
 type Cache = Partial<Record<Section, TrendResponse & { fetchedAt: number }>>;
 
@@ -191,6 +194,16 @@ export function FeedSection({
     return visible.filter((i) => i.group === filter);
   }, [filter, now, saved, section, visible]);
 
+  // Tech: what's new since yesterday, then the rest of the week. Every other list is one part.
+  const parts = useMemo((): Array<{ title?: string; items: TrendItem[] }> => {
+    if (section !== "tech" || filter === "saved") return [{ items: shown }];
+    const { fresh, earlier } = splitByNew(shown, now);
+    return [
+      { title: "New since yesterday", items: fresh },
+      { title: fresh.length ? "Earlier this week" : "Nothing big since yesterday. This week:", items: earlier },
+    ].filter((part) => part.items.length > 0);
+  }, [filter, now, section, shown]);
+
   const toggleSave = (item: TrendItem) => {
     setSaved((current) => {
       const next = current.some((s) => s.id === item.id) ? current.filter((s) => s.id !== item.id) : [item, ...current].slice(0, 300);
@@ -225,7 +238,26 @@ export function FeedSection({
   return (
     <>
       <div className="space-y-3">
-        {section === "ufc" && <UfcReminders />}
+        {section === "ufc" && (
+          <TelegramSwitch
+            key="ufc"
+            title="Telegram reminders"
+            text="The day before each event, and 10 minutes before the first fight."
+            label="Telegram reminders for UFC events"
+            load={getUfcReminders}
+            save={setUfcReminders}
+          />
+        )}
+        {section === "tech" && (
+          <TelegramSwitch
+            key="tech"
+            title="Top 3 on Telegram"
+            text="One message each morning, about 8 AM. Never the same story twice."
+            label="Daily top 3 tech news on Telegram"
+            load={getTechNewsDaily}
+            save={setTechNewsDaily}
+          />
+        )}
         <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4 pb-0.5">
           {["all", ...chips, "saved"].map((id) => {
             const active = filter === id;
@@ -275,21 +307,26 @@ export function FeedSection({
             </p>
           </div>
         ) : (
-          <ul className="space-y-2">
-            <AnimatePresence initial={false}>
-              {shown.map((item) => (
-                <FeedRow
-                  key={item.id}
-                  item={item}
-                  saved={savedIds.has(item.id)}
-                  canHide={filter !== "saved"}
-                  onSave={() => toggleSave(item)}
-                  onHide={() => hide(item)}
-                  onOpen={() => setOpened(item)}
-                />
-              ))}
-            </AnimatePresence>
-          </ul>
+          parts.map(({ title, items }) => (
+            <React.Fragment key={title ?? "all"}>
+              {title && <h2 className="pt-1 text-xs font-bold text-neutral-300">{title}</h2>}
+              <ul className="space-y-2">
+                <AnimatePresence initial={false}>
+                  {items.map((item) => (
+                    <FeedRow
+                      key={item.id}
+                      item={item}
+                      saved={savedIds.has(item.id)}
+                      canHide={filter !== "saved"}
+                      onSave={() => toggleSave(item)}
+                      onHide={() => hide(item)}
+                      onOpen={() => setOpened(item)}
+                    />
+                  ))}
+                </AnimatePresence>
+              </ul>
+            </React.Fragment>
+          ))
         )}
 
         {entry && filter !== "saved" && (
@@ -353,8 +390,13 @@ export function FeedRow({
   const hold = useLongPress(onOpen);
   const Icon = EMPTY_ICON[item.section];
   const poster = item.section === "movies" || item.section === "tv";
+  // News is read by its headline, so without a picture the text takes the whole row, and votes go on the small line.
+  const news = item.section === "tech";
+  const picture = !news || (!!item.image && !imgFailed);
   const meta =
-    item.section === "movies"
+    news
+      ? [item.subtitle, ago(item.date), item.badge]
+      : item.section === "movies"
       ? [item.group, item.date ? `Released ${shortDate(item.date)}` : undefined]
       : item.section === "tv"
       ? [item.note, item.date ? ago(item.date) : undefined]
@@ -378,7 +420,7 @@ export function FeedRow({
       )}
     >
       <div className="flex gap-3">
-        <a
+        {picture && <a
           href={item.url}
           target="_blank"
           rel="noopener noreferrer"
@@ -398,18 +440,18 @@ export function FeedRow({
           {item.badge && poster && (
             <span className="absolute left-1 top-1 px-1.5 py-px rounded-md bg-black/70 text-[10px] font-bold text-white">{item.badge}</span>
           )}
-        </a>
+        </a>}
 
         <div className="flex-1 min-w-0">
           <div className="flex items-start gap-2">
-            <p className={"flex-1 min-w-0 text-sm font-bold line-clamp-2"}>{item.title}</p>
-            {item.badge && !poster && (
+            <p className={cn("flex-1 min-w-0 text-sm font-bold", news ? "line-clamp-4" : "line-clamp-2")}>{item.title}</p>
+            {item.badge && !poster && !news && (
               <span className="flex-shrink-0 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-bold text-emerald-300">
                 {item.badge}
               </span>
             )}
           </div>
-          {item.subtitle && <p className="text-xs text-neutral-400 truncate mt-0.5">{item.subtitle}</p>}
+          {item.subtitle && !news && <p className="text-xs text-neutral-400 truncate mt-0.5">{item.subtitle}</p>}
           {meta.some(Boolean) && (
             <p className="text-[10px] text-neutral-500 mt-0.5 line-clamp-2">{meta.filter(Boolean).join(" · ")}</p>
           )}
@@ -442,7 +484,7 @@ export function FeedRow({
       </div>
 
       {item.links && item.links.length > 0 && (
-        <div className={cn("flex flex-wrap items-center gap-1.5 mt-2", poster ? "pl-[76px]" : "pl-[108px]")}>
+        <div className={cn("flex flex-wrap items-center gap-1.5 mt-2", !picture ? "" : poster ? "pl-[76px]" : "pl-[108px]")}>
           {item.links.map((link) => (
             <a key={link.label} href={link.url} target="_blank" rel="noopener noreferrer" className={linkClass}>
               {link.label}

@@ -62,7 +62,7 @@ export const SUB_APPS: SubAppInfo[] = [
     id: "songs",
     // Kept as "songs" inside the app and in the access list; people see it as Trending.
     label: "Trending",
-    description: "New music, movies, TV, food and card deals",
+    description: "New music, movies, TV, food and card deals, tech news",
     icon: TrendingUp,
     tile: "from-pink-500 via-rose-500 to-orange-500",
   },
