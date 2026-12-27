@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TECH_SOURCES, aboutComputing, parseTechSource, rankTech, splitByNew, techGroup, techItem, techScore, type TechStory } from "./techNews.ts";
+import { TECH_SOURCES, aboutComputing, digestStories, parseTechSource, rankTech, splitByNew, techGroup, techItem, techScore, type TechStory } from "./techNews.ts";
 
 const source = (name: string) => TECH_SOURCES.find((s) => s.name === name)!;
 const NOW = Date.parse("2026-12-27T11:30:00Z");
@@ -109,6 +109,15 @@ test("one busy source can't fill the list, and two different versions stay apart
   const many = Array.from({ length: 12 }, (_, i) => story(`Announcing tool number${i} for agents`, "Cursor"));
   assert.equal(rankTech(many, NOW).length, 5);
   assert.equal(rankTech([story("Announcing Rust 1.101.0", "Rust"), story("Announcing Rust 1.100.1", "Rust")], NOW).length, 2);
+});
+
+test("morning message: today's news before last week's bigger story, which still fills a quiet day", () => {
+  const big = story("Introducing Claude Opus 5.6", "Anthropic", { date: "2026-12-21T15:00:00Z", summary: "More intelligent." });
+  const today = story("Announcing Rust 1.101.0", "Rust", { date: "2026-12-27T02:00:00Z" });
+  const digest = digestStories([big, today], NOW);
+  assert.deepEqual(digest.map((d) => d.title), [today.title, big.title]);
+  assert.equal(digest[1].summary, "More intelligent.");
+  assert.equal(digest[0].summary, null);
 });
 
 test("topics", () => {

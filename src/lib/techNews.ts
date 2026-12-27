@@ -277,6 +277,31 @@ export function techItem(story: TechStory): TrendItem {
   };
 }
 
+/** One story as the morning Telegram message needs it (public.tech_news_send in supabase/tech_news.sql). */
+export interface DigestStory {
+  key: string;
+  title: string;
+  url: string;
+  source: string;
+  summary: string | null;
+}
+
+/**
+ * The stories for the morning message, best first; the database sends the first 3 an account hasn't had.
+ * Each day of age costs points, so today's news comes before a bigger story from last week, but on a
+ * quiet day the best of the week fills the gap.
+ */
+export function digestStories(ranked: TechStory[], now: number): DigestStory[] {
+  const value = (s: TechStory) => techScore(s) - (12 * Math.max(0, now - Date.parse(s.date))) / DAY_MS;
+  return [...ranked]
+    .sort((a, b) => value(b) - value(a))
+    .slice(0, 30)
+    .map((story) => {
+      const item = techItem(story);
+      return { key: pageKey(story.url), title: story.title, url: story.url, source: item.subtitle ?? story.source, summary: item.summary ?? null };
+    });
+}
+
 /** "New since yesterday" or not, on the reader's own calendar. Keeps the server's best-first order in both parts. */
 export function splitByNew(items: TrendItem[], now: number): { fresh: TrendItem[]; earlier: TrendItem[] } {
   const d = new Date(now);

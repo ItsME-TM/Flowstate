@@ -6,10 +6,11 @@ import { Clapperboard, CreditCard, Cpu, EyeOff, Heart, Swords, Tv, Undo2, Utensi
 import type { FeedSection as Section, ItemSection, TrendItem, TrendResponse } from "@/lib/trending";
 import { dealIsOver } from "@/lib/foodDeals";
 import { splitByNew } from "@/lib/techNews";
+import { getTechNewsDaily, getUfcReminders, setTechNewsDaily, setUfcReminders } from "@/lib/telegram";
 import { IOS_EASE } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 import { DetailSheet, localTime } from "./DetailSheet";
-import { UfcReminders } from "./UfcReminders";
+import { TelegramSwitch } from "./TelegramSwitch";
 
 // Trending > Movies, TV, Food deals, Tech and UFC: one list each from /api/trending, with filter chips
 // (genre, channel, chain or topic), save and hide. My cards (CardsSection.tsx) shows its deals with the same rows. Saved and hidden items stay on this device.
@@ -237,7 +238,26 @@ export function FeedSection({
   return (
     <>
       <div className="space-y-3">
-        {section === "ufc" && <UfcReminders />}
+        {section === "ufc" && (
+          <TelegramSwitch
+            key="ufc"
+            title="Telegram reminders"
+            text="The day before each event, and 10 minutes before the first fight."
+            label="Telegram reminders for UFC events"
+            load={getUfcReminders}
+            save={setUfcReminders}
+          />
+        )}
+        {section === "tech" && (
+          <TelegramSwitch
+            key="tech"
+            title="Top 3 on Telegram"
+            text="One message each morning, about 8 AM. Never the same story twice."
+            label="Daily top 3 tech news on Telegram"
+            load={getTechNewsDaily}
+            save={setTechNewsDaily}
+          />
+        )}
         <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-4 px-4 pb-0.5">
           {["all", ...chips, "saved"].map((id) => {
             const active = filter === id;
