@@ -144,6 +144,9 @@ function parseHackerNews(json: string, source: TechSource): TechStory[] {
   }
   return hits.flatMap((h): TechStory[] => {
     const date = toIso(h.created_at);
+    // "The Grug Brained Developer (2022)": an old article posted again.
+    const written = Number(h.title?.match(/\((\d{4})\)\s*$/)?.[1]);
+    if (date && written && written < Number(date.slice(0, 4))) return [];
     if (!h.title || TALK.test(h.title) || !date || !/^\d+$/.test(h.objectID ?? "")) return [];
     const discussion = `https://news.ycombinator.com/item?id=${h.objectID}`;
     const points = h.points ?? 0;
@@ -187,6 +190,8 @@ export function techScore(story: TechStory): number {
   if (SERIOUS.test(title)) score += 16;
   if (COMPANY.test(title)) score -= 34;
   if (SMALL.test(title)) score -= 16;
+  // A single post on X, not a report.
+  if (/^https:\/\/(?:www\.|mobile\.)?(?:twitter|x)\.com\//i.test(story.url)) score -= 16;
   if (story.points && story.source !== "Hacker News") score += Math.min(24, Math.round(story.points / 25));
   return score;
 }
@@ -277,6 +282,11 @@ export function techItem(story: TechStory): TrendItem {
   };
 }
 
+function shorten(text: string | undefined, max: number): string | null {
+  if (!text) return null;
+  return text.length <= max ? text : `${text.slice(0, max).replace(/\s+\S*$/, "").replace(/[,;:.]+$/, "")}…`;
+}
+
 /** One story as the morning Telegram message needs it (public.tech_news_send in supabase/tech_news.sql). */
 export interface DigestStory {
   key: string;
@@ -298,7 +308,7 @@ export function digestStories(ranked: TechStory[], now: number): DigestStory[] {
     .slice(0, 30)
     .map((story) => {
       const item = techItem(story);
-      return { key: pageKey(story.url), title: story.title, url: story.url, source: item.subtitle ?? story.source, summary: item.summary ?? null };
+      return { key: pageKey(story.url), title: story.title, url: story.url, source: item.subtitle ?? story.source, summary: shorten(item.summary, 180) };
     });
 }
 

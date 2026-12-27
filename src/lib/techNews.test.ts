@@ -54,6 +54,7 @@ test("Hacker News: only stories about computing", () => {
   const hits = [
     ["Frontier AI arrives in laptop-sized open models", 1059],
     ["Pebble mosaic found at the school where Aristotle taught Alexander the Great", 233],
+    ["The Grug Brained Developer (2022)", 737],
     ["Tell HN: Claude is stopping my everything", 1648],
     ["I'm canceling my OpenAI subscription", 1313],
     ["C/C++: Faster Than Light Compiler", 171],
@@ -118,6 +119,8 @@ test("morning message: today's news before last week's bigger story, which still
   assert.deepEqual(digest.map((d) => d.title), [today.title, big.title]);
   assert.equal(digest[1].summary, "More intelligent.");
   assert.equal(digest[0].summary, null);
+  const long = digestStories([{ ...today, summary: "word ".repeat(80).trim() }], NOW)[0].summary!;
+  assert.ok(long.length <= 181 && long.endsWith("word…"));
 });
 
 test("topics", () => {
