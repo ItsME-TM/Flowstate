@@ -15,6 +15,7 @@ import {
   type TrendItem,
   type TrendResponse,
 } from "@/lib/trending";
+import { dealEnds, dealIsOver, postedAt, undatedDealEnds } from "@/lib/foodDeals";
 import { ufcUpcoming } from "@/lib/ufc";
 
 export const revalidate = 10800;
@@ -499,25 +500,6 @@ function chainOf(...texts: Array<string | undefined>): string | undefined {
   return CHAINS.find((c) => c.match.test(text))?.name;
 }
 
-const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-
-/** Last date written in an offer's validity text ("1st to 31st December 2026", "31/12/2026"), if any. */
-function offerEnds(text: string | undefined): number | null {
-  if (!text) return null;
-  let last: number | null = null;
-  for (const m of text.matchAll(/(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([a-z]+)\s*,?\s*(\d{4})/gi)) {
-    const month = MONTHS.findIndex((name) => name.startsWith(m[2].toLowerCase().slice(0, 3)));
-    if (month >= 0) last = Date.UTC(Number(m[3]), month, Number(m[1]), 23, 59);
-  }
-  for (const m of text.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g)) {
-    last = Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1]), 23, 59);
-  }
-  for (const m of text.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)) {
-    last = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59);
-  }
-  return last;
-}
-
 function shortDay(iso: string): string {
   const d = new Date(`${iso}T00:00:00Z`);
   return Number.isNaN(d.getTime())
@@ -552,6 +534,10 @@ async function chainOwnDeals(slug: string, chain: string): Promise<TrendItem[]> 
       const title = plainText(link[3], 120);
       if (!title) return [];
       const ends = plainText(card.match(/<span class="related-promo-date[^"]*">([\s\S]*?)<\/span>/)?.[1], 60);
+      // About half the deals have no end date, and the site keeps those listed for months.
+      const undated = !ends || /unknown/i.test(ends);
+      const text = plainText(card.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " "), 4000) ?? "";
+      const posted = postedAt(text, Date.now());
       const image = card.match(/data-src="([^"]+)"/)?.[1] ?? card.match(/<img src="([^"]+\/promotions\/[^"]+)"/)?.[1];
       const url = `https://www.mypromo.lk${link[1]}`;
       return [
@@ -564,7 +550,8 @@ async function chainOwnDeals(slug: string, chain: string): Promise<TrendItem[]> 
           url,
           group: chain,
           badge: dealBadge(title),
-          note: /unknown/i.test(ends ?? "") ? undefined : ends?.replace(/(\d{1,2})\/(\d{1,2})\/(\d{4})/, (_m, d, mo, y) => shortDay(`${y}-${mo.padStart(2, "0")}-${d.padStart(2, "0")}`)),
+          note: undated ? (posted ? `No end date given · posted ${shortDay(new Date(posted).toISOString().slice(0, 10))}` : undefined) : ends.replace(/(\d{1,2})\/(\d{1,2})\/(\d{4})/, (_m, d, mo, y) => shortDay(`${y}-${mo.padStart(2, "0")}-${d.padStart(2, "0")}`)),
+          hideAfter: undated && posted ? new Date(undatedDealEnds(text, posted)).toISOString() : undefined,
           links: [{ label: "Deal details", url }],
         },
       ];
@@ -752,11 +739,16 @@ async function food(): Promise<TrendItem[]> {
     otherBanksDining(),
   ]);
   const now = Date.now();
-  const live = (item: TrendItem) => (offerEnds(item.note) ?? now) >= now;
+  // The phone checks hideAfter again whenever it shows the list, so a deal also goes when it ends in between.
+  const withEnd = (item: TrendItem): TrendItem => {
+    const ends = dealEnds(item);
+    return ends === null ? item : { ...item, hideAfter: new Date(ends).toISOString() };
+  };
+  const live = (item: TrendItem) => !dealIsOver(item, now);
   const order = new Map(CHAINS.map((c, i) => [c.name, i]));
   const rank = (item: TrendItem) => order.get(item.group ?? "") ?? 99;
   // The chains' own deals first, then card discounts, each grouped by chain in a fixed order.
-  const byChain = (list: TrendItem[]) => list.filter(live).sort((a, b) => rank(a) - rank(b));
+  const byChain = (list: TrendItem[]) => list.map(withEnd).filter(live).sort((a, b) => rank(a) - rank(b));
   return [...byChain(own), ...byChain(banks.flat())];
 }
 

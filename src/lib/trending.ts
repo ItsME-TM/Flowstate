@@ -29,6 +29,8 @@ export interface TrendItem {
   badge?: string;
   /** Plain-text note, such as when an offer is valid. */
   note?: string;
+  /** Food deals: ISO time after which it is no longer shown (see lib/foodDeals.ts). */
+  hideAfter?: string;
   links?: TrendLink[];
   /** UFC: when each part of the card starts (ISO), shown in the reader's own time zone. */
   times?: Array<{ label: string; at: string }>;
