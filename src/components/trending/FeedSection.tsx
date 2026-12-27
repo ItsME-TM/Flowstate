@@ -370,9 +370,12 @@ export function FeedRow({
   const hold = useLongPress(onOpen);
   const Icon = EMPTY_ICON[item.section];
   const poster = item.section === "movies" || item.section === "tv";
+  // News is read by its headline, so without a picture the text takes the whole row, and votes go on the small line.
+  const news = item.section === "tech";
+  const picture = !news || (!!item.image && !imgFailed);
   const meta =
-    item.section === "tech"
-      ? [item.subtitle, ago(item.date)]
+    news
+      ? [item.subtitle, ago(item.date), item.badge]
       : item.section === "movies"
       ? [item.group, item.date ? `Released ${shortDate(item.date)}` : undefined]
       : item.section === "tv"
@@ -397,7 +400,7 @@ export function FeedRow({
       )}
     >
       <div className="flex gap-3">
-        <a
+        {picture && <a
           href={item.url}
           target="_blank"
           rel="noopener noreferrer"
@@ -417,18 +420,18 @@ export function FeedRow({
           {item.badge && poster && (
             <span className="absolute left-1 top-1 px-1.5 py-px rounded-md bg-black/70 text-[10px] font-bold text-white">{item.badge}</span>
           )}
-        </a>
+        </a>}
 
         <div className="flex-1 min-w-0">
           <div className="flex items-start gap-2">
-            <p className={cn("flex-1 min-w-0 text-sm font-bold", item.section === "tech" ? "line-clamp-3" : "line-clamp-2")}>{item.title}</p>
-            {item.badge && !poster && (
+            <p className={cn("flex-1 min-w-0 text-sm font-bold", news ? "line-clamp-4" : "line-clamp-2")}>{item.title}</p>
+            {item.badge && !poster && !news && (
               <span className="flex-shrink-0 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-bold text-emerald-300">
                 {item.badge}
               </span>
             )}
           </div>
-          {item.subtitle && item.section !== "tech" && <p className="text-xs text-neutral-400 truncate mt-0.5">{item.subtitle}</p>}
+          {item.subtitle && !news && <p className="text-xs text-neutral-400 truncate mt-0.5">{item.subtitle}</p>}
           {meta.some(Boolean) && (
             <p className="text-[10px] text-neutral-500 mt-0.5 line-clamp-2">{meta.filter(Boolean).join(" · ")}</p>
           )}
@@ -461,7 +464,7 @@ export function FeedRow({
       </div>
 
       {item.links && item.links.length > 0 && (
-        <div className={cn("flex flex-wrap items-center gap-1.5 mt-2", poster ? "pl-[76px]" : "pl-[108px]")}>
+        <div className={cn("flex flex-wrap items-center gap-1.5 mt-2", !picture ? "" : poster ? "pl-[76px]" : "pl-[108px]")}>
           {item.links.map((link) => (
             <a key={link.label} href={link.url} target="_blank" rel="noopener noreferrer" className={linkClass}>
               {link.label}
