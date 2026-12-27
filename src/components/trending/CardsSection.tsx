@@ -40,13 +40,15 @@ function shortDay(date: string): string {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 }
 
-/** What the deal needs when the card doesn't say it: "Visa only", "Signature or Infinite". */
+const either = (names: string[]) => names.join(", ").replace(/, ([^,]*)$/, " or $1");
+
+/** What the deal needs when the card doesn't say it: "Visa only", "Infinite, Signature or World only". */
 function needs(offer: CardOffer, card: MyCard): string | undefined {
   const parts = [
-    offer.networks.length && !card.network ? offer.networks.join(" or ") : "",
-    offer.levels.length && !card.level ? offer.levels.join(" or ") : "",
+    offer.networks.length && !card.network ? either(offer.networks) : "",
+    offer.levels.length && !card.level ? either(offer.levels) : "",
   ].filter(Boolean);
-  return parts.length ? `Only ${parts.join(", ")}` : undefined;
+  return parts.length ? `${parts.join(", ")} only` : undefined;
 }
 
 function toItem({ offer, card, pct, bank }: CardDeal, today: string): TrendItem {
@@ -57,11 +59,11 @@ function toItem({ offer, card, pct, bank }: CardDeal, today: string): TrendItem 
     id: `card-${bank}-${offer.id}`,
     section: "cards",
     title: offer.name,
-    subtitle: `${bankName(bank)} · ${offer.types.length === 2 ? "credit and debit" : offer.types[0] ?? card.type}`,
+    subtitle: `${bankName(bank)} ${card.type} card`,
     image: offer.logo,
     url,
     badge: pct ? `${/up to/i.test(offer.text) ? "Up to " : ""}${pct}%` : undefined,
-    note: [needs(offer, card), offer.text, ends].filter(Boolean).join(" · "),
+    note: [ends, needs(offer, card), offer.text].filter(Boolean).join(" · "),
     hideAfter: end === null ? undefined : new Date(end).toISOString(),
     links: [{ label: "Offer details", url }],
   };
@@ -221,7 +223,14 @@ export function CardsSection({ refreshTick, onLoadingChange }: { refreshTick: nu
   );
 
   if (!ready) return <Loading />;
-  if (cards.length === 0 || editing) return <CardPicker cards={cards} onChange={saveCards} onDone={() => setEditing(false)} />;
+  if (cards.length === 0 || editing) {
+    // Stays open while cards are added, so someone with several can pick them all.
+    const change = (next: MyCard[]) => {
+      setEditing(true);
+      saveCards(next);
+    };
+    return <CardPicker cards={cards} onChange={change} onDone={() => setEditing(false)} />;
+  }
 
   const waiting = banks.some((bank) => !cache[bank] && !failed.includes(bank));
   const oldest = banks.map((b) => cache[b]?.updatedAt).filter(Boolean).sort()[0];

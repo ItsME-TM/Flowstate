@@ -66,7 +66,7 @@ export function bankName(slug: string): string {
 }
 
 export function cardLabel(card: MyCard): string {
-  return [bankName(card.bank), card.network, card.level, card.type].filter(Boolean).join(" ");
+  return [bankName(card.bank), card.network, card.level, card.type, "card"].filter(Boolean).join(" ");
 }
 
 /** Saved cards, checked before use (they come from the device's storage). */
@@ -169,7 +169,7 @@ const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const MONTH_WORD = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
 const DAY_WORD = "(?:sun|mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?)(?:days?)?";
-const DATE_LIST = new RegExp(`^(?:only\\s+)?(?:on\\s+)?(?:\\d{1,2}(?:st|nd|rd|th)?|${MONTH_WORD}|20\\d\\d|to|and|[\\s,&–—-])+$`, "i");
+const DATE_LIST = new RegExp(`^(?:only\\s+)?(?:on\\s+|until\\s+)?(?:\\d{1,2}(?:st|nd|rd|th)?|${MONTH_WORD}|20\\d\\d|to|and|[\\s,&–—-])+$`, "i");
 
 /** "5–6 & 26–27 Dec", "25 - 30 Nov, 26 & 27 Dec 2026" → ["12-05", "12-06", …]; null when it isn't a list of dates. */
 function listedDates(part: string): Set<string> | null {
@@ -180,9 +180,9 @@ function listedDates(part: string): Set<string> | null {
     for (let d = from; d <= to && d <= 31; d++) out.add(`${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`);
   };
   const monthOf = (word: string) => MONTHS.indexOf(word.toLowerCase().slice(0, 3)) + 1;
-  // A range that crosses into another month: "28 Dec – 2 Jan".
-  let rest = text.replace(/\b20\d\d\b/g, " ");
-  rest = rest.replace(new RegExp(`(\\d{1,2})\\s*(${MONTH_WORD})\\s*(?:-|–|—|to)\\s*(\\d{1,2})\\s*(${MONTH_WORD})`, "gi"), (_m, d1, m1, d2, m2) => {
+  // "until 20 Dec …" and a range that crosses into another month: "28 Dec – 2 Jan", "25 Nov–5 & 28–31 Dec".
+  let rest = text.replace(/\b20\d\d\b/g, " ").replace(/^until\s+(\d{1,2})/i, "1-$1");
+  rest = rest.replace(new RegExp(`(\\d{1,2})\\s*(${MONTH_WORD})\\s*(?:-|–|—|to)\\s*(\\d{1,2})(?=[^a-z]*(${MONTH_WORD}))`, "gi"), (_m, d1, m1, d2, m2) => {
     const [a, b] = [monthOf(m1), monthOf(m2)];
     if (a === b) add(a, Number(d1), Number(d2));
     else {
@@ -243,6 +243,8 @@ export function offerOn(offer: Pick<CardOffer, "name" | "text" | "from" | "until
 
 export function cardFits(offer: CardOffer, card: MyCard): boolean {
   if (offer.types.length && !offer.types.includes(card.type)) return false;
+  // Company cards aren't something people pick here.
+  if (/\bcorporate cards only\b/i.test(offer.text) || (offer.levels.length && offer.levels.every((l) => /corporate|business/i.test(l)))) return false;
   // Someone who didn't say their network or level still sees these; the row says what the deal needs.
   if (offer.networks.length && card.network && !offer.networks.includes(card.network)) return false;
   if (offer.levels.length && card.level && !offer.levels.includes(card.level)) return false;

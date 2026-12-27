@@ -31,6 +31,10 @@ test("lists of dates, the ways the banks write them", () => {
     ["Up to 45% off · 25 - 30 Nov, 26 & 27 Dec 2026", "2026-11-28", MON],
     ["20% off · 15 & 16 Dec, 30 & 31 Dec 2026 (listed twice: p15 and p16)", "2026-12-31", TUE],
     ["10% off · 28 Dec – 2 Jan", "2027-01-01", SUN],
+    ["15% off · 25 Nov–5 & 28–31 Dec", "2026-12-03", SUN],
+    ["15% off · 15–26 Nov, 28 Nov–17 & 19–31 Dec", "2026-11-30", "2026-12-18"],
+    ["25% off · until 20 Dec and 1 Jan – 10 Apr", "2027-02-20", SUN],
+    ["20% off · On 26 & 27 Dec", SUN, MON],
   ] as const) {
     assert.equal(on(text, yes), "special", text);
     assert.equal(on(text, no), null, text);
@@ -53,6 +57,7 @@ test("weekday deals", () => {
   assert.equal(on("25% off fresh produce · every Sunday", SUN), "special");
   assert.equal(on("20% off · Friday to Sunday & Poya days", SUN), "special");
   assert.equal(on("20% off · Friday to Sunday & Poya days", TUE), null);
+  assert.equal(on("15% off · Sun to Thu", TUE), "special");
   assert.equal(on("30% off", MON, { name: "Weekend High Tea" }), null);
   assert.equal(on("20% off on weekdays", MON), "special");
   // Dates and a weekday: both have to match.
@@ -67,6 +72,8 @@ test("matches the kind of card, network and level", () => {
   assert.equal(cardFits(offer("", { networks: ["Visa"] }), card), true); // network not given: still shown
   assert.equal(cardFits(offer("", { levels: ["Infinite", "Signature"] }), { ...card, level: "Gold" }), false);
   assert.equal(cardFits(offer("", { levels: ["Infinite", "Signature"] }), { ...card, level: "Infinite" }), true);
+  assert.equal(cardFits(offer("20% off · NTB Amex Corporate Cards only"), card), false);
+  assert.equal(cardFits(offer("20% off · Also valid on NTB Amex Corporate Cards"), card), true);
 });
 
 test("the discount for your kind of card", () => {

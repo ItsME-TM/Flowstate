@@ -312,7 +312,7 @@ export function AppLauncher({
                 </p>
                 <div className="flex flex-wrap items-center gap-1.5 mt-3">
                   <span className="px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-[11px] font-semibold text-rose-300">
-                    5 tabs
+                    6 tabs
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full bg-neutral-800 text-[11px] font-semibold text-neutral-200">
                     {songsSaved} saved

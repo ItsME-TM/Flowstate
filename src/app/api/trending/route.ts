@@ -2,13 +2,9 @@
 // Sources are free; Movies and TV use TMDB when TMDB_API_KEY is set, and Movies otherwise uses Wikipedia's most-read new films. Answers are cached on Vercel for a few hours.
 import { NextResponse } from "next/server";
 import {
-  blocks,
-  decodeEntities,
   isFeedSection,
   plainText,
   safeUrl,
-  tagAttr,
-  tagText,
   toIso,
   youtubeSearch,
   type FeedSection,
