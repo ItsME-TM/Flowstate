@@ -33,8 +33,15 @@ export const TECH_SOURCES: TechSource[] = [
   { name: "Rust", url: "https://blog.rust-lang.org/feed.xml", weight: 32, group: "Languages & web", kind: "atom" },
   { name: "Vercel", url: "https://vercel.com/atom", weight: 16, group: "Languages & web", kind: "atom" },
   { name: "MIT Technology Review", url: "https://www.technologyreview.com/feed/", weight: 16, group: "Research", kind: "rss", filter: true },
-  { name: "Hacker News", url: "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=60", weight: 0, group: "Languages & web", kind: "hacker-news", filter: true },
+  // The week's most voted stories, not just the front page, so a big one stays after it drops off. {since} is filled in on each read.
+  { name: "Hacker News", url: "https://hn.algolia.com/api/v1/search?tags=story&hitsPerPage=200&numericFilters=points%3E80,created_at_i%3E{since}", weight: 0, group: "Languages & web", kind: "hacker-news", filter: true },
 ];
+
+/** The source's address now. The time in it moves once an hour, so the answer can still be cached. */
+export function techSourceUrl(source: TechSource, now: number): string {
+  const hour = Math.floor(now / 3_600_000) * 3600;
+  return source.url.replace("{since}", String(hour - TECH_DAYS * 86_400));
+}
 
 /** One story before ranking. */
 export interface TechStory {
@@ -55,7 +62,12 @@ export interface TechStory {
 
 /** Plain text of a feed's HTML, which arrives escaped or in CDATA. */
 function feedText(raw: string | undefined, max: number): string | undefined {
-  return raw ? plainText(decodeEntities(stripCdata(raw)).replace(/<(style|script|pre|figure|table)\b[\s\S]*?<\/\1>/gi, " "), max) : undefined;
+  if (!raw) return undefined;
+  // Inline tags are dropped without a gap: "<a>Claude</a>, now" must not become "Claude , now".
+  const html = decodeEntities(stripCdata(raw))
+    .replace(/<(style|script|pre|figure|table)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<\/?(?:a|b|i|em|strong|code|span)\b[^>]*>/gi, "");
+  return plainText(html, max);
 }
 
 function parseFeed(xml: string, source: TechSource): TechStory[] {
@@ -81,7 +93,7 @@ function parseClaudeCode(xml: string, source: TechSource): TechStory[] {
     const date = toIso(tagText(b, "updated"));
     if (!version || !url || !date) return [];
     const changes = (decodeEntities(stripCdata(tagText(b, "content") ?? "")).match(/<li>[\s\S]*?<\/li>/gi) ?? [])
-      .map((li) => plainText(li, 220))
+      .map((li) => feedText(li, 220))
       .filter((c): c is string => !!c && !/^(?:bug fixes|fixed\b|internal\b)/i.test(c));
     const added = changes.filter((c) => BIG_CHANGE.test(c));
     if (added.length === 0) return [];
@@ -157,14 +169,14 @@ const MODEL_NAME = /\b(?:claude\s+(?:opus|sonnet|haiku|fable|mythos|\d)|(?:opus|
 const RELEASE = /\b(?:introducing|announcing|announces?|launch(?:es|ed|ing)?|releas(?:e|es|ed|ing)|now available|unveils?|ships?|is here|generally available)\b/i;
 const BREAKTHROUGH = /\b(?:breakthrough|first (?:ever|time)|state[- ]of[- ]the[- ]art|record|beats?|solves?|solved|faster than|\d+x faster|collision attacks?|frontier)\b/i;
 const SERIOUS = /\b(?:security release|zero[- ]day|critical (?:vulnerabilit\w+|flaw|bug)|supply[- ]chain|actively exploited|cve-\d+)\b/i;
-const COMPANY = /\b(?:partner(?:s|ship|ing)?|teams? up|appoints?|joins? (?:the )?board|office in|hiring|funding|raises \$|customers? (?:story|stories)|how \S+(?: \S+)? uses|case study|policy|lawsuit|economic|education|nonprofits?|grant|foundation|for (?:financial services|government|healthcare|teachers|students)|podcast|webinar|recap|year in review|tips and prompts|gift|holiday)\b/i;
-const SMALL = /\b(?:secret scanning|detectors?|now available on (?:ai gateway|vercel)|token pass|docs|deprecat\w+ notice|\((?:insiders|rc|beta)\)|\brc\b|beta)\b/i;
+const COMPANY = /\b(?:partner(?:s|ship|ing)?|teams? up|appoints?|joins? (?:the )?board|office in|hiring|funding|raises \$|customers? (?:story|stories)|how \S+(?: \S+)? uses|case study|policy|lawsuit|economic|education|nonprofits?|grant|foundation|for (?:financial services|government|healthcare|teachers|students)|podcast|webinar|recap|year in review|tips and prompts|gift|holiday|with (?:gpt|chatgpt|claude|gemini|codex)\S*)\b/i;
+const SMALL = /\b(?:secret scanning|detectors?|available on (?:ai gateway|vercel)|private preview|webhook|token pass|docs|deprecat\w+ notice|\((?:insiders|rc|beta)\)|\brc\b|beta)\b/i;
 
 /** Higher = more worth a software engineer's time. Age is handled when sorting. */
 export function techScore(story: TechStory): number {
   const { title } = story;
   let score = story.weight;
-  if (MODEL_NAME.test(title)) score += RELEASE.test(title) || story.group === "AI models" ? 26 : 10;
+  if (MODEL_NAME.test(title)) score += RELEASE.test(title) ? 26 : 10;
   else if (RELEASE.test(title)) score += 10;
   if (/\bclaude code\b/i.test(title) || /\banthropic\b|\bclaude\b/i.test(title)) score += 12;
   if (/\b(?:coding|code|developers?|sdk|agents?|agentic|mcp|codex|copilot|cursor)\b/i.test(title)) score += 7;
@@ -200,8 +212,11 @@ function sameStory(a: Set<string>, b: Set<string>): boolean {
 export const TECH_DAYS = 7;
 const DAY_MS = 86_400_000;
 const MIN_SCORE = 20;
+const FRESH_MS = 36 * 3_600_000;
+/** Most stories from one source, counted apart for the last day and the days before. */
 const PER_SOURCE = 5;
-const MAX_STORIES = 40;
+const PER_HACKER_NEWS = 12;
+const MAX_STORIES = 50;
 
 /** The week's stories, best first. The same story from two places becomes one, with its Hacker News talk attached. */
 export function rankTech(stories: TechStory[], now: number): TechStory[] {
@@ -215,7 +230,7 @@ export function rankTech(stories: TechStory[], now: number): TechStory[] {
   for (const story of recent) {
     const key = pageKey(story.url);
     const own = words(story.title);
-    const twin = kept.find((k) => k.key === key || (k.story.source !== story.source && sameStory(k.words, own)));
+    const twin = kept.find((k) => k.key === key || (k.story.source !== story.source && k.story.source !== "Claude Code" && story.source !== "Claude Code" && sameStory(k.words, own)));
     if (!twin) {
       kept.push({ story: { ...story }, key, words: own });
     } else if (story.points && story.points > (twin.story.points ?? 0)) {
@@ -223,15 +238,17 @@ export function rankTech(stories: TechStory[], now: number): TechStory[] {
       twin.story.discussion = story.discussion;
     }
   }
+  const fresh = (s: TechStory) => Date.parse(s.date) >= now - FRESH_MS;
   const perSource = new Map<string, number>();
   return kept
-    .map(({ story }) => ({ story, score: techScore(story) }))
+    .map(({ story }) => ({ story, score: techScore(story) + (fresh(story) ? 8 : 0) }))
     .filter(({ score }) => score >= MIN_SCORE)
     .sort((a, b) => b.score - a.score || b.story.date.localeCompare(a.story.date))
     .filter(({ story }) => {
-      const count = (perSource.get(story.source) ?? 0) + 1;
-      perSource.set(story.source, count);
-      return count <= (story.source === "Hacker News" ? PER_SOURCE * 3 : PER_SOURCE);
+      const key = `${story.source} ${fresh(story)}`;
+      const count = (perSource.get(key) ?? 0) + 1;
+      perSource.set(key, count);
+      return count <= (story.source === "Hacker News" ? PER_HACKER_NEWS : PER_SOURCE);
     })
     .slice(0, MAX_STORIES)
     .map(({ story }) => story);

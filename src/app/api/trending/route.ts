@@ -12,7 +12,7 @@ import {
   type TrendResponse,
 } from "@/lib/trending";
 import { dealEnds, dealIsOver, postedAt, undatedDealEnds } from "@/lib/foodDeals";
-import { TECH_SOURCES, parseTechSource, rankTech, techItem } from "@/lib/techNews";
+import { TECH_SOURCES, parseTechSource, rankTech, techItem, techSourceUrl } from "@/lib/techNews";
 import { nextFlightText } from "@/lib/nextFlight";
 import { ufcUpcoming } from "@/lib/ufc";
 
@@ -394,9 +394,10 @@ async function tvmazeShows(): Promise<TrendItem[]> {
 // ---------- Tech: news for a software engineer, best first (sources and scoring in lib/techNews.ts) ----------
 
 async function tech(): Promise<Feed> {
+  const now = Date.now();
   const lists = await Promise.all(
     TECH_SOURCES.map(async (source) => {
-      const text = await getText(source.url, HOURS.tech);
+      const text = await getText(techSourceUrl(source, now), HOURS.tech);
       const stories = text ? parseTechSource(text, source) : [];
       // A source that changed its page goes quiet; this line is how that shows up in Vercel's logs.
       if (stories.length === 0) console.warn("tech source gave nothing", source.name);
@@ -404,7 +405,7 @@ async function tech(): Promise<Feed> {
     })
   );
   return {
-    items: rankTech(lists.flat(), Date.now()).map(techItem),
+    items: rankTech(lists.flat(), now).map(techItem),
     source: "Claude Code, Anthropic, OpenAI, Google, GitHub, TypeScript, Next.js, Rust, Hacker News and more",
   };
 }

@@ -22,7 +22,7 @@ test("Claude Code: titled by its best new thing, and releases with only fixes ar
     source("Claude Code")
   );
   assert.equal(got.length, 1);
-  assert.match(got[0].title, /^Claude Code 2\.1\.354: Added Claude Opus 5\.6 \(\s*claude-opus-5-6\s*\)$/);
+  assert.match(got[0].title, /^Claude Code 2\.1\.354: Added Claude Opus 5\.6 \(claude-opus-5-6\)$/);
   assert.equal(got[0].summary, "Changed effort to start at medium");
 });
 
@@ -69,6 +69,7 @@ test("a new model or a Claude Code feature beats company news and small changes"
   const typescript = score("Announcing TypeScript 7.1", "TypeScript");
   for (const [title, from] of [
     ["Opening an OpenAI Office in Canada", "OpenAI"],
+    ["Hebbia gets the right answer in 40% fewer steps with GPT-6.3", "OpenAI"],
     ["The new ChatGPT for Financial Services gets smarter with GPT-6.3 Astra", "OpenAI"],
     ["Secret scanning adds CrowdStrike and GoDaddy detectors", "GitHub changelog"],
     ["70 of our most helpful tips and prompts of 2026", "Google for developers"],
@@ -87,15 +88,17 @@ test("ranking: a week back, nothing from the future, one row per story with its 
       story("Rust 1.101 is out", "Hacker News", { url: "https://blog.rust-lang.org/2026/12/24/Rust-1.101.0", weight: 40, points: 480, discussion: "https://news.ycombinator.com/item?id=9" }),
       story("Introducing Claude Opus 5.6 and Claude Sonnet 5.6", "Anthropic"),
       story("Claude Opus 5.6 and Sonnet 5.6", "Hacker News", { weight: 46, points: 1200, discussion: "https://news.ycombinator.com/item?id=10" }),
+      story("Claude Code 2.1.354: Added Claude Opus 5.6, now the default Opus model", "Claude Code", { weight: 52 }),
       story("Opening an OpenAI Office in Canada", "OpenAI"),
     ],
     NOW
   );
   assert.deepEqual(ranked.map((s) => [s.title, s.points]), [
     ["Introducing Claude Opus 5.6 and Claude Sonnet 5.6", 1200],
+    ["Claude Code 2.1.354: Added Claude Opus 5.6, now the default Opus model", undefined],
     ["Announcing Rust 1.101.0", 480],
   ]);
-  const item = techItem(ranked[1]);
+  const item = techItem(ranked[2]);
   assert.deepEqual(item.links?.map((l) => l.label), ["Read", "Discussion"]);
   assert.equal(item.badge, "▲ 480");
 });
