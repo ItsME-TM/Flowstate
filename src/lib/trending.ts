@@ -1,14 +1,14 @@
-// Trending: shared types and helpers for the Trending app (Music, Movies, TV, Food deals, My cards, UFC).
+// Trending: shared types and helpers for the Trending app (Music, Movies, TV, Food deals, My cards, Tech, UFC).
 // Music keeps its own types in songs.ts; the other tabs share one simple item shape. My cards builds its items on the
 // device from lib/cardDeals.ts; the rest come ready from /api/trending.
 
-export type TrendSection = "music" | "movies" | "tv" | "food" | "cards" | "ufc";
+export type TrendSection = "music" | "movies" | "tv" | "food" | "cards" | "tech" | "ufc";
 /** Tabs made of TrendItems. */
 export type ItemSection = Exclude<TrendSection, "music">;
 /** Tabs that /api/trending answers for. */
 export type FeedSection = Exclude<ItemSection, "cards">;
 
-export const FEED_SECTIONS: FeedSection[] = ["movies", "tv", "food", "ufc"];
+export const FEED_SECTIONS: FeedSection[] = ["movies", "tv", "food", "tech", "ufc"];
 
 export interface TrendLink {
   label: string;
@@ -19,7 +19,7 @@ export interface TrendItem {
   id: string;
   section: ItemSection;
   title: string;
-  /** Director, network, bank or card. */
+  /** Director, network, bank, card or news source. */
   subtitle?: string;
   summary?: string;
   image?: string;
