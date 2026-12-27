@@ -308,7 +308,7 @@ export function AppLauncher({
                   <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-rose-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
                 </div>
                 <p className="text-xs text-neutral-400 mt-1">
-                  New songs, movies, TV, Sri Lanka food deals and tech news
+                  New songs, movies, TV, Sri Lanka food deals and offers for your cards
                 </p>
                 <div className="flex flex-wrap items-center gap-1.5 mt-3">
                   <span className="px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-[11px] font-semibold text-rose-300">

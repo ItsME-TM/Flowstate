@@ -1,16 +1,18 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Clapperboard, Cpu, Music2, RefreshCw, Swords, TrendingUp, Tv, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import { Clapperboard, CreditCard, Music2, RefreshCw, Swords, TrendingUp, Tv, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import { AppSwitcher } from "@/components/AppSwitcher";
 import { MusicSection } from "@/components/songs/MusicSection";
+import { CardsSection } from "@/components/trending/CardsSection";
 import { FeedSection } from "@/components/trending/FeedSection";
 import type { TrendSection } from "@/lib/trending";
 import type { AppView } from "@/lib/subApps";
 import { cn } from "@/lib/utils";
 
-// Trending: five tabs of what's new. Music keeps the New English / New Sinhala song lists;
-// Movies, TV, Food deals (Sri Lanka card offers) and Tech come from /api/trending.
+// Trending: six tabs of what's new. Music keeps the New English / New Sinhala song lists;
+// Movies, TV, Food deals (Sri Lanka) and UFC come from /api/trending; My cards shows today's bank card offers for the
+// cards the user picked.
 
 const SECTION_KEY = "flowstate_trending_section";
 
@@ -19,7 +21,7 @@ const SECTIONS: Array<{ id: TrendSection; label: string; icon: LucideIcon; blurb
   { id: "movies", label: "Movies", icon: Clapperboard, blurb: "Top movies right now, with trailers" },
   { id: "tv", label: "TV", icon: Tv, blurb: "Shows with new episodes this week" },
   { id: "food", label: "Food deals", icon: UtensilsCrossed, blurb: "Restaurant card offers in Sri Lanka" },
-  { id: "tech", label: "Tech", icon: Cpu, blurb: "Latest tech news" },
+  { id: "cards", label: "My cards", icon: CreditCard, blurb: "Today's deals for your bank cards" },
   { id: "ufc", label: "UFC", icon: Swords, blurb: "Upcoming UFC events and fight cards" },
 ];
 
@@ -29,7 +31,7 @@ function isSection(value: unknown): value is TrendSection {
 
 export function TrendingApp({ onSwitchApp }: { onSwitchApp: (view: AppView) => void }) {
   const [section, setSection] = useState<TrendSection>("music");
-  const [ticks, setTicks] = useState<Record<TrendSection, number>>({ music: 0, movies: 0, tv: 0, food: 0, tech: 0, ufc: 0 });
+  const [ticks, setTicks] = useState<Record<TrendSection, number>>({ music: 0, movies: 0, tv: 0, food: 0, cards: 0, ufc: 0 });
   const [loading, setLoading] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
 
@@ -121,6 +123,8 @@ export function TrendingApp({ onSwitchApp }: { onSwitchApp: (view: AppView) => v
         <div className="max-w-3xl mx-auto w-full px-4 lg:px-8 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+6rem)]">
           {section === "music" ? (
             <MusicSection refreshTick={ticks.music} onLoadingChange={onLoadingChange} onScrollTop={scrollTop} />
+          ) : section === "cards" ? (
+            <CardsSection refreshTick={ticks.cards} onLoadingChange={onLoadingChange} />
           ) : (
             <FeedSection key={section} section={section} refreshTick={ticks[section]} onLoadingChange={onLoadingChange} />
           )}

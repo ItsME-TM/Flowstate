@@ -2,34 +2,33 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Clapperboard, Cpu, EyeOff, Heart, Swords, Tv, Undo2, UtensilsCrossed, type LucideIcon } from "lucide-react";
-import type { FeedSection as Section, TrendItem, TrendResponse } from "@/lib/trending";
+import { Clapperboard, CreditCard, EyeOff, Heart, Swords, Tv, Undo2, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import type { FeedSection as Section, ItemSection, TrendItem, TrendResponse } from "@/lib/trending";
 import { dealIsOver } from "@/lib/foodDeals";
 import { IOS_EASE } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 import { DetailSheet, localTime } from "./DetailSheet";
 import { UfcReminders } from "./UfcReminders";
 
-// Trending > Movies, TV, Food deals, Tech and UFC: one list each from /api/trending, with filter chips
-// (genre, channel, bank or news site), save and hide. Saved and hidden items stay on this device.
+// Trending > Movies, TV, Food deals and UFC: one list each from /api/trending, with filter chips
+// (genre, channel or chain), save and hide. My cards (CardsSection.tsx) shows its deals with the same rows. Saved and hidden items stay on this device.
 
 const CACHE_KEY = "flowstate_trending_cache_v1";
-const SAVED_KEY = "flowstate_trending_saved_v1";
-const HIDDEN_KEY = "flowstate_trending_hidden_v1";
+export const SAVED_KEY = "flowstate_trending_saved_v1";
+export const HIDDEN_KEY = "flowstate_trending_hidden_v1";
 const STALE_MS: Record<Section, number> = {
   movies: 3 * 3600_000,
   tv: 3 * 3600_000,
   food: 3 * 3600_000,
-  tech: 30 * 60_000,
   ufc: 3 * 3600_000,
 };
 
-const EMPTY_ICON: Record<Section, LucideIcon> = { movies: Clapperboard, tv: Tv, food: UtensilsCrossed, tech: Cpu, ufc: Swords };
-const NOUN: Record<Section, string> = { movies: "movies", tv: "shows", food: "offers", tech: "stories", ufc: "events" };
+const EMPTY_ICON: Record<ItemSection, LucideIcon> = { movies: Clapperboard, tv: Tv, food: UtensilsCrossed, cards: CreditCard, ufc: Swords };
+const NOUN: Record<Section, string> = { movies: "movies", tv: "shows", food: "offers", ufc: "events" };
 
 type Cache = Partial<Record<Section, TrendResponse & { fetchedAt: number }>>;
 
-function readJson<T>(key: string, fallback: T): T {
+export function readJson<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
     return raw ? (JSON.parse(raw) as T) : fallback;
@@ -38,7 +37,7 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
-function writeJson(key: string, value: unknown) {
+export function writeJson(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
@@ -46,7 +45,7 @@ function writeJson(key: string, value: unknown) {
   }
 }
 
-function ago(iso?: string): string {
+export function ago(iso?: string): string {
   if (!iso) return "";
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   if (mins < 0) return "";
@@ -335,7 +334,7 @@ export function FeedSection({
   );
 }
 
-function FeedRow({
+export function FeedRow({
   item,
   saved,
   canHide,
@@ -355,9 +354,7 @@ function FeedRow({
   const Icon = EMPTY_ICON[item.section];
   const poster = item.section === "movies" || item.section === "tv";
   const meta =
-    item.section === "tech"
-      ? [item.subtitle, ago(item.date)]
-      : item.section === "movies"
+    item.section === "movies"
       ? [item.group, item.date ? `Released ${shortDate(item.date)}` : undefined]
       : item.section === "tv"
       ? [item.note, item.date ? ago(item.date) : undefined]
@@ -394,7 +391,7 @@ function FeedRow({
           {item.image && !imgFailed ? (
             // Pictures come from each source's own image server.
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={item.image} alt="" loading="lazy" onError={() => setImgFailed(true)} className="w-full h-full object-cover" />
+            <img src={item.image} alt="" loading="lazy" onError={() => setImgFailed(true)} className={cn("w-full h-full", item.section === "cards" ? "object-contain bg-white p-1" : "object-cover")} />
           ) : (
             <Icon className="w-6 h-6 text-white/50 absolute inset-0 m-auto" />
           )}
@@ -405,18 +402,18 @@ function FeedRow({
 
         <div className="flex-1 min-w-0">
           <div className="flex items-start gap-2">
-            <p className={cn("flex-1 min-w-0 text-sm font-bold", item.section === "tech" ? "line-clamp-3" : "line-clamp-2")}>{item.title}</p>
+            <p className={"flex-1 min-w-0 text-sm font-bold line-clamp-2"}>{item.title}</p>
             {item.badge && !poster && (
               <span className="flex-shrink-0 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-bold text-emerald-300">
                 {item.badge}
               </span>
             )}
           </div>
-          {item.subtitle && item.section !== "tech" && <p className="text-xs text-neutral-400 truncate mt-0.5">{item.subtitle}</p>}
+          {item.subtitle && <p className="text-xs text-neutral-400 truncate mt-0.5">{item.subtitle}</p>}
           {meta.some(Boolean) && (
             <p className="text-[10px] text-neutral-500 mt-0.5 line-clamp-2">{meta.filter(Boolean).join(" · ")}</p>
           )}
-          {item.summary && item.section !== "food" && (
+          {item.summary && item.section !== "food" && item.section !== "cards" && (
             <p className="text-[11px] text-neutral-400 mt-1 line-clamp-2">{item.summary}</p>
           )}
         </div>

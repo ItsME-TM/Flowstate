@@ -1,10 +1,14 @@
-// Trending: shared types and helpers for the Trending app (Music, Movies, TV, Food deals, Tech, UFC).
-// Music keeps its own types in songs.ts; the other four tabs share one simple item shape.
+// Trending: shared types and helpers for the Trending app (Music, Movies, TV, Food deals, My cards, UFC).
+// Music keeps its own types in songs.ts; the other tabs share one simple item shape. My cards builds its items on the
+// device from lib/cardDeals.ts; the rest come ready from /api/trending.
 
-export type TrendSection = "music" | "movies" | "tv" | "food" | "tech" | "ufc";
-export type FeedSection = Exclude<TrendSection, "music">;
+export type TrendSection = "music" | "movies" | "tv" | "food" | "cards" | "ufc";
+/** Tabs made of TrendItems. */
+export type ItemSection = Exclude<TrendSection, "music">;
+/** Tabs that /api/trending answers for. */
+export type FeedSection = Exclude<ItemSection, "cards">;
 
-export const FEED_SECTIONS: FeedSection[] = ["movies", "tv", "food", "tech", "ufc"];
+export const FEED_SECTIONS: FeedSection[] = ["movies", "tv", "food", "ufc"];
 
 export interface TrendLink {
   label: string;
@@ -13,9 +17,9 @@ export interface TrendLink {
 
 export interface TrendItem {
   id: string;
-  section: FeedSection;
+  section: ItemSection;
   title: string;
-  /** Director, network, bank or news site. */
+  /** Director, network, bank or card. */
   subtitle?: string;
   summary?: string;
   image?: string;
@@ -23,13 +27,13 @@ export interface TrendItem {
   url?: string;
   /** ISO date: release, latest episode, published. */
   date?: string;
-  /** Filter chip this item belongs to (genre, network, bank, news site). */
+  /** Filter chip this item belongs to (genre, network, bank, kind of shop). */
   group?: string;
   /** Short highlight: chart place, rating or discount. */
   badge?: string;
   /** Plain-text note, such as when an offer is valid. */
   note?: string;
-  /** Food deals: ISO time after which it is no longer shown (see lib/foodDeals.ts). */
+  /** Food and card deals: ISO time after which it is no longer shown (see lib/foodDeals.ts). */
   hideAfter?: string;
   links?: TrendLink[];
   /** UFC: when each part of the card starts (ISO), shown in the reader's own time zone. */
