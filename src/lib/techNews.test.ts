@@ -54,6 +54,8 @@ test("Hacker News: only stories about computing", () => {
   const hits = [
     ["Frontier AI arrives in laptop-sized open models", 1059],
     ["Pebble mosaic found at the school where Aristotle taught Alexander the Great", 233],
+    ["Tell HN: Claude is stopping my everything", 1648],
+    ["I'm canceling my OpenAI subscription", 1313],
     ["C/C++: Faster Than Light Compiler", 171],
     ["Pill designed to remove radioactive metals well tolerated in first human trial", 327],
   ].map(([title, points], i) => ({ title, points, url: `https://a.test/${i}`, created_at: "2026-12-26T16:00:00Z", objectID: String(i + 1) }));

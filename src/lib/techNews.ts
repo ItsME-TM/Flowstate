@@ -132,6 +132,9 @@ interface HnHit {
   objectID?: string;
 }
 
+/** Discussion threads and personal posts, whoever they are about: talk, not news. */
+const TALK = /^(?:(?:ask|tell|poll|launch) hn\b|(?:i|i['’](?:m|ve|d|ll)|my|we|why i)\s)/i;
+
 function parseHackerNews(json: string, source: TechSource): TechStory[] {
   let hits: HnHit[] = [];
   try {
@@ -141,11 +144,11 @@ function parseHackerNews(json: string, source: TechSource): TechStory[] {
   }
   return hits.flatMap((h): TechStory[] => {
     const date = toIso(h.created_at);
-    if (!h.title || !date || !/^\d+$/.test(h.objectID ?? "")) return [];
+    if (!h.title || TALK.test(h.title) || !date || !/^\d+$/.test(h.objectID ?? "")) return [];
     const discussion = `https://news.ycombinator.com/item?id=${h.objectID}`;
     const points = h.points ?? 0;
     return [
-      { title: h.title, url: safeUrl(h.url) ?? discussion, date, source: source.name, group: source.group, weight: Math.min(46, Math.round(points / 12)), points, discussion },
+      { title: h.title, url: safeUrl(h.url) ?? discussion, date, source: source.name, group: source.group, weight: Math.min(40, Math.round(points / 12)), points, discussion },
     ];
   });
 }
@@ -178,11 +181,11 @@ export function techScore(story: TechStory): number {
   let score = story.weight;
   if (MODEL_NAME.test(title)) score += RELEASE.test(title) ? 26 : 10;
   else if (RELEASE.test(title)) score += 10;
-  if (/\bclaude code\b/i.test(title) || /\banthropic\b|\bclaude\b/i.test(title)) score += 12;
+  if (/\bclaude code\b/i.test(title) || (story.source !== "Hacker News" && /\bclaude\b/i.test(title))) score += 12;
   if (/\b(?:coding|code|developers?|sdk|agents?|agentic|mcp|codex|copilot|cursor)\b/i.test(title)) score += 7;
   if (BREAKTHROUGH.test(title)) score += 10;
   if (SERIOUS.test(title)) score += 16;
-  if (COMPANY.test(title)) score -= 26;
+  if (COMPANY.test(title)) score -= 34;
   if (SMALL.test(title)) score -= 16;
   if (story.points && story.source !== "Hacker News") score += Math.min(24, Math.round(story.points / 25));
   return score;
@@ -215,7 +218,7 @@ const MIN_SCORE = 20;
 const FRESH_MS = 36 * 3_600_000;
 /** Most stories from one source, counted apart for the last day and the days before. */
 const PER_SOURCE = 5;
-const PER_HACKER_NEWS = 12;
+const PER_HACKER_NEWS = 10;
 const MAX_STORIES = 50;
 
 /** The week's stories, best first. The same story from two places becomes one, with its Hacker News talk attached. */
