@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion";
 import { Clapperboard, Cpu, EyeOff, Heart, Swords, Tv, Undo2, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import type { FeedSection as Section, TrendItem, TrendResponse } from "@/lib/trending";
+import { dealIsOver } from "@/lib/foodDeals";
 import { IOS_EASE } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 import { DetailSheet, localTime } from "./DetailSheet";
@@ -74,6 +75,11 @@ function shortDate(iso?: string): string {
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
+/** A food deal that has ended, also one kept from an earlier list or saved with the heart. */
+function isOver(item: TrendItem, now: number): boolean {
+  return item.section === "food" && dealIsOver(item, now);
+}
+
 export function FeedSection({
   section,
   refreshTick,
@@ -92,6 +98,18 @@ export function FeedSection({
   const [lastHidden, setLastHidden] = useState<TrendItem | null>(null);
   const [ready, setReady] = useState(false);
   const [opened, setOpened] = useState<TrendItem | null>(null);
+  // The time used to drop food deals that have ended; moves on while the app stays open and when you come back to it.
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const timer = window.setInterval(tick, 60_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, []);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -155,7 +173,7 @@ export function FeedSection({
   const entry = cache[section];
   const hiddenIds = useMemo(() => new Set(hidden), [hidden]);
   const savedIds = useMemo(() => new Set(saved.map((s) => s.id)), [saved]);
-  const visible = useMemo(() => (entry?.items ?? []).filter((i) => !hiddenIds.has(i.id)), [entry, hiddenIds]);
+  const visible = useMemo(() => (entry?.items ?? []).filter((i) => !hiddenIds.has(i.id) && !isOver(i, now)), [entry, hiddenIds, now]);
 
   // Chips: the groups with at least two items, biggest first.
   const chips = useMemo(() => {
@@ -169,10 +187,10 @@ export function FeedSection({
   }, [visible]);
 
   const shown = useMemo(() => {
-    if (filter === "saved") return saved.filter((s) => s.section === section);
+    if (filter === "saved") return saved.filter((s) => s.section === section && !isOver(s, now));
     if (filter === "all") return visible;
     return visible.filter((i) => i.group === filter);
-  }, [filter, saved, section, visible]);
+  }, [filter, now, saved, section, visible]);
 
   const toggleSave = (item: TrendItem) => {
     setSaved((current) => {
