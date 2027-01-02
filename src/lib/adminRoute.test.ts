@@ -13,6 +13,7 @@ test("?mode=admin opens Users unless it names a known section", () => {
   assert.equal(adminTabFromParams("admin", null), "users");
   assert.equal(adminTabFromParams("admin", "automations"), "automations");
   assert.equal(adminTabFromParams("admin", "users"), "users");
+  assert.equal(adminTabFromParams("admin", "requests"), "requests");
   assert.equal(adminTabFromParams("admin", "drive"), "users");
 });
 

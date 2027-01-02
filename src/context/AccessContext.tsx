@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { SHAREABLE_APPS, SUB_APPS, isSubApp, type SubApp } from "@/lib/subApps";
+import { STARTER_APPS } from "@/lib/appRequests";
 
 /**
  * Which apps this account may use (public.app_access, see "App access" in supabase/schema.sql).
@@ -11,7 +12,8 @@ import { SHAREABLE_APPS, SUB_APPS, isSubApp, type SubApp } from "@/lib/subApps";
  * The database enforces it; this only decides what the app shows.
  *
  * The last answer is kept on the device, so the home screen shows the right apps straight away and
- * offline. New accounts and devices that have never asked yet get Tasks only, like a new sign-up.
+ * offline. New accounts and devices that have never asked yet get the starter apps, like a new
+ * sign-up (Tasks, Game Tracker, Book Collection and Links; see supabase/app_requests.sql).
  */
 
 export type AccessRole = "admin" | "user";
@@ -35,7 +37,7 @@ interface AccessContextValue {
 const ALL_APPS: SubApp[] = SUB_APPS.map((app) => app.id);
 // Admin-only apps (Master Drive) are never given to anyone else, whatever app_access says.
 const SHAREABLE: SubApp[] = SHAREABLE_APPS.map((app) => app.id);
-const DEFAULT_ACCESS: AppAccess = { role: "user", apps: ["tasks"] };
+const DEFAULT_ACCESS: AppAccess = { role: "user", apps: [...STARTER_APPS] };
 // No accounts at all (device-only): admin-only apps need the cloud, so they stay hidden.
 const FULL_ACCESS: AppAccess = { role: "user", apps: SHAREABLE };
 
