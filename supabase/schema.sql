@@ -235,7 +235,8 @@ grant select, insert, update, delete on table public.links to authenticated;
 -- lets an account read or change its rows while that account has the app. Rows are never deleted
 -- when an app is switched off; they come back when it is switched on again.
 --
--- New sign-ups get Tasks only. There is no admin until the owner sets one, once, here:
+-- New sign-ups get Tasks only here; app_requests.sql (run after this file) changes that to Tasks,
+-- Games, Books and Links and lets people ask for the rest. There is no admin until the owner sets one, once, here:
 --      update public.app_access set role = 'admin' where email = 'you@example.com';
 -- (The app has no way to make someone admin, and nobody can change their own access.)
 -- Keep this section after every app's tables: it replaces their row rules.

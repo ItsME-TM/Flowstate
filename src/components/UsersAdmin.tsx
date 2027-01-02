@@ -338,7 +338,7 @@ export function UsersAdmin({ onSwitchApp, tabs }: { onSwitchApp: (view: AppView)
         )}
 
         <p className="mt-6 text-center text-[11px] text-neutral-600">
-          New sign-ups get Tasks only. A change shows on that person&apos;s phone the next time they open Flow State.
+          New sign-ups get Tasks, Game Tracker, Book Collection and Links, and can ask for the others in Requests. A change shows on that person&apos;s phone the next time they open Flow State.
           Switching an app off hides its data; nothing is deleted.
         </p>
       </div>

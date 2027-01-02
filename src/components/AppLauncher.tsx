@@ -10,6 +10,9 @@ import { getEntryCalories } from "@/lib/calories";
 import { getWeekStart } from "@/lib/progressStats";
 import { getBeltRank } from "@/lib/kickboxingRanks";
 import { IOS_EASE } from "@/lib/animations";
+import { REQUESTABLE_APPS, pendingRequests } from "@/lib/appRequests";
+import { useAllAppRequests, useMyAppRequests } from "@/lib/useAppRequests";
+import { RequestAppTiles } from "@/components/RequestAppTiles";
 
 interface AppLauncherProps {
   activeTasksCount: number;
@@ -52,6 +55,13 @@ export function AppLauncher({
   const [linksFavorites, setLinksFavorites] = useState(0);
   const { cloudConfigured, user, signOut, requestSignIn } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
+  // Apps this account can ask the admin for (only for signed-in accounts that aren't the admin).
+  const canAsk = cloudConfigured && !!user && !isAdmin;
+  const mine = useMyAppRequests(canAsk);
+  const lockedApps = canAsk ? REQUESTABLE_APPS.filter((app) => !canUse(app)) : [];
+  // The admin's tile shows how many requests are waiting.
+  const all = useAllAppRequests(isAdmin);
+  const waitingCount = all.requests ? pendingRequests(all.requests).length : 0;
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -403,8 +413,13 @@ export function AppLauncher({
                   <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">Admin</h2>
                   <ArrowRight className="w-4 h-4 text-neutral-500 group-hover:text-sky-400 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
                 </div>
-                <p className="text-xs text-neutral-400 mt-1">Who can use which app, and how the automated jobs ran</p>
+                <p className="text-xs text-neutral-400 mt-1">Who can use which app, app requests, and how the automated jobs ran</p>
                 <div className="flex flex-wrap items-center gap-1.5 mt-3">
+                  {waitingCount > 0 && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[11px] font-semibold text-amber-300">
+                      {waitingCount} {waitingCount === 1 ? "request" : "requests"} waiting
+                    </span>
+                  )}
                   <span className="px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-[11px] font-semibold text-sky-300">
                     Users
                   </span>
@@ -416,6 +431,14 @@ export function AppLauncher({
             </motion.button>
           )}
         </div>
+
+        <RequestAppTiles
+          apps={lockedApps}
+          requests={mine.requests}
+          asking={mine.asking}
+          error={mine.error}
+          onAsk={(app) => void mine.ask(app)}
+        />
 
         {apps.length === 0 && (
           <div className="w-full max-w-md mx-auto mt-2 p-5 rounded-3xl bg-neutral-900/75 border border-neutral-800 text-center">

@@ -69,4 +69,8 @@ run -f account_and_ai_limit.sql
 run -f account_and_ai_limit.sql
 out=$(psql -q -v ON_ERROR_STOP=1 -d "$db" -tA -f tests/account_and_ai_limit_test.sql 2>&1) || status=$?
 printf '%s\n' "$out" | grep -v 'WARNING\|^$\|^[0-9a-f-]\{36\}$\|^[0-9]*$' || true
+[ "$status" -eq 0 ] || exit "$status"
+# Starter apps for new sign-ups and asking the admin for the others (the test runs the file twice).
+out=$(psql -q -v ON_ERROR_STOP=1 -d "$db" -tA -f tests/app_requests_test.sql 2>&1) || status=$?
+printf '%s\n' "$out" | grep -v 'WARNING\|^$\|^[0-9a-f-]\{36\}$\|^[0-9]*$' || true
 exit "$status"
